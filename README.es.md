@@ -157,7 +157,7 @@ El procedimiento completo que sigue el agente está en [skills/idol-production/S
 ### La familia Hoard
 
 - **Contrato de agente compartido.** `GET /api/agent/tools` lista cada ruta de herramienta y `POST /api/agent/call {name, arguments}` ejecuta una con el token de portador de la familia (`data/mcp-token`). Las llamadas que cambian algo deben dar un `reason`, se escriben en `data/agent_journal.jsonl` con agente y sesión, y una sesión entera se puede deshacer con `POST /api/agent/undo` (primero en simulación).
-- **Backends compartidos.** ComfyUI y la voz vienen de HoardLink; las descargas por enlace pasan por Links Hoard (yt-dlp como alternativa), y la voz a texto por Funes's Hoard cuando está disponible. Nada se carga ni se descarga a tus espaldas.
+- **Backends compartidos.** ComfyUI y la voz vienen de HoardLink; las descargas por enlace pasan por Links Hoard (yt-dlp como alternativa). La voz a texto es un servicio compartido de la familia: el hub elige quién la da (primero Boltagon's Hoard; Funes's Hoard sigue aceptado como proveedor anterior) y cada transcripción dice en `via` quién la hizo; sin hub se hace aquí. Nada se carga ni se descarga a tus espaldas.
 - **Eventos de trabajo y avisos.** Renders, canciones, clips y producciones emiten eventos `prospero.job.*`; las producciones que necesitan una toma, el animatic o una revisión avisan por el hub de la familia (**Ajustes > Avisos de producción**: `auto`, `hub` u `off`).
 - **Cesión de GPU.** Los trabajos de GPU toman la cesión del hub para su clase de modelo además de la comprobación de VRAM (`PROSPERO_GPU_LEASE=0` la desactiva).
 - **Lumiere's Hoard.** **Exportar a Lumiere** en una producción escribe el corte como XML y EDL y le pide a Lumiere que lo abra como proyecto.

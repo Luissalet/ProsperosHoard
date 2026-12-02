@@ -161,7 +161,7 @@ The end-to-end procedure an agent follows is in [skills/idol-production/SKILL.md
 ### The Hoard family
 
 - **Shared agent contract.** `GET /api/agent/tools` lists every tool route and `POST /api/agent/call {name, arguments}` runs one with the family bearer token (`data/mcp-token`). Calls that change something must give a `reason`, are written to `data/agent_journal.jsonl` with agent and session, and a whole session can be undone with `POST /api/agent/undo` (dry run first).
-- **Shared backends.** ComfyUI and TTS come from HoardLink; link downloads go through Links Hoard (yt-dlp as fallback), speech-to-text through Funes's Hoard when available. Nothing is loaded or unloaded behind your back.
+- **Shared backends.** ComfyUI and TTS come from HoardLink; link downloads go through Links Hoard (yt-dlp as fallback). Speech-to-text is a shared family service: the hub picks its provider (Boltagon's Hoard first, Funes's Hoard still accepted as the older provider) and each transcript says in `via` who made it; without the hub it runs here. Nothing is loaded or unloaded behind your back.
 - **Job events and notices.** Renders, songs, clips and productions emit `prospero.job.*` events; productions that need a take, the animatic or a review notify through the family hub (**Settings > Production notices**: `auto`, `hub` or `off`).
 - **GPU lease.** GPU jobs hold the hub's lease for their class of model on top of the VRAM check (`PROSPERO_GPU_LEASE=0` turns it off).
 - **Lumiere's Hoard.** **Export to Lumiere** on a production writes the cut as XML and EDL and asks Lumiere to open it as a project.
