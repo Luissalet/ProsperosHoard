@@ -13,24 +13,24 @@ existing singing limits. Audio, motion and end frame are mutually exclusive.
 without it, the source image's project is used. This permits references from a
 different project while keeping new takes in the active studio.
 
-Transport: **stdio**. Launch by absolute path (not `-m`):
-`<repo>/.venv/Scripts/python.exe <repo>/prosperos_hoard/mcp_server.py`, with
-`PROSPERO_URL` pointing at the running app (default `http://127.0.0.1:8815`;
-non-loopback URLs are refused at start-up). The adapter imports only the
-standard library, `httpx` and `mcp`; every tool is one HTTP call to
-`/api/agent/<tool>` (the same function the app's tests exercise), so it has no
-database or filesystem access of its own. Every call is recorded in the app's
-`agent_calls` table and shown in **Assistant activity**.
+Transport: **stdio**. The connector runs `python -I -m prosperos_hoard.mcp_server`
+with the checkout installed in editable mode. A standalone client can also
+launch `prosperos_hoard/mcp_server.py` by absolute path. Set `PROSPERO_URL`
+to the app's loopback URL (default `http://127.0.0.1:8815`). The adapter
+forwards calls over HTTP. Generation calls are shown in **Assistant activity**.
 
 ```json
 {"mcpServers": {"prosperos-hoard": {
-  "command": "C:/.../Prospero's Hoard/.venv/Scripts/python.exe",
-  "args": ["C:/.../Prospero's Hoard/prosperos_hoard/mcp_server.py"],
+  "command": "/path/to/ProsperosHoard/.venv/bin/python",
+  "args": ["/path/to/ProsperosHoard/prosperos_hoard/mcp_server.py"],
   "env": {"PROSPERO_URL": "http://127.0.0.1:8815"}}}}
 ```
 
-Faustus reads the same information from `faustus-plugin.json`
-(Connectors -> Nearby apps -> Add).
+Faustus reads `faustus-plugin.json` from **Connectors > Nearby apps > Add**.
+The [native MCP catalogue](../prosperos_hoard/studio_mcp_catalog.json) lists
+registered tools for Generation, Editing and common studio controls. It can
+be listed while both modules are off. Enable the relevant module before
+calling its tools.
 
 ## Production dossier handoff
 
@@ -94,7 +94,7 @@ to restore the project.
 
 ## Accountable agents
 
-Prospero keeps agents accountable (HoardLink 0.8.2). Three things change for an agent that changes something:
+Authenticated tool calls use the app’s write journal.
 
 - **Say why.** Every tool that is not read-only takes a `reason` (one sentence, 3-300 characters; in the MCP tool it is the
   optional-looking last parameter). Without it the app answers `reason_required` and nothing runs. Reads need none.
@@ -102,17 +102,19 @@ Prospero keeps agents accountable (HoardLink 0.8.2). Three things change for an 
   `HOARD_AGENT_SESSION` (its chat or run id); the adapter sends them as `X-Agent-Id` / `X-Agent-Session`. Every change is then
   written to `data/agent_journal.jsonl` (agent, session, reason, a short masked summary of the arguments, the objects touched) and
   announced as the family event `agent.write`.
-- **Be undoable.** `POST /api/agent/undo {session, dry_run: true}` lists what would be taken back; `{session, confirm: true, reason}`
-  does it (main token, or an `all` agent token for its own agent). Newest write first, only that session's. A write is left alone
+- **Be undoable.** For Generation writes with undo support, `POST /api/agent/undo {session, dry_run: true}` lists what would be taken back. Confirm with `{session, confirm: true, reason}`
+  using the main token or an `all` agent token for its own agent. Newest write first, only that session's. A write is left alone
   and reported under `conflicts` when another session wrote to the same object afterwards, or when the object changed since in
   a way the journal never saw (an edit in the web interface, a run that started). `GET /api/agent/journal` shows the history.
 
-**How the adapter reaches the journal.** Writes go through the app's shared `POST /api/agent/call` when the adapter has the app's
-token: `PROSPERO_TOKEN`, else the file `PROSPERO_TOKEN_FILE`, else `data/mcp-token` of this copy (or of `PROSPERO_DATA_DIR`). Reads,
-and every call when no token is found, use the per-tool routes `/api/agent/<tool>` as before, with no reason and no journal; a token
-the default folder gives that the app refuses (another install's) is dropped and the adapter falls back to the per-tool routes, while
-an explicit `PROSPERO_TOKEN` / `PROSPERO_TOKEN_FILE` that is refused is an error. The web interface always uses its own routes and
-is exempt.
+**How the adapter reaches the journal.** Editing and common studio tools use
+the authenticated `POST /api/agent/call`. Generation writes use that route when
+the adapter has a token. The lookup order is `PROSPERO_TOKEN`, then
+`PROSPERO_TOKEN_FILE`, then `mcp-token` in `PROSPERO_DATA_DIR` or the checkout's
+`data/` folder. Generation reads and Generation calls without a token use the
+per-tool routes. If the default token is refused, Generation writes fall back
+to the per-tool routes. A refused explicit token returns an error. The web
+interface uses its own routes.
 
 **What undo can take back** (everything Prospero already keeps recoverable; nothing is deleted for good):
 

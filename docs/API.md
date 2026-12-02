@@ -5,7 +5,9 @@ and `POST /api/copilot/proxy`. The host uses the shared HoardLink relay for nati
 JSON, binary multipart and streaming Faustus requests, injecting its app/data-space
 identity on the server. Conversation, history, draft and turn storage belong to
 Faustus; the common `hub_copilot_request` MCP tool controls the same service.
-Prospero's existing 94 studio tools remain on its standalone MCP server.
+The [native MCP catalogue](../prosperos_hoard/studio_mcp_catalog.json) lists
+Generation, Editing and studio controls. Use the HTTP catalogue to check
+routes and request schemas.
 
 Spaces starter templates now include `character_outfit_motion`. Asset/cast
 nodes accept optional `title` and `ref_role`; video node `seconds` controls real
@@ -13,8 +15,12 @@ workflow duration. Conflicting guides and excess image references return clear
 validation errors. The existing `/api/agent/studio_spaces` and MCP tool expose
 the same graph data and operations. See [MCP.md](MCP.md).
 
-Base URL `http://127.0.0.1:8815`. JSON in and out. Errors are always
-`{"error": "<code>", "message": "<what to do>"}` with a 4xx status (404
+Base URL `http://127.0.0.1:8815`. The studio hosts the common home at `/`,
+Generation at `/generation/` and Editing at `/editing/`. Generation routes
+shown below also work at their original paths while the module is active.
+Editing's native routes are below `/editing/api/`. Both modules start off.
+Generation API errors are usually shaped as
+`{"error": "<code>", "message": "<what to do>"}` with a 4xx or 5xx status (404
 `not_found`, 400 for validation, 409 `<capability>_unavailable` when no
 backend resolves, 413 `too_large` for an oversized body, 422
 `invalid_arguments` for malformed bodies, 502 `backend_error` when
@@ -29,9 +35,7 @@ which all answer 400 with their own `code` the same way (e.g. `no_canonical`,
 **Guard (every route, websockets too; `hoard_link.guard`):** the `Host` header must be `127.0.0.1`,
 `localhost` or `[::1]` on this app's port (DNS rebinding), or a name in `PROSPERO_ALLOWED_HOSTS`; an `Origin` must pass the same rule (or be a Vite
 dev origin); a cross-site request is refused unless it is a top-level navigation, and a form post is never accepted. A refused request
-answers `403 {"error": "<message>"}`. No CORS headers are sent. Unknown `/api/...` paths answer JSON 404;
-everything else serves `frontend/dist` with an SPA fallback that never leaves
-that folder.
+answers `403 {"error": "<message>"}`. Generation serves its own client with an SPA fallback.
 
 ## Agent routes (what the MCP tools call)
 
@@ -149,10 +153,15 @@ POST /api/agent/studio_generate_image?project=proj_01M35C...
 
 | Method | Path | Body / query |
 | --- | --- | --- |
-| GET | `/api/agent/tools` | - (the shared catalogue: every per-tool route with its argument schema and `readOnlyHint`) |
+| GET | `/api/agent/tools`, `/api/studio/catalog` | HTTP tool catalogue, available with both modules off |
+| GET | `/api/studio/modules` | Module status |
+| PUT | `/api/studio/modules/{module}` | `module` is `generation` or `editing`. Body is `{enabled, automatic?}`, with `automatic` defaulting to `false` |
+| GET / POST | `/api/studio/projects` | List or create audiovisual projects |
+| GET | `/api/studio/objects`, `/api/studio/projects/{project}` | Available native objects or a project with its recorded revisions and transfers |
+| POST | `/api/studio/projects/{project}/transfer` | Transfer a generated timeline to Editing with `{timeline_id, production?}`. Both modules must be enabled |
 | POST | `/api/agent/call` | `{name, arguments, reason?}` with `Authorization: Bearer <data/mcp-token>` (or an agent token) and optional `X-Agent-Id` / `X-Agent-Session`; 401 without it, 404 for an unknown tool, 400 for a wrong argument (`missing_argument`, `unknown_argument`, `invalid_arguments`) or a write without a `reason` (`reason_required`), 403 `profile_forbidden` when an agent token's profile does not allow the tool |
-| GET | `/api/agent/journal` | `?session=&agent=&kind=&since=&limit=&full=` (bearer token): the write journal, oldest first, each write with `undone` and `has_snapshot`; `undo_tools` lists the tools that can be undone |
-| POST | `/api/agent/undo` | `{session, agent?, dry_run?, confirm?, reason?}` (main token or an `all` agent token): takes back the writes of one session, newest first; answers `undone` / `would_undo`, `conflicts`, `not_undoable`, `complete` |
+| GET | `/api/agent/journal` | Generation journal. `?session=&agent=&kind=&since=&limit=&full=` (bearer token): the write journal, oldest first, each write with `undone` and `has_snapshot`; `undo_tools` lists the tools that can be undone |
+| POST | `/api/agent/undo` | Generation undo. `{session, agent?, dry_run?, confirm?, reason?}` (main token or an `all` agent token): takes back the writes of one session, newest first; answers `undone` / `would_undo`, `conflicts`, `not_undoable`, `complete` |
 | GET / POST / DELETE | `/api/agent/tokens`, `/api/agent/tokens/{id}` | list, mint (`{agent, profile: read_only\|drafts\|all, label?}`; the token is shown once) and revoke per-agent tokens (main token only) |
 | POST | `/api/agent/production_export_lumiere` | `{production, aspect?, timeline_id?}` |
 | POST | `/api/agent/cast_import_character` | `{name, description?, look?, images?, source_ref?, project?}` |
@@ -160,7 +169,9 @@ POST /api/agent/studio_generate_image?project=proj_01M35C...
 | POST | `/api/agent/voice_tts` | `{text, voice?, lang?, engine?, speed?}` (`engine`: an installed engine id, else 400 `unknown_engine`; a saved voice's own engine wins; `speed` 0.5-2.0, else 400 `bad_speed`) |
 | GET / PUT | `/api/family/settings` | `{"notify.via": auto\|hub\|off, "notify.language": es\|en}` |
 
-`/api/health` also carries a `hoard_link` block (the app's family id and whether it found the hub).
+The studio's `GET /api/health` shows `service` and module states. When
+Generation is enabled, `GET /generation/api/health` also reports its
+`hoard_link` block.
 
 ## UI routes
 
@@ -420,11 +431,13 @@ other workers take the rest (when no card is big enough, any worker takes
 it). `POST /api/backend` accepts `render_pool` too, and a restart applies a
 changed list.
 
-Environment: `PROSPERO_DATA_DIR`, `PROSPERO_COMFY_TIMEOUT_S` (how long a job
-may run on ComfyUI before it is reported as timed out; defaults 3600 s for
-video, 1800 s for audio, 1200 s for images - raise it when the GPU is shared
-with a language model), and Hoard Link's `HOARD_*_URL` overrides (for example
-`HOARD_COMFY_URL`, `HOARD_MUSIC_URL`).
+Environment: `PROSPERO_DATA_DIR`, `PROSPERO_ALLOWED_HOSTS`,
+`PROSPERO_COMFY_TIMEOUT_S` (ComfyUI timeout. Defaults are 3600 s for video,
+1800 s for audio and 1200 s for images), `PROSPERO_GPU_LEASE`, and the shared
+Hoard Link overrides such as `HOARD_COMFY_URL`, `HOARD_MUSIC_URL` and
+`HOARD_FAUSTUS_URL`. `PROSPERO_FAUSTUS_URL` overrides the copilot endpoint.
+A source checkout loads settings from `.env` at the repository root. Variables set
+in the process environment take precedence.
 
 ## Music generation
 

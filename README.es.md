@@ -11,16 +11,16 @@ Un estudio de medios local que maneja tu ComfyUI, ffmpeg y un motor de voz local
 
 ## Qué es
 
-Un modelo de lenguaje al que se le pide ayuda con una producción musical pequeña (un grupo inventado, sus photocards, una portada, un vídeo para el single) solo puede describir lo que haría. No puede ejecutar un grafo de nodos, mantener la cara de un personaje en cuarenta imágenes, encontrar el pulso de una canción ni contestar después «¿qué semilla y qué checkpoint hicieron esta carta?».
+Prospero reúne la producción de imagen, audio y vídeo en un espacio de trabajo. Conserva el reparto, los recursos, los trabajos y las ediciones para que una persona o un agente pueda retomar una producción donde la dejó.
 
-Prospero convierte cada paso en una operación tipada y encolable con una receta registrada. Los personajes se mencionan como `@Nombre` y su descripción se incluye siempre, cada recurso conserva los parámetros exactos que lo hicieron, las canciones se analizan (tempo y secciones) y una línea de tiempo se corta al compás y se renderiza con ffmpeg. El modelo local dirige; el estudio hace el trabajo y responde con ids e imágenes.
+La generación y el renderizado se encolan y guardan sus recetas. `@Nombre` incorpora la descripción de un miembro del reparto al prompt, los recursos generados conservan sus ajustes y entradas y las canciones se pueden analizar y cortar al compás con ffmpeg.
 
-Es una app FastAPI con interfaz React, almacén SQLite y workers de GPU y CPU. No aloja ningún modelo: los backends de imagen, vídeo, música y voz se encuentran con el resolvedor compartido de la familia (ComfyUI, Faustus TTS, Piper). Además es un plugin de [Faustus](https://github.com/Luissalet/Faustus), con un adaptador MCP que expone todo el estudio a un agente.
+El estudio usa FastAPI, React, SQLite y procesos de CPU y GPU. Hoard Link localiza servicios de medios como ComfyUI, Faustus TTS y Piper. Las funciones que requieren un modelo de texto o visión usan el modelo global configurado en [Faustus](https://github.com/Luissalet/Faustus). Las interfaces de Generación y Montaje están en castellano e inglés. La página común de proyectos y módulos está en castellano.
 
 Usos típicos:
 
 - Una música independiente importa un single terminado, deja que el detector de pulso encuentre tempo y secciones, sincroniza la letra y obtiene una portada, una tarjeta de letra y un vídeo 9:16 cortado al compás.
-- Un escritor o diseñador de juegos da a cada personaje un prompt de aspecto y una referencia canónica, pide «@Iris y @Mika entre bastidores» y obtiene las mismas caras en decenas de imágenes.
+- Quien escribe o diseña juegos da a cada personaje un prompt de aspecto y una referencia canónica, y usa `@Iris` y `@Mika` para orientar su parecido entre planos.
 - Un modelo local en Faustus al que se pide «un teaser del single» llama a las herramientas del estudio, recibe ids cortos y solo mira una imagen cuando la pide.
 - Quien explica cosas escribe un tema y obtiene un corto vertical narrado: guion, voz en off, subtítulos palabra a palabra, imágenes de archivo o generadas y música que baja bajo la voz.
 - Un usuario de ComfyUI importa su flujo en formato UI, lo ve convertido y comprobado contra la lista de nodos en vivo, y genera con él desde entonces con linaje.
@@ -28,12 +28,13 @@ Usos típicos:
 ## Qué hace
 
 **Proyectos y reparto**
+- Recepción de expedientes de producción como borradores, con el contexto original, las referencias aprobadas y los detalles que deben conservarse.
 - Proyectos, personajes (prompt de aspecto, negativo, paleta, referencia canónica, voz), lugares y objetos, grupos ordenados y estilos predefinidos.
 - Las menciones `@Nombre` reconocen nombres de varias palabras y avisan de los desconocidos; un lugar u objeto mencionado con imagen entra en el render como referencia numerada en Qwen-Image 2.1.
 - Kit de personaje: hoja de modelo redibujada desde hasta 12 vistas con reanudación de las vistas pendientes, dataset con pies de foto e informe de preparación, entrenamiento local de LoRA con un entrenador configurable, tomas con puntuación de identidad, paquetes `.hoardchar` portables y biblioteca global de reparto con versiones.
 
 **Imágenes**
-- Motores: Qwen-Image 2.1 (txt2img, edición multirreferencia de 1 a 10 referencias y claves de borrador guiadas por profundidad y una imagen de identidad), FLUX.1 schnell, ediciones FLUX.1 Kontext, SDXL (img2img, inpaint, hires fix en dos pasadas) y SD 1.5. `auto` elige el mejor motor instalado y cada resultado dice cuál usó.
+- Flujos de Qwen-Image 2.1 (texto a imagen, edición con entre 1 y 10 referencias y claves de borrador guiadas por profundidad e identidad), FLUX.1 schnell, edición FLUX.1 Kontext, SDXL (imagen a imagen, inpainting y ampliación en dos pasadas) y SD 1.5. En la selección automática, `auto` busca Qwen-Image 2.1 y luego el flujo FLUX adecuado a la operación. Si no están disponibles, elige el flujo SDXL. El resultado identifica el motor utilizado.
 - La edición regional usa referencias de Qwen o proyecta un dibujo existente en perspectiva. La máscara y el recibo permiten comprobar cada píxel del exterior. [Guía de edición regional](docs/regional-edit.md).
 - Las claves guiadas por profundidad conservan la silueta de los objetos mediante capas transparentes y repintan los agarres declarados. El papel puede llevar un dibujo de referencia adaptado a la luz de la escena. La revisión de identidad compara cada clave con la hoja del personaje y repite las tomas que quedan por debajo del umbral, hasta un límite.
 - Ampliación con modelo (x2 o x4), eliminación de fondo a PNG transparente, mapas de pose y profundidad, outpainting sobre un lienzo mayor, y reencuadre de cualquier imagen o clip a 9:16, 16:9, 1:1, 4:5, 2:3, 3:2 o 21:9 sin regenerar.
@@ -42,7 +43,7 @@ Usos típicos:
 **Vídeo**
 - Imagen a vídeo con Wan 2.2 (TI2V 5B, I2V 14B), SVD y LTX 2.3 (con refinado 2x opcional y control de estructura); transferencia de movimiento, sincronía labial (voz y canto largo) y clips de primer a último fotograma.
 - Rehacer un tramo de un clip (Wan VACE), editar un clip entero desde una instrucción, suavizar clips a más fps y revisar el movimiento con comprobaciones técnicas y un modelo de visión opcional.
-- Lienzos de nodos (Spaces) con conexiones tipadas y coloreadas para imágenes, clips, canciones, reparto, capas y asistentes, con deshacer y biblioteca de nodos acoplada.
+- Lienzos de nodos (Spaces) con conexiones tipadas y coloreadas para imágenes, clips, canciones, reparto, capas y asistentes, con deshacer y biblioteca de nodos acoplada. Marca entradas y salidas para ejecutar un grafo como formulario o expórtalo como técnica reutilizable.
 - Planos gráficos dibujados por código (rótulo de título, letra cinética, tercio inferior, cierre), escenas Manim, animaciones HTML exportadas a H.264 con sonido generado, películas QR, vídeos promocionales de una página web y grabaciones de recorrido de un sitio.
 - Vídeos explicativos con escenas, narración y diagramas importados; composición de imagen con cajas de objetos y texto.
 
@@ -61,17 +62,18 @@ Usos típicos:
 - Modo con tratamiento previo (logline, estructuras, lista de planos, hoja de pulsos) antes de renderizar nada; animatic con las imágenes cortadas como el montaje final antes de los clips caros; director de QA que revisa imágenes planas o ruidosas, bandas en los bordes, saltos de exposición, clips congelados y cobertura de la letra; biblia de continuidad con reparación de segmentos.
 - Recetas: convierte una producción terminada en plantilla con un hueco `{lead}` y recréala con otro personaje.
 - Cortos narrados desde un tema o un guion, con material de archivo de Pexels y Pixabay (clave de API gratuita por proveedor) importado con su crédito.
+- Director: una idea se convierte en una película narrada con lista de planos editable, dirección visual común, movimientos predefinidos y estética de época ajustable de 1960 a 2020. Anima cada plano con LTX 2.3 o Wan 2.2, enlaza opcionalmente su final con el fotograma del siguiente y mezcla narración, subtítulos, música y efectos opcionales en los cortes. Cada plano modificado puede renderizarse por separado.
 
 **Línea de tiempo y edición**
 - Corte automático al compás en una línea de tiempo editable, renderizador ffmpeg con movimientos Ken Burns, transiciones que mantienen los cortes en el pulso, subtítulos de letra, etalonaje y efectos de acabado, y bucle para Spotify Canvas.
 - Mejora de vídeo de clips guardados en una GPU libre (`media_enhance`, `clip_enhance`, `enhance_benchmark`): reducción de ruido, superresolución, nitidez, más fotogramas e HDR10, con el coste por fotograma medido.
-- Planes de edición declarativos compilados a pasos exactos de ffmpeg, la línea de tiempo como texto estable con ediciones comprobadas por revisión, y exportación al editor de vídeo como FCP7 XML y EDL (Lumiere's Hoard la abre directamente).
-- Módulos nativos completos de edición de línea de tiempo y subtítulos y motores creativos, cada uno apagado hasta que lo activas. Ver [docs/STUDIO.md](docs/STUDIO.md).
+- Planes de edición declarativos compilados a pasos de ffmpeg, comprobaciones de entrega y hojas de contacto. Exporta el corte como FCP7 XML y EDL o transfiérelo al módulo Montaje de Prospero. Montaje también ofrece líneas de tiempo multipista, multicámara, subtítulos, cortes a partir de la transcripción y edición de línea de tiempo como texto con control de revisión.
+- El espacio de trabajo común transfiere un corte generado a un proyecto de montaje y conserva las revisiones de origen y destino. Consulta [docs/STUDIO.md](docs/STUDIO.md).
 
 **Control y seguridad**
-- Linaje: cada recurso guarda plantilla, parámetros, semilla, entradas y tiempos; «Reutilizar receta» reproduce una imagen byte a byte en el mismo backend y «Variar semilla» la repite.
-- Cortesía con la GPU: estimaciones de VRAM por flujo contrastadas con la tarjeta en la que corre ComfyUI, trabajos que esperan en `waiting_gpu` con el motivo, pools de render que reservan memoria en la tarjeta física de cada motor, tienen en cuenta sus modelos ya cargados y reparten trabajos entre varias tarjetas, y una cabecera con GPU, VRAM, temperatura, RAM y CPU.
-- Papelera con deshacer para los recursos borrados; pantalla Backends que muestra qué se encontró y por qué; Actividad del asistente con cada llamada de un agente.
+- El linaje conserva los ajustes y las entradas de los recursos generados. «Reutilizar receta» vuelve a ejecutar los ajustes guardados y «Variar semilla» cambia la semilla.
+- Las estimaciones de VRAM y los pools de render usan la GPU física de cada motor. Un trabajo que no puede empezar puede quedar en `waiting_gpu` con el motivo. La cabecera muestra GPU, VRAM, temperatura, RAM y CPU.
+- La papelera permite restaurar recursos y proyectos. Backends muestra qué servicios se han localizado y Actividad del asistente muestra las llamadas de agente registradas por Generación.
 
 ## Modelos
 
@@ -79,31 +81,32 @@ No se incluye ninguno. Prospero usa lo que tengas instalado en tu ComfyUI e info
 
 | Familia | Uso |
 | --- | --- |
-| Qwen-Image 2.1 (int8) | Mejor fidelidad al prompt, texto dentro de la imagen, identidad multirreferencia |
+| Qwen-Image 2.1 (int8) | Imágenes guiadas por el prompt, texto dentro de la imagen, identidad multirreferencia |
 | FLUX.1 schnell / Kontext dev | Borradores rápidos / ediciones con una referencia |
-| SDXL, SD 1.5 | Alternativa siempre disponible, borradores con poca VRAM |
+| SDXL, SD 1.5 | Flujos de imagen con checkpoints instalados, incluidos borradores con poca VRAM |
 | Wan 2.2 (TI2V 5B, I2V 14B, S2V, Animate, Fun VACE, Bernini-R), Wan 2.1 InfiniteTalk, SVD, LTX 2.3 | Imagen a vídeo, sincronía labial, transferencia de movimiento, repeticiones, edición de clips |
 | ACE-Step 1.5 | Composición de canciones con voz |
 | Real-ESRGAN x4, BiRefNet | Ampliación, eliminación de fondo |
 | SDPose whole body, Depth Anything 3 | Mapas de pose y profundidad |
 
-La comprobación previa de flujos indica en qué carpeta `models/<carpeta>` de ComfyUI va cada archivo, y está documentado en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Los modelos de vídeo pesados piden una tarjeta de 16 GB; un trabajo que no cabe espera a una que sí.
+La comprobación previa de flujos indica dónde va cada archivo dentro de `models/` en ComfyUI. Consulta [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). La VRAM necesaria depende del flujo, el hardware y los ajustes.
 
 ## Inicio rápido
 
-Requisitos: Python 3.11+ (recomendado 3.13), Node.js 22 para la interfaz y ffmpeg en el PATH (si no, se usa el binario de `imageio-ffmpeg`). ComfyUI es opcional: `--demo` ejecuta todo contra un sustituto procedural.
+Para arrancar desde el código fuente se necesita Python 3.11+ (recomendado 3.13) y Node.js 22.13+ para ambas interfaces. Instala ffmpeg y ffprobe para las funciones de medios. `imageio-ffmpeg` ofrece un binario alternativo de ffmpeg. La generación con modelos usa un motor configurado como ComfyUI. `--demo` usa un sustituto procedural de ComfyUI. Consulta [docs/STUDIO.md](docs/STUDIO.md) para los motores de edición, el análisis y el renderizado en navegador opcionales.
 
 ```
 git clone https://github.com/Luissalet/ProsperosHoard.git
 cd ProsperosHoard
 ```
 
-**Windows.** Doble clic en **`Iniciar Prospero's Hoard.cmd`** (o ejecuta `scripts\start.ps1`). La primera vez crea `.venv`, instala `requirements-lock.txt`, compila la interfaz y abre http://127.0.0.1:8815. **`Detener Prospero's Hoard.cmd`** lo para. Pasos manuales:
+**Windows.** Haz doble clic en **`Iniciar Prospero's Hoard.cmd`** o ejecuta `scripts\start.ps1`. El lanzador prepara `.venv`, instala las dependencias fijadas y el paquete en modo editable, compila ambas interfaces cuando hace falta y abre http://127.0.0.1:8815. **`Detener Prospero's Hoard.cmd`** detiene la aplicación. Estos son los pasos manuales.
 
 ```powershell
-C:\Python313\python.exe -m venv .venv
+python -m venv .venv
 .venv\Scripts\python.exe -m pip install -r requirements-lock.txt
-cd frontend; npm ci; npm run build; cd ..
+.venv\Scripts\python.exe -m pip install -e . --no-deps
+.venv\Scripts\python.exe scripts/build_studio_assets.py
 .venv\Scripts\python.exe -m prosperos_hoard            # datos reales en .\data
 .venv\Scripts\python.exe -m prosperos_hoard --demo     # datos de demo en .\data-demo
 ```
@@ -113,42 +116,47 @@ cd frontend; npm ci; npm run build; cd ..
 ```bash
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements-lock.txt
-(cd frontend && npm ci && npm run build)
+.venv/bin/python -m pip install -e . --no-deps
+.venv/bin/python scripts/build_studio_assets.py
 .venv/bin/python -m prosperos_hoard --demo --no-browser
 ```
 
-Opciones: `--port` (por defecto 8815), `--data-dir` (o `PROSPERO_DATA_DIR`), `--demo`, `--no-browser`. `PROSPERO_ALLOWED_HOSTS` permite que la API responda a un nombre de LAN o tailnet. `curl http://127.0.0.1:8815/api/health` responde `"service": "prosperos-hoard"`.
+Usa `--port` para cambiar el puerto por defecto (8815), `--data-dir` o `PROSPERO_DATA_DIR` para elegir la carpeta de datos y `--no-browser` para omitir la apertura de una pestaña. Desde el código fuente, la carpeta por defecto es `data/` y con `--demo` es `data-demo/`. Si indicas `--data-dir`, tiene prioridad. `/api/health` devuelve `"service": "prosperos-hoard"` y el estado de los módulos. `PROSPERO_ALLOWED_HOSTS` añade nombres de Host admitidos por el servidor local.
 
-`--demo` crea un grupo inventado de cinco miembros con retratos, escenas de escenario, una portada, un set de photocards, una canción sintética de 30 s con letra sincronizada y una línea de tiempo cortada automáticamente. Para usar tu ComfyUI, déjalo en 127.0.0.1:8188 (Hoard Link lo encuentra) o indica su URL en Ajustes. `PROSPERO_COMFY_TIMEOUT_S` alarga lo que puede durar un trabajo.
+Generación (`/generation/`) y Montaje (`/editing/`) arrancan apagados. Actívalos en **Módulos**, en la portada del estudio. Para usar la demo, activa Generación. La primera activación en un espacio de demostración vacío crea un grupo de cinco miembros, retratos, escenas de escenario, una portada, photocards, una canción sintética de 30 s con letra sincronizada y una línea de tiempo con corte automático. Para usar ComfyUI, indica su URL en Ajustes o usa la dirección local predeterminada `127.0.0.1:8188`. `PROSPERO_COMFY_TIMEOUT_S` cambia el tiempo máximo de los trabajos de ComfyUI.
 
 ## Conectarlo a Faustus
 
-Prospero's Hoard es un plugin de [Faustus](https://github.com/Luissalet/Faustus) y se declara con [`faustus-plugin.json`](faustus-plugin.json). Arráncalo y en Faustus abre **Conectores > Apps cercanas > Añadir**: Faustus lo encuentra en el puerto 8815, lee el manifiesto y lanza el adaptador MCP (`prosperos_hoard/mcp_server.py`, stdio). El botón de Faustus dentro del estudio abre el panel de copiloto compartido para el proyecto seleccionado; Faustus gestiona la conversación y el modelo, Prospero aporta sus herramientas y su contexto. El endpoint de Faustus se configura en `data/backend.json` o con `PROSPERO_FAUSTUS_URL`.
+Prospero declara su [conector de Faustus](faustus-plugin.json) en el puerto 8815. Con Prospero en marcha, abre **Conectores > Apps cercanas > Añadir** en Faustus. El manifiesto arranca `python -I -m prosperos_hoard.mcp_server` por stdio con el Python configurado. El botón de Faustus abre el copiloto compartido con el contexto del proyecto activo. Configura Faustus en Ajustes o en `<data-dir>/backend.json`. `HOARD_FAUSTUS_URL` cambia el endpoint compartido y `PROSPERO_FAUSTUS_URL` cambia el del copiloto.
 
 ### Herramientas MCP
 
-Los resultados son compactos y con ids primero; las imágenes solo vienen con `include_image=true`. Los errores traen un código y el siguiente paso. Cada llamada queda auditada en **Actividad del asistente**. Argumentos y formas de resultado: [docs/MCP.md](docs/MCP.md).
+El catálogo se puede consultar antes de activar los módulos. Las respuestas suelen devolver identificadores y resúmenes. Usa `studio_show` para inspeccionar recursos o `include_image=true` en las llamadas que admiten una vista previa. La tabla recoge las herramientas más habituales. Consulta el [catálogo MCP nativo](prosperos_hoard/studio_mcp_catalog.json) para ver los nombres registrados y [docs/MCP.md](docs/MCP.md) para los detalles de las llamadas.
 
 | Grupo | Herramientas |
 | --- | --- |
 | Estado y servicios | `studio_status`, `studio_services`, `studio_service_start`, `studio_service_stop`, `studio_gpu_memory` |
-| Proyectos y reparto | `studio_projects`, `studio_create_project`, `studio_project_update`, `studio_project_transfer`, `studio_modules`, `studio_cast`, `cast_import_character` |
-| Imágenes | `studio_generate_image`, `studio_edit_image`, `studio_outpaint`, `studio_reframe`, `studio_prompt_enhance`, `studio_cinema` |
-| Vídeo y clips | `studio_animate`, `studio_retake`, `studio_clip_edit`, `studio_interpolate`, `studio_review_clip`, `studio_spaces`, `studio_graphic_shot`, `studio_graphic_render`, `manim_*` |
-| Audio y voz | `studio_compose`, `studio_analyze_audio`, `studio_stems`, `studio_voice`, `voice_*` (motores, crear, listar, hablar, transcribir, audiolibro, doblaje, repetir palabras) |
+| Proyectos y reparto | `studio_projects`, `studio_create_project`, `studio_project_update`, `studio_delete_project`, `studio_cast`, `cast_import_character` |
+| Módulos y proyectos audiovisuales | `studio_modules`, `studio_module_set`, `audiovisual_objects`, `audiovisual_projects`, `studio_project_create`, `studio_project_transfer` |
+| Imágenes | `studio_generate_image`, `studio_edit_image`, `studio_regional_edit`, `studio_review_character_key`, `studio_outpaint`, `studio_reframe`, `studio_prompt_enhance`, `studio_cinema`, `workflow_preflight` |
+| Vídeo y clips | `studio_video_engines`, `studio_animate`, `studio_retake`, `studio_clip_edit`, `studio_interpolate`, `studio_review_clip`, `studio_video_frames`, `studio_spaces`, `studio_graphic_shot`, `studio_graphic_render`, `manim_*` |
+| Audio y voz | `studio_compose`, `studio_analyze_audio`, `studio_time_lyrics`, `studio_stems`, `studio_voice`, `voice_*` (motores, crear, listar, hablar, transcribir, audiolibro, doblaje, repetir palabras) |
 | Diseño | `studio_design`, `studio_photocard_set`, `studio_board`, `studio_style_cards` |
 | Línea de tiempo y render | `studio_timeline`, `studio_render`, `studio_export_timeline`, `studio_canvas`, `studio_style_profile_*`, `studio_production_finishing`, `production_export_lumiere` |
-| Producciones | `studio_production*`, `studio_scene*`, `studio_video_plan`, `studio_video_from_plan`, `studio_animatic`, `studio_qa_run`, `studio_qa_report`, `studio_recipe_*`, `production_from_storyboard`, `studio_short_create`, `studio_stock_search` |
+| Producciones | `studio_production*`, `studio_scene*`, `studio_video_plan`, `studio_video_from_plan`, `studio_animatic`, `studio_qa_run`, `studio_qa_report`, `studio_recipe_*`, `studio_recipes_list`, `production_from_storyboard`, `production_treatment_draft`, `production_storyboard_sheet`, `studio_short_create`, `studio_director`, `studio_director_catalog`, `studio_stock_search` |
+| Relevo de expedientes | `production_receive_dossier`, `production_discard_dossier`, `studio_register_piece` |
+| Planes y continuidad | `edit_plan`, `edit_run_plan`, `edit_plan_delete`, `edit_verify`, `edit_contact_sheet`, `continuity_*` |
+| Módulo Montaje | `timeline_edit`, `timeline_text`, `timeline_apply_text`, `text_cut`, `multicam_*`, `subtitles_*`, `html_motion_*`, `media_enhance`, `clip_enhance`, `enhance_benchmark` |
 | Kit de personaje | `studio_character_sheet`, `_dataset`, `_train`, `_adapters`, `_takes`, `_pack`, `_library` |
-| Vídeo web | `brand_scan`, `promo_from_url`, `contact_sheet`, `website_walkthrough`, `studio_qr_video`, `studio_qr_verify`, `studio_explainer`, `studio_spatial` |
+| Vídeo web | `brand_scan`, `promo_from_url`, `contact_sheet`, `website_walkthrough`, `studio_qr_video`, `studio_qr_verify`, `studio_qr_report`, `studio_explainer`, `studio_spatial` |
 | Recursos y trabajos | `studio_assets`, `studio_show`, `studio_lineage`, `studio_asset_update`, `studio_import`, `studio_download_media`, `studio_delete_assets`, `studio_trash`, `studio_jobs`, `studio_job`, `studio_cancel_job`, `studio_retry_job` |
 
-Funciona con cualquier cliente MCP por stdio:
+Para un cliente stdio independiente, usa rutas absolutas a tu copia y a su entorno de Python (`.venv/Scripts/python.exe` en Windows). `PROSPERO_URL` admite una URL de bucle local y por defecto es `http://127.0.0.1:8815`.
 
 ```json
 {"mcpServers": {"prosperos-hoard": {
-  "command": "C:/.../Prospero's Hoard/.venv/Scripts/python.exe",
-  "args": ["C:/.../Prospero's Hoard/prosperos_hoard/mcp_server.py"],
+  "command": "/path/to/ProsperosHoard/.venv/bin/python",
+  "args": ["/path/to/ProsperosHoard/prosperos_hoard/mcp_server.py"],
   "env": {"PROSPERO_URL": "http://127.0.0.1:8815"}}}}
 ```
 
@@ -156,18 +164,18 @@ El procedimiento completo que sigue el agente está en [skills/idol-production/S
 
 ### La familia Hoard
 
-- **Contrato de agente compartido.** `GET /api/agent/tools` lista cada ruta de herramienta y `POST /api/agent/call {name, arguments}` ejecuta una con el token de portador de la familia (`data/mcp-token`). Las llamadas que cambian algo deben dar un `reason`, se escriben en `data/agent_journal.jsonl` con agente y sesión, y una sesión entera se puede deshacer con `POST /api/agent/undo` (primero en simulación).
-- **Backends compartidos.** ComfyUI y la voz vienen de HoardLink; las descargas por enlace pasan por Links Hoard (yt-dlp como alternativa). La voz a texto es un servicio compartido de la familia: el hub elige quién la da (primero Boltagon's Hoard; Funes's Hoard sigue aceptado como proveedor anterior) y cada transcripción dice en `via` quién la hizo; sin hub se hace aquí. Nada se carga ni se descarga a tus espaldas.
+- **Contrato de agente compartido.** `GET /api/agent/tools` muestra el catálogo HTTP. `POST /api/agent/call` acepta `{name, arguments, reason}` con un token de portador de Prospero. Configura `PROSPERO_TOKEN` o `PROSPERO_TOKEN_FILE` para el adaptador MCP si hace falta, y `HOARD_AGENT_ID` y `HOARD_AGENT_SESSION` para identificar las escrituras. Para deshacer por sesión las escrituras de Generación que lo admiten, consulta primero `POST /api/agent/undo` con `dry_run: true`. Consulta [las llamadas de agente](docs/MCP.md#accountable-agents) para ver los permisos y las excepciones.
+- **Backends compartidos.** Hoard Link localiza ComfyUI y los motores de voz. Las descargas por enlace usan Links Hoard, con yt-dlp como alternativa. La voz a texto es un servicio compartido de la familia: el Hub elige quién la da (primero Boltagon's Hoard; Funes's Hoard sigue aceptado como proveedor anterior) y cada transcripción dice en `via` quién la hizo; sin Hub se hace aquí. Generación puede arrancar un servicio ComfyUI configurado bajo demanda si está activado el inicio automático.
 - **Eventos de trabajo y avisos.** Renders, canciones, clips y producciones emiten eventos `prospero.job.*`; las producciones que necesitan una toma, el animatic o una revisión avisan por el hub de la familia (**Ajustes > Avisos de producción**: `auto`, `hub` u `off`).
-- **Cesión de GPU.** Los trabajos de GPU toman la cesión del hub para su clase de modelo además de la comprobación de VRAM (`PROSPERO_GPU_LEASE=0` la desactiva).
-- **Lumiere's Hoard.** **Exportar a Lumiere** en una producción escribe el corte como XML y EDL y le pide a Lumiere que lo abra como proyecto.
+- **Cesión de GPU.** Los trabajos de GPU usan la cesión del Hub cuando está disponible, además de la comprobación local de VRAM. `PROSPERO_GPU_LEASE=0` desactiva la cesión del Hub.
+- **Transferencia del corte.** `production_export_lumiere` escribe FCP7 XML y EDL y abre el corte como proyecto en el módulo Montaje de Prospero si está activo. Los archivos de exportación se conservan si Montaje no puede recibir el corte.
 
 ## Personajes que no cambian
 
 1. **Canónica**: una buena imagen del personaje.
 2. **Hoja de modelo**: la canónica redibujada desde vistas fijas; cada vista entra en el dataset con su pie de foto.
 3. **Dataset**: añade las mejores tomas, corrige los pies de foto y vigila el informe de preparación.
-4. **Entrenamiento**: elige la arquitectura del motor con el que renderizas y empieza; el adaptador se instala en ComfyUI y se asocia, así que cada render con `@Nombre` lo carga.
+4. **Entrenamiento**. Elige un entrenador configurado para el motor de renderizado. Prospero asocia el adaptador obtenido y lo carga con una mención `@Nombre` cuando está habilitado, instalado y coincide con el flujo.
 5. **Tomas**: puntúa la identidad, conserva las buenas, rechaza las desviadas y promueve una canónica mejor.
 6. **Paquete / biblioteca**: exporta un `.hoardchar` o guarda una versión en la biblioteca y úsala en cualquier proyecto o como protagonista de una receta.
 
@@ -210,16 +218,16 @@ El single de ejemplo se compuso con ACE-Step, con un protagonista coherente, y s
 
 ## Privacidad y seguridad
 
-Solo local: la app escucha en 127.0.0.1, no envía telemetría y solo sale a internet cuando pides una voz de Piper aún no descargada, una descarga por enlace o material de archivo. Las peticiones con una cabecera `Host` ajena se rechazan (DNS rebinding), igual que las escrituras desde otras webs. Los agentes solo pueden importar archivos de tu carpeta personal, `data/inbox` y las carpetas que añadas en Ajustes, y solo si su contenido corresponde a su tipo; los archivos se sirven siempre por id. El clonado de voz corre en motores locales que instalas explícitamente y solo desde una muestra que aportes; usar la voz de otra persona sin su consentimiento es responsabilidad tuya. Los datos quedan en `data/` (o en tu `--data-dir`); el token de Faustus se guarda en `data/backend.json` y la API nunca lo devuelve.
+La aplicación escucha en `127.0.0.1` y comprueba `Host` y `Origin`. Contacta con los servicios configurados para funciones como texto y visión, generación y voz. Puede descargar bajo demanda voces, dependencias de separación de pistas, recursos enlazados y material de archivo. La importación por ruta se limita a la carpeta personal, la bandeja de entrada del estudio y las carpetas autorizadas en Ajustes, con comprobación del tipo de archivo. Los recursos de la biblioteca se sirven por identificador. Ajustes oculta el token de Faustus guardado en `<data-dir>/backend.json`. El clonado de voz usa una referencia aportada y un motor configurado.
 
 ## Límites conocidos
 
 - Las comprobaciones del director de QA son heurísticas; sus puntuaciones de biblia, prompt y referencias necesitan un modelo de visión, y elegir la toma final de oído sigue siendo cosa tuya.
 - Una receta abstrae el nombre, el aspecto y la paleta del protagonista; los prompts de plano que describen los accesorios del protagonista anterior se listan como avisos, no se reescriben.
 - La sincronía automática de la letra es una estimación a partir de la estructura de la canción; resincroniza de oído en **Audio > Sincronizar letra** o importa un LRC alineado. Las secciones se etiquetan «sección A/B» con un nivel de energía; las canciones muy rápidas se reportan a mitad de tempo.
-- La reproducción por receta solo está garantizada en el mismo backend, con los mismos modelos y la misma versión de ComfyUI.
-- La edición de la línea de tiempo es a nivel de clip y los etalonajes son aproximaciones con filtros, no LUT 3D. Los planos gráficos usan Pillow y las tipografías incluidas, sin soporte de escrituras complejas.
-- El guion de un corto lo escribe el modelo local que se encuentre: comprueba sus datos antes de publicar. No se sube nada a ninguna plataforma.
+- Al repetir una receta se usan los ajustes, modelos y entradas guardados que estén disponibles. El resultado puede variar con el motor, la versión de los modelos y los ajustes de ejecución.
+- La línea de tiempo de Generación se edita por clips. Su etalonaje usa filtros. Los planos gráficos usan Pillow y las tipografías incluidas, sin soporte para escrituras complejas.
+- Escribir el guion de un corto a partir de un tema requiere el modelo global de texto configurado en Faustus. Revisa el guion antes de usarlo. Los cortos exportan un archivo renderizado y metadatos de publicación.
 
 ## Estructura del proyecto
 
@@ -235,17 +243,17 @@ Solo local: la app escucha en 127.0.0.1, no envía telemetría y solo sale a int
 | `tests/`, `editing_tests/` | Suites de pruebas |
 | `data/` | Tus datos (base de datos, recursos, ajustes, token); ignorado por git |
 
-Arquitectura y modelo de datos: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Todos los endpoints: [docs/API.md](docs/API.md).
+Consulta [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) para la arquitectura y el modelo de datos, y [docs/API.md](docs/API.md) para la referencia HTTP.
 
 ## Desarrollo
 
 ```powershell
 .venv\Scripts\python.exe -m pytest -q
 .venv\Scripts\python.exe -m pytest editing_tests
-cd frontend; npm ci; npm run build
+.venv\Scripts\python.exe scripts/build_studio_assets.py
 ```
 
-En Linux/macOS usa `.venv/bin/python`. La suite corre sin conexión, sin GPU y sin descargar modelos: el backend de demostración sustituye a ComfyUI y las pruebas de voz usan motores falsos. La integración continua corre en Ubuntu y Windows con Python 3.11 a 3.13 y compila la interfaz con Node.js 22.
+En Linux/macOS usa `.venv/bin/python`. Las pruebas usan servicios de medios simulados y motores de voz falsos para ejecuciones aisladas. La integración continua prueba el backend en Ubuntu y Windows con Python 3.11–3.13 y compila la interfaz de Generación en Ubuntu con Node.js 22.
 
 ## Licencia
 

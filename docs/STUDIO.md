@@ -24,15 +24,29 @@ Original assets are referenced by their existing paths. They are not copied, mov
 
 ## API and MCP
 
-The static discovery contract has 168 tools: 94 generation, 68 editing and six common controls/project tools. Generation MCP schemas remain those of its original wrappers (including list arguments and image results); API schemas are maintained separately. The new common tools are `audiovisual_objects`, `studio_modules`, `studio_module_set`, `audiovisual_projects`, `studio_project_create` and `studio_project_transfer`. The generation tool named `studio_projects` keeps its original meaning. Writes retain reason/session/accountability semantics; module activation is not a draft-only action. Lost responses to editing/common writes report an uncertain outcome and require reading current state before repeating a write.
+The [native MCP catalogue](../prosperos_hoard/studio_mcp_catalog.json) contains
+Generation, Editing and the six common control and project tools. Generation
+MCP schemas keep the original wrapper arguments and image results. The HTTP
+catalogue is maintained separately. The common tools are `audiovisual_objects`,
+`studio_modules`, `studio_module_set`, `audiovisual_projects`,
+`studio_project_create` and `studio_project_transfer`. `studio_projects` lists
+Generation projects. Authenticated writes require a reason and record the
+agent session. A lost response from an Editing or common write reports an
+uncertain outcome. Read the current object state before repeating the write.
 
 The owner MCP token continues to live at `<owner-data>/mcp-token`. The common dispatcher substitutes the editing master token internally for calls authenticated with that owner master token. Existing per-agent token registries are preserved separately; native editing tokens are used through `/editing/api/agent/*`. Automatic migration or equivalence of old per-agent token registries is not implemented. Do not overwrite either token file during a data transition.
 
 ## Global text and vision model
 
-All owned text/vision consumers use Faustus' authenticated configured global-model contract, approved as task938 revision1 (`1742c4e2`). A job pins `endpoint_id`, `model` and `connection_revision` once; every completion carries the matching expected values. Concurrent jobs have separate pins and the next job refreshes selection. Text never falls back to a local model, another server or an unconfigured default. A stale pin, unavailable descriptor, missing vision capability or truncated reply is reported as an error. Semantic JSON repair stays within the same pin; provider credentials stay inside Faustus. Image, audio and video services keep their native configuration.
+Text and vision features use Faustus's configured global model. A job pins
+`endpoint_id`, `model` and `connection_revision` and sends the expected values
+with each request. Prospero reports errors for a stale selection, an unavailable
+service or a missing vision capability. Semantic JSON repair stays within the
+same selection. Image, audio and video services use their own configuration.
 
-This requires the matching `/api/global-model` and `/api/global-model/v1/chat/completions` deployment in Faustus. At candidate preparation that deployment and live model QA were still pending coordination with the Faustus owner. The tests use inert HTTP responses and do not certify live inference. Old preferred-model settings remain stored for continuity but do not override the global text/vision selection.
+The model connection uses `/api/global-model` and
+`/api/global-model/v1/chat/completions` in Faustus. Configure the Faustus
+endpoint in Settings or through `HOARD_FAUSTUS_URL`.
 
 ## Data transition (operator step, not performed here)
 
@@ -42,6 +56,7 @@ Keep the existing Prospero data root and configuration unchanged. The editor's o
 
 The task receipt records synthetic API and real stdio MCP transfer/reopen/OFF checks, native tests and the two native Rust binary hashes. Headless HTML worker tests exercise their rendering runtime, but do not constitute visual approval of either client. Coordinator CUA, real-data continuity, deployment of the global-model contract, live models and optional hardware/model paths remain separate acceptance steps. Theseus is incomplete and paused and is outside this merger.
 
-The common home/module bar currently uses Spanish labels; both complete native clients retain their existing English/Spanish selection. Translation of the new common controls is pending visual review. The standalone editor preview comparison helper has been relocated but has not been run against the prefixed built client.
+The common home and module bar are in Spanish. The Generation and Editing
+clients offer English and Spanish.
 
 CAS2 correction: repeated caller cancellation now retains owned cleanup until its task finishes before publishing OFF. Response URL scoping applies only to known derived link fields and native media URL maps; native documents, snapshots, manifests, text and disk paths remain exact.
