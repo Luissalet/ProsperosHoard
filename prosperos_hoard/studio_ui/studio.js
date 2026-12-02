@@ -4,7 +4,12 @@ $('management').hidden = !new URLSearchParams(location.search).has('manage');
 let selected;
 async function api(path, method='GET', body) {
   const response = await fetch('/api/studio/' + path, {method,headers:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
-  const result = await response.json(); if (!response.ok) throw Error(result.error || response.statusText); return result;
+  const result = await response.json();
+  if (!response.ok) {
+    const draining = result.code === 'module_draining' && document.documentElement.lang.startsWith('es');
+    throw Error(draining ? 'Hay operaciones en curso. Reintenta el apagado.' : result.error || response.statusText);
+  }
+  return result;
 }
 function node(tag, text, parent) {const element=document.createElement(tag);if(text)element.textContent=text;if(parent)parent.append(element);return element;}
 function fail(error){$('error').textContent=error.message;}

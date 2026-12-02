@@ -132,3 +132,57 @@ def test_project_card_links_a_poster_only_once_it_exists(client, media_dir):
     assert client.get(f"/api/media/{video}").json()["urls"]["poster"] is None
     (cache / picture / "poster.jpg").unlink(missing_ok=True)  # an image is its own poster
     assert thumb(picture) == f"/api/media/{picture}/poster" and client.get(thumb(picture)).status_code == 200
+
+def test_same_name_upload_preserves_both_originals(client, monkeypatch):
+    from io import BytesIO
+    from types import SimpleNamespace
+
+    from PIL import Image
+    from prosperos_hoard.editing import media
+
+    tick = int(media.time.time())
+    monkeypatch.setattr(media, "time", SimpleNamespace(time=lambda: tick))
+    monkeypatch.setattr(client.svc, "tools", lambda: None)
+    monkeypatch.setattr(media.ff, "probe", lambda _tools, _path: {
+        "streams": [{"codec_type": "video", "codec_name": "png", "width": 32, "height": 32}],
+    })
+    monkeypatch.setattr(media, "schedule_prepare", lambda _svc, _id: None)
+    originals = []
+    uploaded = []
+    for color in ("red", "blue"):
+        buf = BytesIO()
+        Image.new("RGB", (32, 32), color).save(buf, format="PNG")
+        originals.append(buf.getvalue())
+        response = client.post("/api/media/upload", files={"file": ("take.png", originals[-1], "image/png")})
+        assert response.status_code == 200, response.text
+        uploaded.append(response.json())
+
+    assert uploaded[0]["id"] != uploaded[1]["id"]
+    for row, original in zip(uploaded, originals):
+        assert client.get(f"/api/media/{row['id']}/file").content == original
+
+
+def test_oversize_upload_returns_413_and_removes_partial_file(client):
+    from dataclasses import replace
+
+    client.svc.config = replace(client.svc.config, max_upload_bytes=128)
+    response = client.post("/api/media/upload", files={"file": ("take.png", b"x" * 129, "image/png")})
+    assert not list(client.svc.config.uploads_dir.iterdir())
+    assert response.status_code == 413
+    assert response.json()["code"] == "too_large"
+
+
+def test_failed_upload_read_removes_partial_file(services):
+    import pytest
+    from prosperos_hoard.editing import media
+
+    class InterruptedStream:
+        def read(self, size):
+            if getattr(self, "started", False):
+                raise OSError("read interrupted")
+            self.started = True
+            return b"partial image"
+
+    with pytest.raises(OSError, match="read interrupted"):
+        media.save_upload(services, "take.png", InterruptedStream(), 1024)
+    assert not list(services.config.uploads_dir.iterdir())

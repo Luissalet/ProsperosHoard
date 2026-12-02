@@ -91,8 +91,14 @@ MAX_UPLOAD_MEDIA = engine.MAX_MEDIA_BYTES
 MAX_UPLOAD_IMAGE = engine.MAX_IMAGE_BYTES
 # request bodies: file uploads get the media cap, everything else (JSON) far less
 MAX_JSON_BODY = 64 * 1024 * 1024
+_MULTIPART_OVERHEAD = 16 * 1024 * 1024
+_PACK_UPLOAD_PATH_RE = re.compile(r"^/api/(projects/[^/]+/character-packs|character-packs/inspect)/?$")
 _UPLOAD_PATH_RE = re.compile(r"^/api/(projects/[^/]+/import-upload|workflows/import-file|voice/voices/upload|"
                              r"voice/transcribe/upload|voice/dictate)$")
+
+
+class PackUploadTooLarge(engine.EngineError):
+    """The character pack file exceeds its upload limit."""
 
 
 class BodyLimitMiddleware:
@@ -109,7 +115,12 @@ class BodyLimitMiddleware:
             path = scope.get("path", "")
             if self.prefix and path.startswith(self.prefix):
                 path = path[len(self.prefix):]
-            cap = MAX_UPLOAD_MEDIA + 16 * 1024 * 1024 if _UPLOAD_PATH_RE.match(path) else MAX_JSON_BODY
+            if _PACK_UPLOAD_PATH_RE.match(path):
+                cap = charpack.MAX_PACK_BYTES + _MULTIPART_OVERHEAD
+            elif _UPLOAD_PATH_RE.match(path):
+                cap = MAX_UPLOAD_MEDIA + _MULTIPART_OVERHEAD
+            else:
+                cap = MAX_JSON_BODY
             length = dict(scope.get("headers") or []).get(b"content-length")
             if length is not None:
                 try:
@@ -146,7 +157,8 @@ def error_payload(exc: Exception) -> tuple[int, dict[str, str]]:
     if isinstance(exc, NotFound):
         return 404, {"error": "not_found", "message": str(exc)}
     if isinstance(exc, engine.EngineError):
-        return 400, {"error": exc.code, "message": exc.message}
+        status = 413 if isinstance(exc, PackUploadTooLarge) else 400
+        return status, {"error": exc.code, "message": exc.message}
     if isinstance(exc, Unavailable):
         return 409, {"error": f"{exc.capability}_unavailable", "message": str(exc)}
     if isinstance(exc, BackendError):
@@ -2639,14 +2651,16 @@ def create_app(data_dir: Path, static_dir: Optional[Path] = None, port: int = 88
         tmp_dir.mkdir(parents=True, exist_ok=True)
         tmp_path = tmp_dir / f"{new_id('up')}.hoardchar"
         total = 0
-        with tmp_path.open("wb") as fh:
-            while chunk := await file.read(1024 * 1024):
-                total += len(chunk)
-                if total > charpack.MAX_PACK_BYTES:
-                    fh.close()
-                    tmp_path.unlink(missing_ok=True)
-                    raise engine.EngineError("too_large", "the pack is larger than 2 GB")
-                fh.write(chunk)
+        try:
+            with tmp_path.open("wb") as fh:
+                while chunk := await file.read(1024 * 1024):
+                    total += len(chunk)
+                    if total > charpack.MAX_PACK_BYTES:
+                        raise PackUploadTooLarge("too_large", "the pack is larger than 2 GB")
+                    fh.write(chunk)
+        except BaseException:
+            tmp_path.unlink(missing_ok=True)
+            raise
         return tmp_path
 
     @app.post("/api/projects/{project_id}/character-packs")

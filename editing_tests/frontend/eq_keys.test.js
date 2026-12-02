@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { activeEqKeyProps, applyEqKeys, filtersWithEqKeys } from "../../client/src/editor/eqKeys.js";
+import { activeEqKeyProps, applyEqKeys, filtersWithEqKeys } from "../../editing_frontend/src/editor/eqKeys.js";
 
 const bright = [{ t: 0, v: -0.5 }, { t: 1000, v: 0.5 }];
 const sat = [{ t: 0, v: 0 }, { t: 2000, v: 3 }];

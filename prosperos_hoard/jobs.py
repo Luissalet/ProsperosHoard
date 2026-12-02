@@ -197,13 +197,13 @@ class JobQueue:
         if self._bind is not None and lane == "gpu":
             self._bind(target)
         while not self._stop.is_set():
-            if target and self._target_ready is not None and not self._target_ready(target):
-                self._stop.wait(5.0)  # this worker's server is off: leave the queue to the others
-                continue
             try:
+                if target and self._target_ready is not None and not self._target_ready(target):
+                    self._stop.wait(5.0)  # this worker's server is off: leave the queue to the others
+                    continue
                 job = self._claim(lane, gpu_worker=lane == "gpu")
-            except Exception:  # pragma: no cover - a locked db must not kill the worker
-                logger.exception("could not read the job queue")
+            except Exception:  # a failed probe or a locked db must not kill the worker
+                logger.exception("could not poll the %s job queue", lane)
                 self._stop.wait(1.0)
                 continue
             if job is None:

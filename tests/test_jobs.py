@@ -209,3 +209,24 @@ def test_a_handlers_own_except_exception_cannot_swallow_the_shutdown(store):
         pass
     else:
         raise AssertionError("expected JobInterrupted")
+
+def test_render_pool_worker_recovers_after_a_failed_readiness_check(store):
+    checks = []
+
+    def target_ready(target):
+        checks.append(target)
+        if len(checks) == 1:
+            raise OSError("temporary render pool lookup failure")
+        return True
+
+    target = "http://synthetic.invalid"
+    queue = JobQueue(store, gpu_targets=[target], target_ready=target_ready)
+    queue.register("test_job", lambda job, progress: {"ok": True})
+    queue.start()
+    try:
+        job = queue.enqueue("test_job", "gpu", {})
+        final = queue.wait_for(job["id"], timeout_s=5.0, poll_s=0.05)
+        assert final["state"] == "done"
+        assert len(checks) >= 2 and set(checks) == {target}
+    finally:
+        queue.stop()

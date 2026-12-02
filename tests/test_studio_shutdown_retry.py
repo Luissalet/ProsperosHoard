@@ -158,3 +158,58 @@ async def test_real_native_factory_retries_twice_then_closes(name, factory, tmp_
         if owner.app is not None:
             monkeypatch.setattr(target, method, original)
             await app.state.retry_shutdown()
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('agent', [False, True])
+async def test_off_times_out_while_a_request_drains_and_can_retry(tmp_path, monkeypatch, agent):
+    from prosperos_hoard import studio
+
+    monkeypatch.setattr(studio, 'MODULE_DRAIN_TIMEOUT_S', 0.02)
+    entered, finish = asyncio.Event(), asyncio.Event()
+    closed = []
+
+    @asynccontextmanager
+    async def lifespan(app):
+        yield
+        closed.append(True)
+
+    native = FastAPI(lifespan=lifespan)
+
+    async def factory(*args):
+        return native
+
+    app = studio.create_app(tmp_path, port=64839)
+    owner = app.studio.modules['editing']
+    owner.factory = factory
+
+    async def mutation():
+        async with owner.use():
+            entered.set()
+            await finish.wait()
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url='http://127.0.0.1:64839') as client:
+        assert (await client.put('/api/studio/modules/editing', json={'enabled': True})).status_code == 200
+        async def disable():
+            if agent:
+                return await client.post('/api/agent/studio_module_set', json={'module': 'editing', 'enabled': False})
+            return await client.put('/api/studio/modules/editing', json={'enabled': False})
+
+        active = asyncio.create_task(mutation())
+        await entered.wait()
+        request = asyncio.create_task(disable())
+        try:
+            done, _ = await asyncio.wait({request}, timeout=1)
+            assert request in done, 'OFF did not return while the write was running'
+            response = request.result()
+            assert response.status_code == 503
+            assert response.json()['code'] == 'module_draining'
+            assert response.json()['module']['phase'] == 'stopping'
+            assert response.json()['module']['active'] == 1
+            assert not active.done() and not closed
+        finally:
+            finish.set()
+            await active
+            await request
+            retry = await disable()
+        assert retry.status_code == 200 and retry.json()['phase'] == 'off'
+        assert closed == [True]

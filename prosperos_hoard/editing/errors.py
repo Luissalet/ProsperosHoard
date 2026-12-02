@@ -28,6 +28,12 @@ class Conflict(LumiereError):
     code = "version_conflict"
 
 
+class UploadTooLarge(LumiereError):
+    """The uploaded file exceeds the configured limit (HTTP 413)."""
+
+    code = "too_large"
+
+
 class FfmpegMissing(LumiereError):
     """ffmpeg / ffprobe cannot be found."""
 

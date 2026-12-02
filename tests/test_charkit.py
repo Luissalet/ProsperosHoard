@@ -387,3 +387,29 @@ def test_pack_rejects_unsafe_members(tmp_path):
     with pytest.raises(charpack.PackError) as exc:
         charpack.read_manifest(newer)
     assert exc.value.code == "newer_pack"
+
+
+def test_character_pack_upload_uses_its_own_body_limit(client, monkeypatch):
+    from prosperos_hoard import api
+
+    c, _, _ = client
+    monkeypatch.setattr(api, "MAX_JSON_BODY", 128)
+    payload = io.BytesIO()
+    with zipfile.ZipFile(payload, "w") as archive:
+        archive.writestr("character.json", json.dumps({
+            "format": "hoardchar", "version": 1, "character": {"name": "Synthetic"},
+        }))
+    response = c.post("/api/character-packs/inspect", files={"file": ("take.hoardchar", payload.getvalue())})
+    assert response.status_code == 200, response.text
+    assert response.json()["name"] == "Synthetic"
+
+
+def test_oversize_character_pack_upload_returns_413(client, data_dir, monkeypatch):
+    from prosperos_hoard import charpack
+
+    c, _, _ = client
+    monkeypatch.setattr(charpack, "MAX_PACK_BYTES", 128)
+    response = c.post("/api/character-packs/inspect", files={"file": ("take.hoardchar", b"x" * 129)})
+    assert not list((data_dir / "tmp").glob("*.hoardchar"))
+    assert response.status_code == 413
+    assert response.json()["error"] == "too_large"

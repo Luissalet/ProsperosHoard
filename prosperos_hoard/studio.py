@@ -19,6 +19,15 @@ from .resources import generation_ui, app_icon
 
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG_PATH = Path(__file__).with_name('studio_catalog.json')
+MODULE_DRAIN_TIMEOUT_S = 10.0
+
+
+class ModuleDrainTimeout(TimeoutError):
+    """The module still owns requests and can retry shutdown once they finish."""
+
+    def __init__(self, status):
+        super().__init__('Requests are still finishing. Retry shutdown.')
+        self.status = status
 
 
 def catalog():
@@ -99,7 +108,11 @@ class Module:
             for _task, disconnect in active:
                 disconnect.set()
             if active:
-                await asyncio.gather(*(t for t, _ in active), return_exceptions=True)
+                _, pending = await asyncio.wait(
+                    [task for task, _ in active], timeout=MODULE_DRAIN_TIMEOUT_S,
+                )
+                if pending:
+                    raise ModuleDrainTimeout(self.status())
             if self.context_exited:
                 retry = getattr(self.app.state, 'retry_shutdown', None)
                 if retry is None:
@@ -214,6 +227,8 @@ class Studio:
         elif scope['type'] == 'http':
             try:
                 await self.http(scope, receive, send)
+            except ModuleDrainTimeout as error:
+                await self.json(send, {'error': str(error), 'code': 'module_draining', 'module': error.status}, 503)
             except ValueError as error:
                 await self.json(send, {'error': str(error)}, 409)
 
@@ -260,6 +275,8 @@ class Studio:
             self.token()
             try:
                 result = await self.modules[name].set(bool(body.get('enabled')), bool(body.get('automatic')))
+            except ModuleDrainTimeout:
+                raise
             except Exception as error:
                 return await self.json(send, {'error': str(error), 'module': self.modules[name].status()}, 503)
             return await self.json(send, result)

@@ -16,7 +16,7 @@ import numpy as np
 
 from . import ffmpeg as ff
 from .analysis import audio as audio_an
-from .errors import LumiereError, NotFound, Refused
+from .errors import LumiereError, NotFound, Refused, UploadTooLarge
 from .util import clip, dumps, fingerprint, new_id
 
 if TYPE_CHECKING:
@@ -176,23 +176,27 @@ def import_folder(svc: "Services", raw: str, *, recursive: bool = False, limit: 
 
 def save_upload(svc: "Services", filename: str, stream, size_limit: int) -> dict[str, Any]:
     safe = "".join(c for c in Path(filename or "upload").name if c not in '<>:"/\\|?*').strip() or "upload"
-    if Path(safe).suffix.lower() not in ff.MEDIA_EXTENSIONS:
+    suffix = Path(safe).suffix.lower()
+    if suffix not in ff.MEDIA_EXTENSIONS:
         raise LumiereError(f"{safe} is not a video, audio or image file.")
     svc.config.uploads_dir.mkdir(parents=True, exist_ok=True)
-    dest = svc.config.uploads_dir / f"{int(time.time())}-{safe}"
+    dest = svc.config.uploads_dir / f"{new_id('upload', n=16)}{suffix}"
     written = 0
-    with open(dest, "wb") as out:
-        while True:
-            block = stream.read(1 << 20)
-            if not block:
-                break
-            written += len(block)
-            if written > size_limit:
-                out.close()
-                dest.unlink(missing_ok=True)
-                raise LumiereError("The file is larger than the upload limit; import it by path instead.")
-            out.write(block)
-    return import_path(svc, str(dest), origin="upload", name=Path(safe).stem)
+    out = dest.open("xb")
+    try:
+        with out:
+            while block := stream.read(1 << 20):
+                written += len(block)
+                if written > size_limit:
+                    raise UploadTooLarge("The file is larger than the upload limit; import it by path instead.")
+                out.write(block)
+        media = import_path(svc, str(dest), origin="upload", name=Path(safe).stem, prepare=False)
+    except BaseException:
+        dest.unlink(missing_ok=True)
+        raise
+    # Preparation can be retried after registration; keep the registered original if it fails.
+    schedule_prepare(svc, media["id"])
+    return {**get(svc, media["id"]), "existing": media["existing"]}
 
 
 def rename(svc: "Services", media_id: str, name: str) -> dict[str, Any]:

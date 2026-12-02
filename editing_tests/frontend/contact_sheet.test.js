@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { contactSheetRequest } from "../../client/src/editor/contactSheet.js";
-import { api } from "../../client/src/api.js";
+import { contactSheetRequest } from "../../editing_frontend/src/editor/contactSheet.js";
+import { api } from "../../editing_frontend/src/api.js";
 
 test("contact sheet overview sends bounded settings and leaves frame selection to the renderer", () => {
   assert.deepEqual(contactSheetRequest("overview", "22", "96"), {
@@ -37,7 +37,7 @@ test("API client posts settings and preserves real sheet, manifest, and frame me
   };
   try {
     const result = await api.projectContactSheet("project / 1", { mode: "adaptive", count: 8, width: 256 });
-    assert.equal(request.url, "http://127.0.0.1/api/projects/project%20%2F%201/contact-sheet");
+    assert.equal(request.url, "http://127.0.0.1/editing/api/projects/project%20%2F%201/contact-sheet");
     assert.equal(request.init.method, "POST");
     assert.deepEqual(JSON.parse(request.init.body), { mode: "adaptive", count: 8, width: 256 });
     assert.equal(result.png_url, fixture.png_url);

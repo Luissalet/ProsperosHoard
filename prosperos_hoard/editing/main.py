@@ -16,7 +16,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from . import APP_ID, __version__
 from .api import ROUTERS
 from .config import Config
-from .errors import Conflict, LumiereError, NotFound, Refused
+from .errors import Conflict, LumiereError, NotFound, Refused, UploadTooLarge
 from .guard import install_guard
 from .hoard_link import family
 from .hoard_link.copilot import install_copilot
@@ -84,6 +84,10 @@ def create_app(config: Config | None = None, services: Services | None = None, *
     @app.exception_handler(Conflict)
     async def conflict(_: Request, exc: Conflict):
         return _body(exc, 409)
+
+    @app.exception_handler(UploadTooLarge)
+    async def upload_too_large(_: Request, exc: UploadTooLarge):
+        return _body(exc, 413)
 
     @app.exception_handler(LumiereError)
     async def bad_request(_: Request, exc: LumiereError):
