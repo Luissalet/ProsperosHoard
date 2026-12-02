@@ -98,7 +98,7 @@ to restore the project.
 The authenticated tool route journals writes.
 
 - **Say why.** Authenticated writes require a `reason` of 3–300 characters.
-  An omitted or invalid reason returns `reason_required`.
+  Once a call passes authentication and permissions, a missing reason or one outside 3–300 characters returns `reason_required`; some malformed request bodies are rejected by body validation before that check.
 - **Be identifiable.** Set `HOARD_AGENT_ID` and `HOARD_AGENT_SESSION` when
   launching the adapter. It sends these as `X-Agent-Id` and `X-Agent-Session`.
   Journal entries include the agent, session, reason and a masked summary.
@@ -256,7 +256,7 @@ Four tools for the other apps of the Hoard family (also reachable through the hu
 
 | Tool | Arguments | Result |
 | --- | --- | --- |
-| `production_export_lumiere` | `production` (slug), `aspect?`, `timeline_id?` | `{ok, project_id, url, imported_clips, skipped, files{xml, edl}}`; imports a local Editing project when the module is enabled and returns its URL for the client to open. If the import fails, `ok: false` includes `error` and `hint` and the files remain in `data/exports/lumiere/` |
+| `production_export_lumiere` | `production` (slug), `aspect?`, `timeline_id?` | `{ok, project_id, url, imported_clips, skipped, files{xml, edl}}`; imports a local Editing project when the module is enabled and returns its URL for the client to open. If Editing is off, `ok: false` includes `error` and `hint`; other relay failures come back as an HTTP error (for example 400 `bad_request`). Either way the files remain in `data/exports/lumiere/` |
 | `cast_import_character` | `name`, `description?`, `look?`, `images[]` (paths in the allowed import folders), `source_ref?`, `project?` | `{ok, character_id, project_id, existing, images}`; the same name with the same `source_ref` returns the member that exists; the same name with another ref is `name_taken` |
 | `production_from_storyboard` | `title`, `shots[{text, duration_s?, image?}]` (at most 80), `source_ref?`, `project?`, `character_id?` or `lead_name?`/`lead_look?`, `song_asset_id?` | `{ok, production, project_id, shots, queued: false, next, view}`; durations become cut spans (4 s when only some are given); an `image` (asset id or path) is reused instead of generated |
 | `voice_tts` | `text` (at most 20000 characters), `voice?` (saved voice id or name, or an engine's own voice id), `lang?`, `engine?` (an installed engine id; a saved voice's own engine wins; `unknown_engine` otherwise), `speed?` (0.5 to 2.0) | `{ok, path, engine_id, bytes}`: a WAV in `data/exports/tts/` |
