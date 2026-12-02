@@ -62,7 +62,7 @@ Typical uses:
 - Treatment-first mode (logline, structures, shot list, beat sheet) before anything renders; an animatic of the stills cut like the final before expensive clips; a QA director that checks flat or noisy stills, edge bands, exposure jumps, frozen clips and lyric coverage; a continuity bible with segment repair.
 - Recipes: turn a finished production into a template with a `{lead}` slot and recreate it with another character.
 - Narrated shorts from a topic or a script, with Pexels and Pixabay stock footage (free API key per provider) imported with its credit.
-- Director: an idea becomes a narrated film with an editable shot list, shared visual direction, motion presets and an adjustable period look from 1960 to 2020. Animate each shot with LTX 2.3 or Wan 2.2, optionally link its end to the next still, and mix narration, captions, music and optional cut effects. Shot edits can be rendered individually.
+- Director: an idea becomes a narrated film with an editable shot list. Each shot records its narration, first-frame description, action, framing and camera move. Shared direction covers genre, lens, lighting, film stock, look and colour grade, with period looks from 1960 to 2020 and 28 motion and effect presets. Generate one or more stills per shot and animate shots with LTX 2.3 or Wan 2.2. Supported workflows can end a clip on the next shot's still. The cut combines narration, captions timed to the voice, music and an optional whoosh on each cut. Shot edits can be rendered individually.
 
 **Timeline and editing**
 - Beat-synced auto-cut into an editable timeline, ffmpeg renderer with Ken Burns moves, transitions that keep cuts on the beat, lyric captions, colour grade and finishing effects, and a Spotify Canvas loop.
@@ -168,7 +168,7 @@ The end-to-end procedure an agent follows is in [skills/idol-production/SKILL.md
 - **Shared backends.** Hoard Link resolves ComfyUI and speech backends. Link downloads use Links Hoard with yt-dlp as a fallback. Speech-to-text is a shared family service: the Hub picks its provider (Boltagon's Hoard first, Funes's Hoard still accepted as the older provider) and each transcript says in `via` who made it; without the Hub it runs here. Generation can start a configured ComfyUI service on demand when autostart is enabled.
 - **Job events and notices.** Renders, songs, clips and productions emit `prospero.job.*` events; productions that need a take, the animatic or a review notify through the family hub (**Settings > Production notices**: `auto`, `hub` or `off`).
 - **GPU lease.** GPU jobs use the Hub lease when available, alongside local VRAM checks. `PROSPERO_GPU_LEASE=0` disables the Hub lease.
-- **Cut handoff.** `production_export_lumiere` writes FCP7 XML and EDL and opens the cut as a project in Prospero's Editing module when enabled. The export files remain available if the editor cannot take the handoff.
+- **Cut handoff.** `production_export_lumiere` writes FCP7 XML and EDL. When Prospero's Editing module is enabled, the tool imports the cut as a local editing project and returns its URL for the client to open. The export files remain available if the import fails.
 
 ## Characters that stay the same
 

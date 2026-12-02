@@ -17,7 +17,8 @@ Transport: **stdio**. The connector runs `python -I -m prosperos_hoard.mcp_serve
 with the checkout installed in editable mode. A standalone client can also
 launch `prosperos_hoard/mcp_server.py` by absolute path. Set `PROSPERO_URL`
 to the app's loopback URL (default `http://127.0.0.1:8815`). The adapter
-forwards calls over HTTP. Generation calls are shown in **Assistant activity**.
+forwards calls over HTTP. **Assistant activity** shows the Generation calls
+that the app records.
 
 ```json
 {"mcpServers": {"prosperos-hoard": {
@@ -94,27 +95,32 @@ to restore the project.
 
 ## Accountable agents
 
-Authenticated tool calls use the app’s write journal.
+The authenticated tool route journals writes.
 
-- **Say why.** Every tool that is not read-only takes a `reason` (one sentence, 3-300 characters; in the MCP tool it is the
-  optional-looking last parameter). Without it the app answers `reason_required` and nothing runs. Reads need none.
-- **Be identifiable.** Whoever launches the MCP server sets `HOARD_AGENT_ID` (the agent: `codex`, `cursor`...) and
-  `HOARD_AGENT_SESSION` (its chat or run id); the adapter sends them as `X-Agent-Id` / `X-Agent-Session`. Every change is then
-  written to `data/agent_journal.jsonl` (agent, session, reason, a short masked summary of the arguments, the objects touched) and
-  announced as the family event `agent.write`.
+- **Say why.** Authenticated writes require a `reason` of 3–300 characters.
+  An omitted or invalid reason returns `reason_required`.
+- **Be identifiable.** Set `HOARD_AGENT_ID` and `HOARD_AGENT_SESSION` when
+  launching the adapter. It sends these as `X-Agent-Id` and `X-Agent-Session`.
+  Journal entries include the agent, session, reason and a masked summary.
+- **Check the journal.** Generation and Editing record executed writes in
+  `agent_journal.jsonl` under their respective data directories and report
+  those records as `agent.write` events. The common studio dispatcher records
+  successful writes in the studio's journal without emitting `agent.write`.
 - **Be undoable.** For Generation writes with undo support, `POST /api/agent/undo {session, dry_run: true}` lists what would be taken back. Confirm with `{session, confirm: true, reason}`
   using the main token or an `all` agent token for its own agent. Newest write first, only that session's. A write is left alone
   and reported under `conflicts` when another session wrote to the same object afterwards, or when the object changed since in
   a way the journal never saw (an edit in the web interface, a run that started). `GET /api/agent/journal` shows the history.
 
 **How the adapter reaches the journal.** Editing and common studio tools use
-the authenticated `POST /api/agent/call`. Generation writes use that route when
-the adapter has a token. The lookup order is `PROSPERO_TOKEN`, then
+the authenticated `POST /api/agent/call`. The adapter also sends Generation
+writes whose wrappers use `POST /api/agent/<tool>` through that route when it
+has a token. The lookup order is `PROSPERO_TOKEN`, then
 `PROSPERO_TOKEN_FILE`, then `mcp-token` in `PROSPERO_DATA_DIR` or the checkout's
-`data/` folder. Generation reads and Generation calls without a token use the
-per-tool routes. If the default token is refused, Generation writes fall back
-to the per-tool routes. A refused explicit token returns an error. The web
-interface uses its own routes.
+`data/` folder. Generation reads and calls without a token use their wrapper's
+original HTTP routes. For example, `studio_video_engines` calls
+`GET /api/video-engines` outside the activity log. If the default token is
+refused, the adapter also uses the original wrapper route. A refused explicit
+token returns an error. The web interface uses its own routes.
 
 **What undo can take back** (everything Prospero already keeps recoverable; nothing is deleted for good):
 
@@ -250,7 +256,7 @@ Four tools for the other apps of the Hoard family (also reachable through the hu
 
 | Tool | Arguments | Result |
 | --- | --- | --- |
-| `production_export_lumiere` | `production` (slug), `aspect?`, `timeline_id?` | `{ok, project_id, url, imported_clips, skipped, files{xml, edl}}`; when the editor is not running or may not read the folder, `ok: false` with `error` and `hint`, and the files are still written to `data/exports/lumiere/` |
+| `production_export_lumiere` | `production` (slug), `aspect?`, `timeline_id?` | `{ok, project_id, url, imported_clips, skipped, files{xml, edl}}`; imports a local Editing project when the module is enabled and returns its URL for the client to open. If the import fails, `ok: false` includes `error` and `hint` and the files remain in `data/exports/lumiere/` |
 | `cast_import_character` | `name`, `description?`, `look?`, `images[]` (paths in the allowed import folders), `source_ref?`, `project?` | `{ok, character_id, project_id, existing, images}`; the same name with the same `source_ref` returns the member that exists; the same name with another ref is `name_taken` |
 | `production_from_storyboard` | `title`, `shots[{text, duration_s?, image?}]` (at most 80), `source_ref?`, `project?`, `character_id?` or `lead_name?`/`lead_look?`, `song_asset_id?` | `{ok, production, project_id, shots, queued: false, next, view}`; durations become cut spans (4 s when only some are given); an `image` (asset id or path) is reused instead of generated |
 | `voice_tts` | `text` (at most 20000 characters), `voice?` (saved voice id or name, or an engine's own voice id), `lang?`, `engine?` (an installed engine id; a saved voice's own engine wins; `unknown_engine` otherwise), `speed?` (0.5 to 2.0) | `{ok, path, engine_id, bytes}`: a WAV in `data/exports/tts/` |

@@ -31,18 +31,22 @@ catalogue is maintained separately. The common tools are `audiovisual_objects`,
 `studio_modules`, `studio_module_set`, `audiovisual_projects`,
 `studio_project_create` and `studio_project_transfer`. `studio_projects` lists
 Generation projects. Authenticated writes require a reason and record the
-agent session. A lost response from an Editing or common write reports an
-uncertain outcome. Read the current object state before repeating the write.
+agent session. Activating a module with `studio_module_set` requires the owner
+token or an agent token with the `all` profile. A `drafts` token returns
+`profile_forbidden` even with a valid reason. A lost response from an Editing
+or common write reports an uncertain outcome. Read the current object state
+before repeating the write.
 
 The owner MCP token continues to live at `<owner-data>/mcp-token`. The common dispatcher substitutes the editing master token internally for calls authenticated with that owner master token. Existing per-agent token registries are preserved separately; native editing tokens are used through `/editing/api/agent/*`. Automatic migration or equivalence of old per-agent token registries is not implemented. Do not overwrite either token file during a data transition.
 
 ## Global text and vision model
 
-Text and vision features use Faustus's configured global model. A job pins
-`endpoint_id`, `model` and `connection_revision` and sends the expected values
-with each request. Prospero reports errors for a stale selection, an unavailable
-service or a missing vision capability. Semantic JSON repair stays within the
-same selection. Image, audio and video services use their own configuration.
+Prospero uses only Faustus's configured global model for text and vision inference.
+A job pins `endpoint_id`, `model` and `connection_revision` and sends the
+expected values with each request. Each new job resolves the selection again.
+Prospero reports errors for a stale selection, an unavailable service, a missing
+vision capability or an incomplete reply. Semantic JSON repair stays within
+the same selection. Image, audio and video services use their own configuration.
 
 The model connection uses `/api/global-model` and
 `/api/global-model/v1/chat/completions` in Faustus. Configure the Faustus
