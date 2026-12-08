@@ -203,10 +203,11 @@ def _incomplete_receipt(partial: bytes) -> Any:
 
 def fetch_detailed(url: str, body: Optional[dict[str, Any]] = None, *, method: Optional[str] = None,
                    timeout: float = 5.0, headers: Optional[dict[str, str]] = None) -> tuple[Optional[int], Any, str]:
-    """Like :func:`fetch` but also says why nothing answered: ``(status, json, "")`` when something did,
-    else a missing status and ``"timeout"``, ``"unreachable"`` for a known connection failure,
-    or ``"response_lost"`` if a request may have reached the server. An incomplete read
-    may still carry a JSON receipt with the IDs that arrived in full."""
+    """Return ``(status, json, reason)``, with an empty reason for a complete response.
+    Otherwise the reason is ``"timeout"``, ``"unreachable"`` for a known connection
+    failure, or ``"response_lost"`` if a request may have reached the server.
+    An incomplete read preserves a known HTTP error status and may still carry
+    a JSON receipt with the IDs that arrived in full."""
     data = json.dumps(body).encode("utf-8") if body is not None else None
     req = urllib.request.Request(url, data=data, method=method or ("POST" if data is not None else "GET"),
                                  headers={"Content-Type": "application/json", "Accept": "application/json",
@@ -219,7 +220,7 @@ def fetch_detailed(url: str, body: Optional[dict[str, Any]] = None, *, method: O
         try:
             raw = exc.read()
         except IncompleteRead as interrupted:
-            return None, _incomplete_receipt(interrupted.partial), "response_lost"
+            return exc.code, _incomplete_receipt(interrupted.partial), "response_lost"
         except Exception:  # noqa: BLE001
             raw = b""
         status = exc.code

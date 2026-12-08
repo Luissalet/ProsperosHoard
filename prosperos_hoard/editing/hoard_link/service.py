@@ -439,13 +439,15 @@ def install_pwa(app: Any, *, name: str, short_name: str, theme: str, background:
 
 # ------------------------------------------------------------------------------------------------ health
 
-def health_router(service: str, version: str, *, extra: Union[Mapping[str, Any], Callable[..., Mapping[str, Any]], None] = None) -> Any:
+def health_router(service: str, version: str, *, extra: Union[Mapping[str, Any], Callable[..., Mapping[str, Any]], None] = None,
+                  family_health: Optional[Callable[[], Mapping[str, Any]]] = None) -> Any:
     """``GET /api/health`` -> ``{"service", "version", **extra, "hoard_link": family.health_block()}``.
 
     ``service`` (``"kafka-hoard"``) is what the launcher, the MCP bridge, :func:`hoard_link.net.already_running` and the hub
     match on. ``extra`` is a dict or a callable returning one (it may declare a ``request`` parameter and gets the Starlette
     request); keep it cheap, the launcher polls this. A failing ``extra`` never fails the probe: the answer stays 200 with
-    ``"health_error"``. ``service`` and ``hoard_link`` cannot be overridden by ``extra``."""
+    ``"health_error"``. ``service`` and ``hoard_link`` cannot be overridden by ``extra``. An app-scoped
+    ``family_health`` callback can supply the family state for this router."""
     from fastapi import APIRouter, Request
 
     router = APIRouter()
@@ -461,7 +463,7 @@ def health_router(service: str, version: str, *, extra: Union[Mapping[str, Any],
                 log.warning("health extra failed: %s", error)
                 body["health_error"] = f"{type(error).__name__}: {str(error)[:200]}"
         body["service"] = service
-        body["hoard_link"] = family.health_block()
+        body["hoard_link"] = family_health() if family_health is not None else family.health_block()
         return body
 
     # This module uses ``from __future__ import annotations`` and ``Request`` is imported here, so tell fastapi what the parameter is.

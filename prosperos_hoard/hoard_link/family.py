@@ -48,7 +48,7 @@ except Exception:  # noqa: BLE001
     _JSONResponse = None  # type: ignore[assignment]
 
 FAMILY_VERSION = "0.8.2"
-_state: dict[str, Any] = {"app": "", "token_file": "", "hub_url": None, "enabled": True, "sent": 0, "dropped": 0,
+_state: dict[str, Any] = {"app": "", "data_dir": "", "token_file": "", "hub_url": None, "enabled": True, "sent": 0, "dropped": 0,
                           "last_error": ""}
 _lock = threading.Lock()
 
@@ -57,6 +57,7 @@ def configure(app: str, data_dir: Optional[str] = None, *, token_file: Optional[
               hub: Optional[str] = None, enabled: Optional[bool] = None) -> dict[str, Any]:
     with _lock:
         _state["app"] = str(app or os.environ.get("HOARD_APP_ID") or "").strip()
+        _state["data_dir"] = os.path.abspath(data_dir) if data_dir else ""
         tf = token_file or os.environ.get("HOARD_TOKEN_FILE") or (os.path.join(str(data_dir), "mcp-token") if data_dir else "")
         _state["token_file"] = str(tf or "")
         _state["hub_url"] = hub or os.environ.get("HOARD_HUB_URL") or None
@@ -72,12 +73,19 @@ def status() -> dict[str, Any]:
 
 
 def _token() -> str:
+    """This app's family token. An app that never served the shared routes has no token file yet: it is created the
+    first time the app needs to speak to the hub, so every app can use the family's services."""
     path = _state.get("token_file") or ""
     if not path:
         return ""
     try:
         with open(path, "r", encoding="utf-8-sig") as fh:
             return fh.read().strip()
+    except FileNotFoundError:
+        try:
+            return _write_token_if_missing(path)
+        except Exception:  # noqa: BLE001 - a read-only folder leaves the app without token, as before
+            return ""
     except OSError:
         return ""
 
@@ -88,7 +96,10 @@ def _hub() -> str:
 
 def _headers() -> dict[str, str]:
     tok = _token()
-    return {"Authorization": "Bearer " + tok} if tok else {}
+    if not tok:
+        return {}
+    app = str(_state.get("app") or "")       # a module that shares its host's token says which of them is calling
+    return {"Authorization": "Bearer " + tok, **({"X-Hoard-App": app} if app else {})}
 
 
 def _post(path: str, body: dict[str, Any], timeout: float) -> tuple[Optional[int], Any]:
@@ -147,7 +158,8 @@ def chat(messages: list[dict[str, Any]], *, capability: str = "llm", images: Opt
     off|low|medium|high|max. Never raises. Returns ``{ok, text, json, model, provider, ms, error, detail}``;
     when ``ok`` is False, ``error`` is ``no_model`` (nothing can serve it), ``timeout``, ``hub_down`` or
     ``http_<code>`` and ``code`` carries the hub's own word (``gpu_busy``, ``bad_request``...). Same semantics
-    as the Node helper ``chat()`` in ``hoard-link.js``."""
+    as the Node helper ``chat()`` in ``hoard-link.js``.
+    An interrupted HTTP error body is reported as ``http_<code>``."""
     body: dict[str, Any] = {"capability": capability, "messages": list(messages or []), "timeout_s": timeout}
     if images:
         body["images"] = [i if isinstance(i, str) else base64.b64encode(bytes(i)).decode("ascii") for i in images]
@@ -182,8 +194,8 @@ def chat(messages: list[dict[str, Any]], *, capability: str = "llm", images: Opt
     code = str(d.get("error") or "")
     detail = ("the hub refused this app's token (" + (_state.get("token_file") or "no token file") + ")"
               if status_ == 401 else str(d.get("detail") or code))
-    return {"ok": False, "error": code if code in ("no_model", "timeout") else f"http_{status_}", "code": code,
-            "detail": detail, **blank}
+    error = code if not why and code in ("no_model", "timeout") else f"http_{status_}"
+    return {"ok": False, "error": error, "code": code, "detail": detail, **blank}
 
 
 def stream_chat(messages: list[dict[str, Any]], *, capability: str = "llm", images: Optional[list[Any]] = None,
@@ -341,8 +353,10 @@ def record_undo(app: str, result: dict[str, Any], *, reason: str = "") -> None:
 
 def health_block() -> dict[str, Any]:
     """Add as ``"hoard_link": family.health_block()`` in ``/api/health``."""
+    from . import fam_know
+
     return {"version": _library_version(), "family": FAMILY_VERSION, "events": bool(_state.get("enabled") and _state.get("app")),
-            "app": _state.get("app") or None, "hub": _hub()}
+            "app": _state.get("app") or None, "hub": _hub(), "know": fam_know._health()}
 
 
 def _library_version() -> str:

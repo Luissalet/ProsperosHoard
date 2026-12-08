@@ -1,0 +1,312 @@
+"""Mopple's knowledge service through the Hub. Standard library only."""
+from __future__ import annotations
+
+import json
+import os
+import threading
+import time
+import uuid
+from pathlib import Path
+from typing import Any
+
+from . import family
+from ._famsvc import UNAVAILABLE, as_path, call_tool, fail, hub_timeout, never_raises, owner_of, public_error
+from .atomic import write_bytes_atomic
+
+OWNER = owner_of("know")
+OUTBOX_NAME = "mopple-outbox.jsonl"
+CACHE_S = 30.0
+_CACHE_SIZE = 128
+_RETRYABLE = UNAVAILABLE | {"timeout"}
+_WRITES = frozenset({"remember", "fact", "relate", "ingest", "silence", "restore", "declare"})
+_write_lock = threading.Lock()
+_cache_lock = threading.Lock()
+_cache: dict[tuple, tuple[float, str]] = {}
+_cache_generation = 0
+
+
+def _client() -> tuple[str, str, Path | None]:
+    state = family.status()
+    directory = state["data_dir"]
+    return state["app"], family._hub(), Path(directory) / OUTBOX_NAME if directory else None
+
+
+def _journal(path: Path | None) -> list[dict]:
+    if path is None:
+        return []
+    try:
+        text = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return []
+    rows = []
+    for line in text.split("\n"):
+        if not line.strip():
+            continue
+        row = json.loads(line)
+        if (not isinstance(row, dict) or not isinstance(row.get("app"), str)
+                or not isinstance(row.get("hub"), str) or row.get("operation") not in _WRITES
+                or not isinstance(row.get("arguments"), dict) or not isinstance(row.get("idempotency_key"), str)):
+            raise ValueError(f"invalid record in {OUTBOX_NAME}")
+        rows.append(row)
+    return rows
+
+
+def _pending(client: tuple[str, str, Path | None]) -> list[dict]:
+    app, hub, path = client
+    return [row for row in _journal(path) if row["app"] == app and row["hub"] == hub]
+
+
+def _health() -> dict:
+    try:
+        return {"pending": len(_pending(_client()))}
+    except Exception as exc:  # an unreadable outbox should not break /api/health
+        return {"pending": None, "kind": "client_error", "error": str(exc)[:300]}
+
+
+def _edit_journal(path: Path, edit) -> None:
+    """Share the short disk transaction with the Node client."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    lock = path.with_suffix(".jsonl.lock")
+    deadline = time.monotonic() + 2
+    while True:
+        try:
+            lock.mkdir()
+            break
+        except FileExistsError:
+            if time.monotonic() >= deadline:
+                raise OSError(f"{OUTBOX_NAME} is locked") from None
+            time.sleep(0.02)
+    try:
+        rows = _journal(path)
+        updated = edit(rows)
+        if updated != rows:
+            data = "".join(json.dumps(row, ensure_ascii=True, allow_nan=False) + "\n" for row in updated)
+            write_bytes_atomic(path, data.encode("utf-8"), mode=0o600)
+    finally:
+        lock.rmdir()
+
+
+def _same_key(a: dict, b: dict) -> bool:
+    return all(a[k] == b[k] for k in ("app", "hub", "idempotency_key"))
+
+
+def _same_write(a: dict, b: dict) -> bool:
+    return a["operation"] == b["operation"] and json.dumps(a["arguments"], sort_keys=True) == json.dumps(
+        b["arguments"], sort_keys=True)
+
+
+def _enqueue(path: Path, row: dict) -> None:
+    def append(rows: list[dict]) -> list[dict]:
+        existing = next((entry for entry in rows if _same_key(entry, row)), None)
+        if existing is not None and not _same_write(existing, row):
+            raise ValueError("idempotency_key is already queued with different arguments")
+        return rows if existing is not None else [*rows, row]
+
+    _edit_journal(path, append)
+
+
+def _send(operation: str, args: dict, timeout_s: float) -> dict:
+    response = call_tool(OWNER, "mopple_" + operation, args, timeout_s=timeout_s)
+    data = response.get("data")
+    if response["ok"] and isinstance(data, dict) and data.get("ok") is False:
+        return fail("tool_error", str(data.get("error") or "the tool failed"), data=data)
+    return response
+
+
+def _send_write(row: dict, timeout_s: float) -> dict:
+    global _cache_generation
+    args = {**row["arguments"], "idempotency_key": row["idempotency_key"]}
+    response = _send(row["operation"], args, timeout_s)
+    if response["ok"]:
+        with _cache_lock:
+            _cache_generation += 1
+            _cache.clear()
+    return response
+
+
+def _drain(client: tuple[str, str, Path | None], deadline: float, *, through: str | None = None) -> tuple[dict | None, int]:
+    sent = 0
+    for row in _pending(client):
+        mine = row["idempotency_key"] == through
+        if through is not None and not mine and row.get("refused"):
+            continue  # the owner said no to this one: it waits for replay() and holds nobody else's write
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return fail("timeout", "replay timed out"), sent
+        response = _send_write(row, remaining)
+        if not response["ok"]:
+            if through is None or mine or response["kind"] in _RETRYABLE:
+                return response, sent
+            reason = str(response.get("error") or response["kind"])[:200]
+            _edit_journal(client[2], lambda rows: [
+                {**entry, "refused": reason} if _same_key(entry, row) and _same_write(entry, row) else entry
+                for entry in rows
+            ])
+            continue
+        _edit_journal(client[2], lambda rows: [
+            entry for entry in rows if not (_same_key(entry, row) and _same_write(entry, row))
+        ])
+        sent += 1
+        if row["idempotency_key"] == through:
+            return response, sent
+    return None, sent
+
+
+def _ok(response: dict) -> dict:
+    return {"ok": True, "via": OWNER, "result": response["data"]}
+
+
+@never_raises(OWNER)
+def replay(*, timeout_s: float = 30) -> dict[str, Any]:
+    """Retry this app's pending writes in order and report where replay stopped."""
+    with _write_lock:
+        client = _client()
+        stopped, sent = _drain(client, time.monotonic() + hub_timeout(timeout_s))
+        result = public_error(stopped, OWNER) if stopped else {"ok": True, "via": OWNER}
+        return {**result, "sent": sent, "pending": len(_pending(client))}
+
+
+def _write(operation: str, args: dict, key: str | None, timeout_s: float) -> dict:
+    if key is not None and (not isinstance(key, str) or not key.strip()):
+        raise ValueError("idempotency_key must be a non-empty string")
+    key = key if key is not None else str(uuid.uuid4())
+    args = json.loads(json.dumps(args, allow_nan=False))
+    with _write_lock:
+        client = _client()
+        app, hub, path = client
+        row = {"app": app, "hub": hub, "operation": operation, "idempotency_key": key, "arguments": args}
+        earlier = next((entry for entry in _pending(client) if _same_key(entry, row)), None)
+        if earlier is not None and not _same_write(earlier, row):
+            raise ValueError("idempotency_key is already queued with different arguments")
+        deadline = time.monotonic() + hub_timeout(timeout_s)
+        replayed, _ = _drain(client, deadline, through=key)
+        remaining = deadline - time.monotonic()
+        response = replayed or (_send_write(row, remaining) if remaining > 0 else fail("timeout", "write timed out"))
+        if response["ok"]:
+            return {**_ok(response), "idempotency_key": key}
+        queued = False
+        if response["kind"] in _RETRYABLE and app and path is not None:
+            try:
+                _enqueue(path, row)
+            except (OSError, ValueError) as exc:
+                return {**public_error(fail("client_error", str(exc)), OWNER), "queued": earlier is not None,
+                        "idempotency_key": key, "hub_error": response["error"]}
+            queued = True
+        return {**public_error(response, OWNER), "queued": queued or earlier is not None, "idempotency_key": key}
+
+
+def _read(operation: str, args: dict, timeout_s: float) -> dict:
+    args = {k: v for k, v in args.items() if v is not None}
+    encoded = json.dumps(args, sort_keys=True, allow_nan=False)
+    client = _client()
+    key = (*client, family._token(), operation, encoded)
+    with _cache_lock:
+        generation = _cache_generation
+    response = _send(operation, json.loads(encoded), timeout_s)
+    with _cache_lock:
+        if response["ok"]:
+            if generation == _cache_generation:
+                _cache.pop(key, None)
+                if len(_cache) >= _CACHE_SIZE:
+                    _cache.pop(next(iter(_cache)))
+                _cache[key] = (time.monotonic() + CACHE_S, json.dumps(response["data"]))
+            return _ok(response)
+        if response["kind"] in _RETRYABLE and (cached := _cache.get(key)) is not None:
+            until, value = cached
+            if until > time.monotonic():
+                return {"ok": True, "via": OWNER, "result": json.loads(value), "cached": True,
+                        "offline_kind": response["kind"]}
+            _cache.pop(key, None)
+    return public_error(response, OWNER)
+
+
+def _text(value: Any, name: str) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{name} must be a non-empty string")
+    return value
+
+
+def _object(value: Any, name: str) -> dict:
+    if not isinstance(value, dict):
+        raise ValueError(f"{name} must be an object")
+    return value
+
+
+@never_raises(OWNER)
+def remember(item, *, idempotency_key=None, timeout_s=30):
+    return _write("remember", {"item": _object(item, "item")}, idempotency_key, timeout_s)
+
+
+@never_raises(OWNER)
+def fact(entity, attribute, value, valid_from=None, evidence=None, *, idempotency_key=None, timeout_s=30):
+    args = {"entity": _text(entity, "entity"), "attribute": _text(attribute, "attribute"), "value": value}
+    if valid_from is not None:
+        args["valid_from"] = valid_from
+    if evidence is not None:
+        args["evidence"] = evidence
+    return _write("fact", args, idempotency_key, timeout_s)
+
+
+@never_raises(OWNER)
+def relate(a, b, rel, label=None, *, idempotency_key=None, timeout_s=30):
+    args = {"a": _text(a, "a"), "b": _text(b, "b"), "rel": _text(rel, "rel")}
+    if label is not None:
+        args["label"] = label
+    return _write("relate", args, idempotency_key, timeout_s)
+
+
+@never_raises(OWNER)
+def recall(query, scope=None, kinds=None, as_of=None, limit=10, *, timeout_s=30):
+    return _read("recall", {"query": _text(query, "query"), "scope": scope, "kinds": kinds,
+                            "as_of": as_of, "limit": limit}, timeout_s)
+
+
+@never_raises(OWNER)
+def ask(question, scope=None, *, timeout_s=30):
+    return _read("ask", {"question": _text(question, "question"), "scope": scope}, timeout_s)
+
+
+@never_raises(OWNER)
+def around(uri, depth=1, *, timeout_s=30):
+    return _read("around", {"uri": _text(uri, "uri"), "depth": depth}, timeout_s)
+
+
+@never_raises(OWNER)
+def where(thing, *, timeout_s=30):
+    return _read("where", {"thing": _text(thing, "thing")}, timeout_s)
+
+
+@never_raises(OWNER)
+def recommend(context, *, timeout_s=30):
+    return _read("recommend", {"context": _object(context, "context")}, timeout_s)
+
+
+@never_raises(OWNER)
+def entity(name_or_uri, as_of=None, *, timeout_s=30):
+    return _read("entity", {"name_or_uri": _text(name_or_uri, "name_or_uri"), "as_of": as_of}, timeout_s)
+
+
+@never_raises(OWNER)
+def ingest(path_or_url, scope=None, *, idempotency_key=None, timeout_s=120):
+    locator = _text(os.fspath(path_or_url), "path_or_url")
+    if not locator.lower().startswith(("http://", "https://")):
+        locator = as_path(locator)
+    args = {"path_or_url": locator}
+    if scope is not None:
+        args["scope"] = scope
+    return _write("ingest", args, idempotency_key, timeout_s)
+
+
+@never_raises(OWNER)
+def silence(uri, *, idempotency_key=None, timeout_s=30):
+    return _write("silence", {"uri": _text(uri, "uri")}, idempotency_key, timeout_s)
+
+
+@never_raises(OWNER)
+def restore(uri, *, idempotency_key=None, timeout_s=30):
+    return _write("restore", {"uri": _text(uri, "uri")}, idempotency_key, timeout_s)
+
+
+@never_raises(OWNER)
+def declare(catalog, *, idempotency_key=None, timeout_s=30):
+    return _write("declare", {"catalog": _object(catalog, "catalog")}, idempotency_key, timeout_s)

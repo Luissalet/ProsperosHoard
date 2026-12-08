@@ -115,14 +115,17 @@ def make_copilot_router(app_id, data_dir, *, faustus_urls=None, token=None, app_
     except FileExistsError:
         pass
     space_id = space_file.read_text(encoding="utf-8").strip()
-    selected = {"url": None, "until": 0.0}
+    selected = None
 
-    async def locate():
+    async def locate(*, recheck=False):
         import asyncio
         import time
         from . import where
-        if selected["url"] and time.monotonic() < selected["until"]:
-            return selected["url"]
+
+        nonlocal selected
+        previous = selected
+        if not recheck and previous and time.monotonic() < previous["until"]:
+            return previous
         # Faustus may have been moved to a Spark by the Hub's "Run on": the placed address is tried after the
         # configured ones (they refuse at once when it is off here). The choice is re-checked every few seconds.
         candidates = await asyncio.to_thread(where.faustus_urls, urls, None, hub=config.hub_url)
@@ -132,22 +135,25 @@ def make_copilot_router(app_id, data_dir, *, faustus_urls=None, token=None, app_
                     response = await client.get(base.rstrip("/") + "/api/hoard-copilot/capabilities", headers=headers,
                                                 timeout=3 if base.startswith("http://127.") else 8)
                     if response.status_code == 200 and response.json().get("contract_version"):
-                        selected["url"] = base.rstrip("/")
-                        selected["until"] = time.monotonic() + 20
-                        return selected["url"]
+                        selected = {"url": base.rstrip("/"), "until": time.monotonic() + 20}
+                        return selected
                 except (httpx.HTTPError, ValueError):
                     continue
+        if selected is previous:
+            selected = None
         raise HTTPException(503, "Faustus copilot is unavailable on the configured endpoints")
 
     async def relay(path, method="GET", body=None, content_type="application/json", extra_headers=None):
-        base = await locate()
+        nonlocal selected
+        target = await locate()
         client = httpx.AsyncClient(timeout=None, trust_env=False)
-        request = client.build_request(method, base + path, content=body, headers={**headers, **(extra_headers or {}), "Content-Type": content_type})
+        request = client.build_request(method, target["url"] + path, content=body, headers={**headers, **(extra_headers or {}), "Content-Type": content_type})
         try:
             upstream = await client.send(request, stream=True)
         except httpx.HTTPError as exc:
             await client.aclose()
-            selected["url"] = None
+            if selected is target:
+                selected = None
             from . import where
             where.forget()
             raise HTTPException(503, "Faustus copilot connection failed") from exc
@@ -162,11 +168,25 @@ def make_copilot_router(app_id, data_dir, *, faustus_urls=None, token=None, app_
         return StreamingResponse(chunks(), status_code=upstream.status_code, headers=forwarded, background=BackgroundTask(client.aclose))
 
     @router.get("/info")
-    async def info():
-        base = await locate()
+    async def info(recheck: bool = False):
+        """Return the published destination, or probe again on an explicit recheck."""
+        from ipaddress import ip_address
+        from urllib.parse import urlsplit
+
+        target = await locate(recheck=True) if recheck else selected
+        base = target["url"] if target else None
+        destination = "unknown"
+        if base:
+            host = urlsplit(base).hostname
+            try:
+                local = ip_address(host).is_loopback
+            except ValueError:
+                local = host in ("localhost", "localhost.")
+            destination = "pc" if local else "remote"
         return {"app_id": app_id, "app_name": app_name or app_id, "data_space_id": space_id,
                 "panel_url": "/api/copilot/panel.js", "server": "/", "tool_server_id": app_id,
-                "settings_url": base + "/studio/settings"}
+                "settings_url": base + "/studio/settings" if base else None,
+                "destination": destination}
 
     @router.get("/panel.js")
     async def panel():

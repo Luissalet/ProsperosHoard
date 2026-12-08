@@ -1,0 +1,145 @@
+{
+  "version": 1,
+  "as_of": "2026-12-01",
+  "apps": {
+    "argus": {"status": "not_checkout", "exceptions": []},
+    "atlas": {"status": "scanned", "exceptions": []},
+    "babel": {"status": "not_checkout", "exceptions": []},
+    "baird": {"status": "scanned", "exceptions": []},
+    "boltagon": {"status": "scanned", "exceptions": []},
+    "borges": {"status": "not_checkout", "exceptions": []},
+    "cassandra": {"status": "not_checkout", "exceptions": []},
+    "cicero": {"status": "scanned", "exceptions": []},
+    "coase": {"status": "scanned", "exceptions": []},
+    "cookhoard": {"status": "scanned", "exceptions": []},
+    "daedalus": {"status": "not_checkout", "exceptions": []},
+    "daguerre": {"status": "scanned", "exceptions": []},
+    "dantzig": {"status": "scanned", "exceptions": []},
+    "darwin": {
+      "status": "scanned",
+      "exceptions": [
+        {"file": "darwin_hoard/store.py", "kind": "knowledge_graph", "name": "capabilities"},
+        {"file": "darwin_hoard/store.py", "kind": "knowledge_graph", "name": "capabilities_app"},
+        {"file": "darwin_hoard/store.py", "kind": "knowledge_graph", "name": "capabilities_parent"}
+      ]
+    },
+    "diskhoard": {"status": "not_checkout", "exceptions": []},
+    "dorian": {
+      "status": "scanned",
+      "exceptions": [
+        {"file": "selfhoard/store.py", "kind": "knowledge_graph", "name": "claim_source"},
+        {"file": "selfhoard/store.py", "kind": "knowledge_graph", "name": "claims"}
+      ]
+    },
+    "dorian-demo": {"status": "not_checkout", "exceptions": []},
+    "drucker": {"status": "scanned", "exceptions": []},
+    "durer": {"status": "not_checkout", "exceptions": []},
+    "echo": {"status": "not_checkout", "exceptions": []},
+    "funes": {"status": "not_checkout", "exceptions": []},
+    "galton": {"status": "not_checkout", "exceptions": []},
+    "gamerhoard": {"status": "scanned", "exceptions": []},
+    "gepetto": {"status": "not_checkout", "exceptions": []},
+    "gulliver": {"status": "not_checkout", "exceptions": []},
+    "gutenberg": {"status": "not_checkout", "exceptions": []},
+    "hermes": {"status": "scanned", "exceptions": []},
+    "heron": {"status": "not_checkout", "exceptions": []},
+    "homehoard": {"status": "scanned", "exceptions": []},
+    "hyde": {"status": "not_checkout", "exceptions": []},
+    "hypatia": {
+      "status": "scanned",
+      "exceptions": [
+        {"file": "hypatia/notebook/schema.py", "kind": "document_fragments", "name": "chunks"},
+        {"file": "hypatia/notebook/schema.py", "kind": "document_fragments", "name": "chunks_fts"},
+        {"file": "hypatia/notebook/schema.py", "kind": "document_fragments", "name": "chunks_source"},
+        {"file": "hypatia/notebook/schema.py", "kind": "text_vectors", "name": "chunk_vecs"}
+      ]
+    },
+    "jobhunter": {"status": "scanned", "exceptions": []},
+    "kafka": {"status": "scanned", "exceptions": []},
+    "kinect-hoard": {"status": "scanned", "exceptions": []},
+    "laplace": {"status": "not_checkout", "exceptions": []},
+    "ledger": {"status": "scanned", "exceptions": []},
+    "links": {
+      "status": "scanned",
+      "exceptions": [
+        {"file": "server/db.js", "kind": "notes", "name": "links_fts"}
+      ]
+    },
+    "lumiere": {"status": "not_checkout", "exceptions": []},
+    "maxwell": {"status": "scanned", "exceptions": []},
+    "mercator": {"status": "scanned", "exceptions": []},
+    "midas": {"status": "not_checkout", "exceptions": []},
+    "mopple": {"status": "not_registered", "exceptions": []},
+    "nightingale": {"status": "scanned", "exceptions": []},
+    "nikias": {"status": "scanned", "exceptions": []},
+    "people": {
+      "status": "scanned",
+      "exceptions": [
+        {"file": "server/db.js", "kind": "knowledge_graph", "name": "facts"},
+        {"file": "server/db.js", "kind": "knowledge_graph", "name": "facts_person"},
+        {"file": "server/db.js", "kind": "knowledge_graph", "name": "facts_person_key_value"},
+        {"file": "server/db.js", "kind": "notes", "name": "people_fts"}
+      ]
+    },
+    "phidias": {"status": "scanned", "exceptions": []},
+    "phileas": {"status": "not_checkout", "exceptions": []},
+    "platos": {"status": "not_checkout", "exceptions": []},
+    "prometheus": {"status": "scanned", "exceptions": []},
+    "prospero": {"status": "scanned", "exceptions": []},
+    "pygmalion": {"status": "scanned", "exceptions": []},
+    "scheherazade": {"status": "not_checkout", "exceptions": []},
+    "seurat": {"status": "scanned", "exceptions": []},
+    "shannon": {"status": "scanned", "exceptions": []},
+    "silver": {"status": "scanned", "exceptions": []},
+    "talos": {"status": "scanned", "exceptions": []},
+    "tantalus": {"status": "not_checkout", "exceptions": []},
+    "theseus": {"status": "not_checkout", "exceptions": []},
+    "vitruvius": {
+      "status": "scanned",
+      "exceptions": [
+        {"file": "babels_hoard/db.py", "kind": "document_fragments", "name": "entries"},
+        {"file": "babels_hoard/db.py", "kind": "document_fragments", "name": "entries_fts"},
+        {"file": "babels_hoard/db.py", "kind": "document_fragments", "name": "idx_entries_library"},
+        {"file": "babels_hoard/db.py", "kind": "document_fragments", "name": "idx_entries_name"},
+        {"file": "babels_hoard/db.py", "kind": "document_fragments", "name": "idx_entries_parent"},
+        {"file": "babels_hoard/db.py", "kind": "document_fragments", "name": "idx_entries_qualname"},
+        {"file": "babels_hoard/db.py", "kind": "document_fragments", "name": "idx_entries_target"},
+        {"file": "vitruvius_hoard/db.py", "kind": "document_fragments", "name": "chunks"},
+        {"file": "vitruvius_hoard/db.py", "kind": "document_fragments", "name": "chunks_document"},
+        {"file": "vitruvius_hoard/db.py", "kind": "document_fragments", "name": "chunks_fts"},
+        {"file": "vitruvius_hoard/db.py", "kind": "notes", "name": "references_fts"},
+        {"file": "vitruvius_hoard/db.py", "kind": "text_vectors", "name": "chunk_vectors"},
+        {"file": "vitruvius_hoard/db.py", "kind": "text_vectors", "name": "vectors"}
+      ]
+    },
+    "vulcan": {
+      "status": "scanned",
+      "exceptions": [
+        {"file": "vulcan/db.py", "kind": "notes", "name": "models_fts"}
+      ]
+    },
+    "writer": {
+      "status": "scanned",
+      "exceptions": [
+        {"file": "publishing/borges/db.py", "kind": "document_fragments", "name": "chunk_question_state"},
+        {"file": "publishing/borges/db.py", "kind": "document_fragments", "name": "chunk_questions"},
+        {"file": "publishing/borges/db.py", "kind": "document_fragments", "name": "chunk_questions_chunk"},
+        {"file": "publishing/borges/db.py", "kind": "document_fragments", "name": "chunks"},
+        {"file": "publishing/borges/db.py", "kind": "document_fragments", "name": "chunks_document"},
+        {"file": "publishing/borges/db.py", "kind": "document_fragments", "name": "chunks_fts"},
+        {"file": "publishing/borges/db.py", "kind": "document_fragments", "name": "chunks_unit"},
+        {"file": "publishing/borges/db.py", "kind": "text_vectors", "name": "embeddings"},
+        {"file": "publishing/borges/db.py", "kind": "text_vectors", "name": "question_embeddings"},
+        {"file": "story/writer_story/db.py", "kind": "knowledge_graph", "name": "entities"},
+        {"file": "story/writer_story/db.py", "kind": "knowledge_graph", "name": "entities_fts"},
+        {"file": "story/writer_story/db.py", "kind": "knowledge_graph", "name": "idx_entities_kind"},
+        {"file": "story/writer_story/db.py", "kind": "knowledge_graph", "name": "idx_entities_seq"},
+        {"file": "story/writer_story/db.py", "kind": "knowledge_graph", "name": "idx_entities_world"},
+        {"file": "story/writer_story/db.py", "kind": "knowledge_graph", "name": "idx_relations_a"},
+        {"file": "story/writer_story/db.py", "kind": "knowledge_graph", "name": "idx_relations_b"},
+        {"file": "story/writer_story/db.py", "kind": "knowledge_graph", "name": "idx_relations_world"},
+        {"file": "story/writer_story/db.py", "kind": "knowledge_graph", "name": "relations"}
+      ]
+    }
+  }
+}

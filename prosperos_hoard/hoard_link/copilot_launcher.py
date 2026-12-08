@@ -281,7 +281,7 @@ LAUNCHER_JS = r"""
   }
 
   async function mount(body, title) {
-    const response = await fetch('/api/copilot/info', { headers: APP_HEADERS, credentials: 'same-origin' });
+    const response = await fetch('/api/copilot/info?recheck=1', { headers: APP_HEADERS, credentials: 'same-origin', cache: 'no-store' });
     if (!response.ok) throw new Error((await response.text()) || ('HTTP ' + response.status));
     info = await response.json();
     title.textContent = 'Faustus · ' + (info.app_name || info.app_id);

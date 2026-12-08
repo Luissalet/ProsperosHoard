@@ -349,7 +349,8 @@ def make_agent_router(*, tools_fn: Callable[..., Sequence[Mapping[str, Any]]], c
                       token_fn: Callable[..., str], instructions: Union[str, Callable[..., str]], app_name: str,
                       error_types: Sequence[type] = (), reasons: bool = False, data_dir: Any = None,
                       tools: Union[Sequence[Tool], Mapping[str, Tool], None] = None, ctx_fn: Optional[Callable[..., Any]] = None,
-                      journal_max_bytes: int = agent_journal.MAX_JOURNAL_BYTES, skills: Any = None) -> Any:
+                      journal_max_bytes: int = agent_journal.MAX_JOURNAL_BYTES, skills: Any = None,
+                      audit_call: Optional[Callable[..., None]] = None) -> Any:
     """The ``APIRouter`` (prefix ``/api/agent``) for the MCP bridge.
 
     * ``GET /tools`` -> ``{"instructions", "tools", "app"}`` (no token: the catalogue is not a secret).
@@ -370,7 +371,7 @@ def make_agent_router(*, tools_fn: Callable[..., Sequence[Mapping[str, Any]]], c
     anything else                            500     ``internal`` (logged)
     ====================================== ======= ===========================================
 
-    Every call - success or failure - ends in ``family.record_call`` (the ``agent.call`` audit event).
+    Every call - success or failure - uses ``audit_call`` when supplied, or ``family.record_call`` by default.
 
     **Agent identity** (0.8.2). A call may say who makes it: ``X-Agent-Id`` / ``X-Agent-Session`` headers (the MCP bridge
     sends them from ``HOARD_AGENT_ID`` / ``HOARD_AGENT_SESSION``), or ``caller`` / ``agent`` and ``_session`` / ``session``
@@ -626,7 +627,8 @@ def make_agent_router(*, tools_fn: Callable[..., Sequence[Mapping[str, Any]]], c
         finally:
             ms = int((time.monotonic() - t0) * 1000)
             extra = {"session": session} if session else {}      # older stubs of record_call do not take it
-            family.record_call(body.name, outcome["ok"], ms, caller=agent or body.caller or "", error=outcome["error"], **extra)
+            recorder = audit_call if audit_call is not None else family.record_call
+            recorder(body.name, outcome["ok"], ms, caller=agent or body.caller or "", error=outcome["error"], **extra)
             if write and outcome["ran"]:
                 try:
                     await run_in_threadpool(_journal_write, request, body.name, arguments, agent, session, reason, access, outcome,
