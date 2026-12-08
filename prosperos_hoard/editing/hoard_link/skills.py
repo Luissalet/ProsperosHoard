@@ -37,6 +37,41 @@ _SLUG = re.compile(r"^[a-z0-9][a-z0-9._-]{0,80}$")
 _TEXT_SUFFIXES = {".md", ".txt", ".json", ".yaml", ".yml", ".py", ".js", ".ts", ".sh", ".ps1", ".toml", ".csv"}
 
 
+#: The app that keeps the family's bank of skills gathered from many sources, and the tools it is asked with.
+BANK_APP, BANK_SEARCH, BANK_READ = "mopple", "mopple_skills_search", "mopple_skill_read"
+
+
+def bank_matches(call: Callable[[str, str, dict[str, Any]], Any], app: str, query: str, known: set[str],
+                 limit: int = 5) -> list[dict[str, Any]]:
+    """What the family's skill bank holds for ``query`` beyond the library: skills gathered from other sources, one of
+    each name, without the ones in ``known``. ``call(app, tool, arguments)`` reaches the bank through the hub. Empty when
+    there are no words, when the bank is not running or does not answer, and for the bank app itself."""
+    if not str(query or "").strip() or str(app).lower() == BANK_APP:
+        return []
+    try:
+        answer = call(BANK_APP, BANK_SEARCH, {"query": str(query), "limit": 4 * limit})
+    except Exception:  # noqa: BLE001 - the bank is an extra, never a reason to fail the library
+        return []
+    result = answer.get("result") if isinstance(answer, dict) and answer.get("ok") else None
+    items = result.get("items") if isinstance(result, dict) else None
+    seen, out = set(known), []
+    for item in items if isinstance(items, list) else []:
+        slug = str(item.get("slug") or "") if isinstance(item, dict) else ""
+        name = slug.split("--")[0]
+        if not slug or name in seen:
+            continue
+        seen.add(name)
+        out.append({"slug": slug, "name": item.get("name") or slug, "description": item.get("description") or "",
+                    "source": item.get("source_label") or item.get("source") or "", "state": item.get("state") or "",
+                    "reuse": item.get("reuse") or "", "read_with": f"{BANK_APP}: {BANK_READ}"})
+    return out[:limit]
+
+
+def _family_call(app: str, tool: str, arguments: dict[str, Any]) -> Any:
+    from . import family
+    return family.call(app, tool, arguments, timeout=8.0)
+
+
 def parse(text: str) -> tuple[dict[str, Any], str]:
     """A SKILL.md as (front matter, body). The front matter is the block between the two ``---`` lines: ``key: value``
     lines, with ``[a, b]`` read as a list. A file without one is all body."""
@@ -86,7 +121,7 @@ def find_library(setting: Any = None) -> Optional[Path]:
 
 
 def library_rows(library: Path) -> list[dict[str, Any]]:
-    """Every published skill of the library: ``{slug, name, description, version, category, tags, apps, text}``."""
+    """Published library skills, including their declared production inputs and outputs."""
     rows = []
     for path in sorted(Path(library).glob("*/SKILL.md")):
         slug = path.parent.name
@@ -103,7 +138,8 @@ def library_rows(library: Path) -> list[dict[str, Any]]:
             continue
         rows.append({"slug": slug, "name": str(meta.get("name") or slug), "description": str(meta.get("description") or ""),
                      "version": str(meta.get("version") or ""), "category": str(meta.get("category") or ""),
-                     "tags": _words(meta.get("tags")), "apps": _words(meta.get("apps")), "text": text})
+                     "tags": _words(meta.get("tags")), "apps": _words(meta.get("apps")),
+                     "accepts": _words(meta.get("accepts")), "produces": _words(meta.get("produces")), "text": text})
     return rows
 
 
@@ -385,7 +421,8 @@ class Shelf:
                  "limit": {"type": "integer", "minimum": 1, "maximum": 400, "default": 40}}},
              "description": "Search the whole skill library of the family, not only what this app carries: each skill with whether it is on "
                             "this app's shelf (`on`) and whether it was written for other apps' tools (`other_apps`). Use it when no skill "
-                            "here covers the task; skills_assign then brings the one that does."},
+                            "here covers the task; skills_assign then brings the one that does. With a query, `bank` adds what "
+                            "the family's skill bank holds from other sources for the same words; read those there."},
             {"name": "skills_assign", "annotations": dict(change),
              "inputSchema": {"type": "object", "required": ["slug"], "properties": {
                  "slug": {"type": "string", "description": "The library skill's slug, from skills_library."},
@@ -403,8 +440,13 @@ class Shelf:
         if name == "skills_refresh":
             return {**self.refresh(force=True), "shelf": self.list()}
         if name == "skills_library":
-            rows = self.catalogue(str(args.get("query") or ""), int(args.get("limit") or 40))
-            return {"query": str(args.get("query") or ""), "count": len(rows), "skills": rows}
+            query = str(args.get("query") or "")
+            rows = self.catalogue(query, int(args.get("limit") or 40))
+            out = {"query": query, "count": len(rows), "skills": rows}
+            bank = bank_matches(_family_call, self.app, query, {r["slug"] for r in self.catalogue("", 2000)}) if query.strip() else []
+            if bank:
+                out["bank"] = bank
+            return out
         if name == "skills_assign":
             return self.assign(str(args.get("slug") or ""), args.get("on") is not False)
         raise KeyError(name)
