@@ -60,6 +60,7 @@ from typing import Any, Callable, Iterable, Optional
 from urllib.parse import quote
 
 from . import fam_know as _know
+from . import fam_open as _fam_open
 from . import family as _family
 from ._hubclient import fetch as _fetch
 
@@ -436,6 +437,7 @@ def forget() -> None:
     with _lock:
         _cache.clear()
         _apps_cache.clear()
+    _fam_open.forget()
 
 
 def _ask(query: str, terms: list[str], uri: Optional[str], scope: Optional[dict], exclude: list[str], limit: int,
@@ -553,30 +555,9 @@ def related(*, uri: Optional[str] = None, title: Optional[str] = None, text: Opt
 
 
 def open_target(uri: Any, locator: Any = None, *, timeout_s: float = 1.5) -> dict[str, Any]:
-    """Where to open ``uri`` (at ``locator`` when given): ``{ok, url, app, state, exact}``.
-
-    Asks the hub (``GET /api/open?uri=&locator=``, which answers ``{url, app, state, exact}``) with this app's token,
-    because the hub refuses browser calls from other origins. When the hub has no such route or cannot say, falls
-    back to the app's own address from the hub's app list (``exact: False``). ``{ok: False, reason}`` when neither
-    knows. Never raises."""
-    try:
-        uri = str(uri or "").strip()
-        if not uri:
-            return {"ok": False, "reason": "no_uri"}
-        app = app_of(uri)
-        hub = _family._hub()
-        started = time.monotonic()
-        query = "uri=" + quote(uri, safe="") + ("&locator=" + quote(str(locator), safe="") if locator else "")
-        status, body = _fetch(f"{hub}/api/open?{query}", timeout=max(0.2, float(timeout_s)), headers=_family._headers())
-        if status == 200 and isinstance(body, dict) and _HTTP.match(str(body.get("url") or "")):
-            return {"ok": True, "url": str(body["url"]), "app": str(body.get("app") or app),
-                    "state": str(body.get("state") or ""), "exact": bool(body.get("exact")), "via": "hub"}
-        known = _apps(max(0.2, float(timeout_s) - (time.monotonic() - started))).get(app, {})
-        if known.get("url"):
-            return {"ok": True, "url": known["url"], "app": app, "state": "unknown", "exact": False, "via": "app"}
-        return {"ok": False, "app": app, "reason": "no_target"}
-    except Exception as exc:  # noqa: BLE001
-        return {"ok": False, "reason": "error", "error": f"{type(exc).__name__}: {exc}"[:300]}
+    """Where to open ``uri`` (at ``locator`` when given): ``{ok, url, app, state, exact, via}``. The shared «family
+    links» resolver, :func:`hoard_link.fam_open.open_target`, kept here under its old name. Never raises."""
+    return _fam_open.open_target(uri, locator, timeout_s=timeout_s, fetch=_fetch)
 
 
 # ---------------------------------------------------------------------------------------------------------------------
