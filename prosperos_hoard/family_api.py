@@ -31,7 +31,7 @@ from fastapi import FastAPI
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 
-from . import production_dossier
+from . import production_dossier, project_brief
 from . import agent_undo, engine, exporters, family_tools
 from .family_settings import FamilySettings, SettingsError
 from .hoard_link import family
@@ -319,6 +319,10 @@ def install(app: FastAPI, ctx: Context, app_id: str = "prospero") -> None:
         return ctx.agent("voice_tts", body.text[:80],
                          lambda: family_tools.tts(store, ctx.tts_engines(), text=body.text, voice=body.voice, lang=body.lang,
                                                     engine_id=body.engine, speed=body.speed))
+
+    @app.get(PREFIX + "studio_project_brief")
+    def agent_project_brief(project: str, lang: str = "en"):
+        return ctx.agent("studio_project_brief", project, lambda: project_brief.build(store, project, lang))
 
     # ----- settings
     @app.get("/api/family/settings")

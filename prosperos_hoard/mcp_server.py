@@ -421,6 +421,15 @@ def studio_projects(query: Optional[str] = None, limit: int = 10, offset: int = 
     return _call("GET", "/api/agent/studio_projects", params={"query": query, "limit": limit, "offset": offset})
 
 
+@tool(_ro(readOnlyHint=True))
+def studio_project_brief(project: str, lang: str = "en") -> dict[str, Any]:
+    """Get a portable Markdown brief with the project's cast, boards and cuts.
+
+    Keywords: project brief, production handoff, ficha de proyecto, encargo, traspaso de produccion
+    """
+    return _call("GET", "/api/agent/studio_project_brief", params={"project": project, "lang": lang})
+
+
 @tool(_ro(destructiveHint=False, idempotentHint=False))
 def studio_create_project(name: str, brief: Optional[str] = None, image_engine: Optional[str] = None) -> dict[str, Any]:
     """Create a project (one production: a group, a single, a video). Returns its id, used as

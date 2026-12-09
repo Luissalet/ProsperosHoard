@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { FolderPlus, Loader2, RotateCcw, Sparkles, Trash2 } from "lucide-react";
+import { FileText, FolderPlus, Loader2, RotateCcw, Sparkles, Trash2 } from "lucide-react";
+import { ProjectBrief } from "../components/ProjectBrief";
 import { api, thumbUrl, type Project, type TrashedProject } from "../api";
 import { useT } from "../i18n";
 import { PRODUCTION_STATUS_KEY } from "../messages";
@@ -12,6 +13,7 @@ export function ProjectsView({ projects, reload }: { projects: Project[]; reload
   const [name, setName] = useState("");
   const [brief, setBrief] = useState("");
   const [deleting, setDeleting] = useState<Project | null>(null);
+  const [showingBrief, setShowingBrief] = useState<Project | null>(null);
   const [trash, setTrash] = useState<TrashedProject[]>([]);
   const loadTrash = () => api.projectTrash().then((r) => setTrash(r.items)).catch(() => undefined);
   useEffect(() => { loadTrash(); }, [projects]);
@@ -91,6 +93,9 @@ export function ProjectsView({ projects, reload }: { projects: Project[]; reload
                 </div>
               </div>
             </button>
+            <button type="button" className="btn ghost project-brief-button" onClick={() => setShowingBrief(p)}>
+              <FileText size={15} /> {t("projectBriefTitle")}
+            </button>
             </div>
           ))}
         </div>
@@ -112,6 +117,7 @@ export function ProjectsView({ projects, reload }: { projects: Project[]; reload
           </div>
         </div>
       )}
+      {showingBrief && <ProjectBrief project={showingBrief} onClose={() => setShowingBrief(null)} />}
       {deleting && <DeleteProjectModal project={deleting} onClose={() => setDeleting(null)}
         onDeleted={() => { if (app.projectId === deleting.id) app.setProject(null); setDeleting(null); reload(); loadTrash(); }} />}
     </>

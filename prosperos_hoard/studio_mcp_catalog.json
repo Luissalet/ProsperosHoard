@@ -627,6 +627,33 @@
       }
     },
     {
+      "name": "studio_project_brief",
+      "description": "Get a portable Markdown brief with the project's cast, boards and cuts.\n\nKeywords: project brief, production handoff, ficha de proyecto, encargo, traspaso de produccion\n",
+      "inputSchema": {
+        "properties": {
+          "project": {
+            "title": "Project",
+            "type": "string"
+          },
+          "lang": {
+            "default": "en",
+            "title": "Lang",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project"
+        ],
+        "title": "studio_project_briefArguments",
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
       "name": "studio_create_project",
       "description": "Create a project (one production: a group, a single, a video). Returns its id, used as\n`project` by every other tool. image_engine: \"auto\" (default) | \"qwen21\" | \"flux\" | \"sdxl\" - the\nproject's own default for studio_generate_image calls that do not pass their own engine/template\n(see studio_status for which one \"auto\" currently resolves to). Next: add the cast with studio_cast.\n\nKeywords: new project, start a production, create group, image engine, nuevo proyecto, empezar produccion, crear grupo\n",
       "inputSchema": {
