@@ -1,6 +1,12 @@
 {
   "schema": 1,
   "x-family": {
+    "open": [
+      {"uri": "hoard://prospero/project/{id}", "path": "/generation/#/p/{id}"},
+      {"uri": "hoard://prospero/production/{slug}", "path": "/generation/#/productions/{slug}"},
+      {"uri": "hoard://lumiere/project/{id}", "path": "/editing/#/p/{id}"},
+      {"uri": "hoard://lumiere/render/{id}", "path": "/editing/api/renders/{id}/file"}
+    ],
     "isolated_instance": {
       "argv": [
         "-I",

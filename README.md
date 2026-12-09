@@ -164,6 +164,8 @@ The end-to-end procedure an agent follows is in [skills/idol-production/SKILL.md
 
 ### The Hoard family
 
+**Family addresses.** `faustus-plugin.json` declares `x-family.open`, so the Hub's palette and search open the exact item: `hoard://prospero/project/<id>` opens the project (`/generation/#/p/<id>`), `hoard://prospero/production/<slug>` the production (`/generation/#/productions/<slug>`), and for the hosted Editing module `hoard://lumiere/project/<id>` opens the editor (`/editing/#/p/<id>`) and `hoard://lumiere/render/<id>` the rendered file.
+
 - **Shared agent contract.** `GET /api/agent/tools` lists the HTTP tool catalogue. `POST /api/agent/call` accepts `{name, arguments, reason}` with a Prospero bearer token. Set `PROSPERO_TOKEN` or `PROSPERO_TOKEN_FILE` for the MCP adapter when needed, and `HOARD_AGENT_ID` and `HOARD_AGENT_SESSION` to identify writes. To undo supported Generation writes by session, preview with `POST /api/agent/undo` and `dry_run: true` before confirming. See [accountable agents](docs/MCP.md#accountable-agents) for scopes and exceptions.
 - **Shared backends.** Hoard Link resolves ComfyUI and speech backends. Link downloads use Links Hoard with yt-dlp as a fallback. Speech-to-text is a shared family service: the Hub picks its provider (Boltagon's Hoard first, Funes's Hoard still accepted as the older provider) and each transcript says in `via` who made it; without the Hub it runs here. Generation can start a configured ComfyUI service on demand when autostart is enabled.
 - **Job events and notices.** Renders, songs, clips and productions emit `prospero.job.*` events; productions that need a take, the animatic or a review notify through the family hub (**Settings > Production notices**: `auto`, `hub` or `off`).
