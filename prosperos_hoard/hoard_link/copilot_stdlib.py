@@ -15,7 +15,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from . import where
 from .config import LinkConfig
-from .copilot import allowed_route, inject_launcher, multipart_context
+from .copilot import allowed_route, inject_launcher, multipart_context, recheck_value
 
 
 class _Publication(NamedTuple):
@@ -42,8 +42,9 @@ SETTINGS_ROUTE = "/api/copilot/settings"
 
 
 def recheck_requested(query: str) -> bool:
+    """True when the query string asks for a recheck, by the shared rule in ``copilot.recheck_value``."""
     values = parse_qs(query, keep_blank_values=True).get("recheck", [""])
-    return values[-1].lower() in {"1", "true", "on", "yes", "y", "t"}
+    return recheck_value(values[-1])
 
 
 class CopilotRelay:

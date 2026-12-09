@@ -43,6 +43,18 @@ def multipart_context(body, content_type, origin, *, fields=None):
     return body
 
 
+RECHECK_VALUES = frozenset({"1", "true", "yes", "on"})
+
+
+def recheck_value(raw):
+    """The one ``recheck`` rule of every copilot relay (FastAPI, standard library, Node and the Hub's own host).
+
+    ``1``, ``true``, ``yes`` and ``on``, in any letter case, ask for a recheck; anything else (absent, empty, ``0``,
+    ``false`` or an unknown word) is a plain read answered from memory with 200, never a validation error. When the
+    parameter is repeated, the last value decides."""
+    return isinstance(raw, str) and raw.lower() in RECHECK_VALUES
+
+
 ALLOWED_PREFIXES = ("/api/hoard-copilot/", "/api/chat/", "/api/session/", "/api/sessions/")
 ALLOWED_EXACT = ("/api/chat_stream", "/api/session", "/api/sessions", "/api/upload")
 
@@ -424,11 +436,12 @@ def make_copilot_router(app_id, data_dir, *, faustus_urls=None, token=None, app_
             raise
 
     @router.get("/info")
-    async def info(recheck: bool = False):
+    async def info(recheck: str = ""):
         """Identify this app. A plain read answers from memory with the destination last published by the relay or a
         recheck ("unknown" before any) and starts no check, so an agent reading the data space is never held by the
-        network. The panel asks with ``recheck=1`` to see which Faustus answers now."""
-        target = await locate(recheck=True) if recheck else selected
+        network. The panel asks with ``recheck=1`` to see which Faustus answers now; see ``recheck_value`` for the
+        values that ask (an empty or unknown value is a plain read, not a 422)."""
+        target = await locate(recheck=True) if recheck_value(recheck) else selected
         return copilot_info(app_id, app_name, space_id, target["url"] if target else None,
                             target["destination"] if target else None)
 
