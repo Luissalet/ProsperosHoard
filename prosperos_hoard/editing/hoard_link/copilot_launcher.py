@@ -30,6 +30,16 @@ Keys typed in the panel stay in the panel (the app's shortcuts never see them). 
 (or a fresh one) instead of mixing two projects in one thread. The launcher checks on every navigation, when the panel
 opens, when the page dispatches ``hoard:copilot-context-changed`` and, last, right before each turn. When a turn ends
 the page gets ``hoard:copilot-turn-end`` and ``onTurnEnd``.
+
+Opt-in extension points for pages that need more (a page that defines none of them gets exactly the panel above):
+``mount: {container, placement}`` puts the panel inside an element of the page (with the ``hoard:copilot-open`` /
+``hoard:copilot-release`` / ``hoard:copilot-visibility`` events), ``slots`` adds empty areas inside the panel for the
+page to fill, ``onState(state, api)`` follows the panel's life (searching, ready, unavailable, destination, session,
+panel, visibility, busy), ``onTurnStart`` / ``onEvent`` / ``onError`` hear every event of the chat, and
+``fetch(request, next, api)`` wraps each request of the panel. ``api`` hands the page the panel element, the session,
+the run in flight and ``stop`` / ``rename`` / ``endStream`` / ``errorStream``. Every hook is isolated: what it throws
+stays with the page, and the launcher never waits on one for more than ``HOOK_MS`` (docs/FAMILY.md, "Page extension
+points").
 """
 
 import json
@@ -73,6 +83,55 @@ LAUNCHER_JS = r"""
   // Apps that refuse state-changing requests without their anti-CSRF header (``X-Hoard-Request: 1``) accept the
   // relay like any other call of their own page; apps that do not check it ignore the header.
   const APP_HEADERS = { 'X-Hoard-Request': '1' };
+
+  // Opt-in page extension points (``mount``, ``slots``, ``onState``, ``onTurnStart``, ``onEvent``, ``onError``,
+  // ``fetch`` on ``window.hoardCopilot``): a page that defines none of them gets the panel exactly as before.
+  const HOOK_MS = 2000;
+  const OPT_IN = ['mount', 'slots', 'onState', 'onTurnStart', 'onEvent', 'onError', 'fetch'];
+  const hostOf = () => window.hoardCopilot || null;
+  const optedIn = () => { const host = hostOf(); return Boolean(host && OPT_IN.some((name) => host[name] != null)); };
+  // Notification hooks are never awaited: what they throw or reject stays with the page, and one that hangs holds nothing.
+  function callHook(name, ...args) {
+    const host = hostOf();
+    const hook = host && host[name];
+    if (typeof hook !== 'function') return;
+    try { Promise.resolve(hook.apply(host, args)).catch(() => { /* the page's own business */ }); }
+    catch { /* the page's own business */ }
+  }
+
+  // What ``onState(state, api)`` sees: a snapshot plus ``change`` (``status``, ``destination``, ``session``, ``panel``,
+  // ``visibility`` or ``busy``). ``status`` is ``idle``, ``searching`` (reading /info), ``ready`` or ``unavailable``.
+  const state = { status: 'idle', destination: null, error: null, session: null, busy: false, visible: false, inline: false };
+  function setState(change, patch) {
+    Object.assign(state, patch);
+    callHook('onState', { ...state, change }, api);
+  }
+  function noteDestination(value) {
+    if (value && value !== state.destination) setState('destination', { destination: value });
+  }
+
+  // The turn in flight (from the send or a resume to the end of the turn): its run id comes from ``X-Odysseus-Run-Id``.
+  let run = null;
+  const STOP_RE = /^\/api\/chat\/stop\/[^/]+$/;
+  const RESUME_RE = /^\/api\/chat\/resume\/[^/]+$/;
+  const errorFrame = (message) => '\n\ndata: ' + JSON.stringify({ type: 'error', error: String(message || '') }) + '\n\ndata: [DONE]\n\n';
+  const errorStream = (message) => new Response(errorFrame(message), { headers: { 'Content-Type': 'text/event-stream' } });
+
+  // With the opt-in hooks the answer of a turn is read through a pass-through stream, so ``api.endStream`` can end the
+  // turn on screen (an error frame, then the end) without waiting for Faustus.
+  function observeRun(response, current) {
+    const transport = new TransformStream({
+      start(controller) {
+        current.end = (message) => {
+          try { controller.enqueue(new TextEncoder().encode(errorFrame(message))); controller.terminate(); }
+          catch { /* the stream already ended */ }
+        };
+      },
+    });
+    const observed = new Response(response.body.pipeThrough(transport), response);
+    if (current.ended != null) current.end(current.ended);
+    return observed;
+  }
 
   // The text and context of a turn about to be sent, from a JSON body or the fields of a multipart one (attachments).
   async function turnFields(envelope, bytes) {
@@ -149,6 +208,7 @@ LAUNCHER_JS = r"""
       const response = await fetch('/api/copilot/proxy', { method: 'POST', headers: { 'Content-Type': 'application/json', ...APP_HEADERS },
         body: JSON.stringify(envelope), signal: request.signal, credentials: 'same-origin' });
       showDestination(response.headers.get('X-Hoard-Copilot-Destination'));
+      noteDestination(response.headers.get('X-Hoard-Copilot-Destination'));
       return response;
     })();
   }
@@ -178,6 +238,12 @@ LAUNCHER_JS = r"""
 .hoard-copilot .hoard-copilot-unavailable p{margin:0}
 .hoard-copilot .hoard-copilot-unavailable button{font:inherit;padding:6px 12px;border-radius:8px;border:1px solid currentColor;background:transparent;color:inherit;cursor:pointer}
 .hoard-copilot .hoard-copilot-unavailable small{opacity:.65;overflow-wrap:anywhere}
+    .hoard-copilot[data-inline]{position:static;width:100%;height:var(--hoard-copilot-inline-height,clamp(250px,46dvh,435px));
+      min-width:0;z-index:auto;box-shadow:none}
+    .hoard-copilot[data-inline]:not(:has(faustus-chat)){height:auto}
+    .hoard-copilot .hoard-copilot-slot{padding:6px 12px;border-bottom:1px solid rgba(127,127,127,.25)}
+    .hoard-copilot .hoard-copilot-slot[data-slot=bottom]{border-bottom:0;border-top:1px solid rgba(127,127,127,.25)}
+    .hoard-copilot .hoard-copilot-slot:not(:has(> :not([hidden]))){display:none}
     @media (max-width:600px){.hoard-copilot{top:var(--hoard-copilot-top,6px);right:6px;bottom:60px;width:calc(100vw - 12px)}}`;
 
   let info = null;
@@ -187,6 +253,8 @@ LAUNCHER_JS = r"""
   let busy = false;               // a turn is running: a project switch waits for its end
   let lastAsk = 0;                // when the panel last asked for the context (a send is starting)
   let refreshAfterTurn = false;   // the conversation changed under a send: show its history when the turn ends
+  let navigation = 0;             // bumped on every navigation: a conversation switch read before it is stale
+  let preparingContext = 0;       // sends reading their context right now: no conversation switch meanwhile
   let layer = null;
   const modalOrder = [];
 
@@ -274,41 +342,187 @@ LAUNCHER_JS = r"""
     let gone = false;
     try { gone = (await relayFetch(window.location.origin + '/api/hoard-copilot/conversations/' + encodeURIComponent(saved))).status === 404; }
     catch { gone = false; }
-    if (gone) { store.set(key, null); return null; }
-    return saved;
+    // The panel may have saved another conversation for this key while the check ran: only the checked id is dropped.
+    if (gone && store.get(key) === saved) store.set(key, null);
+    return store.get(key);
   }
 
   // What the panel sends with each turn. It asks right before picking the conversation, so a project change nothing
   // announced still sends this turn to that project's conversation (its history is shown when the turn ends).
-  async function context() {
+  async function context(element) {
     lastAsk = Date.now();
-    const ctx = await appContext();
-    const key = keyFor(ctx);
-    if (panel && key !== currentKey) {
-      currentKey = key;
-      panel.session = await savedSession(key);
-      refreshAfterTurn = true;
+    preparingContext += 1;
+    try {
+      const ctx = await appContext();
+      const key = keyFor(ctx);
+      const changed = key !== currentKey;
+      const session = changed ? await savedSession(key) : null;
+      // The panel asking was replaced while its context was read: its send must not land in another conversation.
+      if (element && panel !== element) throw new DOMException('Conversation changed', 'AbortError');
+      if (changed && panel) {
+        currentKey = key;
+        panel.session = session;
+        refreshAfterTurn = true;
+        setState('session', { session: session || null });
+      }
+      return ctx;
+    } finally {
+      preparingContext -= 1;
     }
-    return ctx;
   }
+
+  // ``window.hoardCopilot.fetch(request, next, api)`` sees every request of the panel and returns its answer; ``next()``
+  // relays it (``next(request, init)`` relays another request or the same one with other options, e.g. a signal). A
+  // wrapper that throws (an AbortError refuses the request on purpose and reaches the panel), answers anything but a
+  // Response, or neither calls ``next`` nor answers within HOOK_MS is skipped: the request is relayed as is. While a
+  // ``next`` runs there is no limit; once it has answered, the wrapper has HOOK_MS more before that answer is used.
+  function hostFetch(request) {
+    const host = hostOf();
+    if (!host || typeof host.fetch !== 'function') return relayFetch(request);
+    const spare = request.clone();
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      let relayed = null;
+      let timer = 0;
+      const finish = (ok, value) => { if (settled) return; settled = true; clearTimeout(timer); (ok ? resolve : reject)(value); };
+      const fallback = () => finish(true, relayed || relayFetch(spare));
+      const arm = () => { clearTimeout(timer); timer = setTimeout(fallback, HOOK_MS); };
+      const next = (input, init) => {
+        clearTimeout(timer);
+        const started = relayFetch(input === undefined ? request : input, init);
+        relayed = started;
+        started.then(arm, arm);
+        return started;
+      };
+      arm();
+      let answer;
+      try { answer = Promise.resolve(host.fetch.call(host, request, next, api)); }
+      catch (error) { answer = Promise.reject(error); }
+      answer.then((response) => (response instanceof Response ? finish(true, response) : fallback()),
+        (error) => (error && error.name === 'AbortError' ? finish(false, error) : fallback()));
+    });
+  }
+
+  async function panelFetch(element, input, init) {
+    const request = new Request(input, init);
+    const path = new URL(request.url).pathname;
+    const send = request.method === 'POST' && path === '/api/chat_stream';
+    const resume = request.method === 'GET' && RESUME_RE.test(path);
+    // A conversation replaced on screen while its send was starting must not post into the new one.
+    if (send && panel !== element) throw new DOMException('Conversation changed', 'AbortError');
+    if (send || (resume && !run)) run = { runId: null, stopRequested: false, ended: null, end: null };
+    // A turn the page already ended on screen (``api.endStream``) does not reconnect: its resume gets the same end.
+    if (resume && run.ended != null) return errorStream(run.ended);
+    if (run && request.method === 'POST' && STOP_RE.test(path)) run.stopRequested = true;
+    const current = send || resume ? run : null;
+    const response = await hostFetch(request);
+    const runId = response.headers.get('X-Odysseus-Run-Id');
+    if (current && runId) current.runId = runId;
+    if (current && current === run && optedIn() && response.ok && response.body
+        && (response.headers.get('Content-Type') || '').startsWith('text/event-stream')) return observeRun(response, current);
+    return response;
+  }
+
+  // ``api.stop()``: asks Faustus to stop the run in flight through the panel's own transport (the page's ``fetch``
+  // wrapper sees it like the panel's Stop button). Resolves ``{ stopped, status, reason? }`` and never rejects.
+  async function stop() {
+    const element = panel;
+    const session = element && element.session;
+    if (!run || !run.runId || !session) return { stopped: false, status: 0, reason: 'no_run' };
+    try {
+      const response = await element.fetch(window.location.origin + '/api/chat/stop/' + encodeURIComponent(session),
+        { method: 'POST', headers: { 'X-Odysseus-Run-Id': run.runId } });
+      let stopped = false;
+      try { stopped = response.ok && (await response.clone().json()).stopped === true; } catch { stopped = false; }
+      return { stopped, status: response.status };
+    } catch (error) {
+      return { stopped: false, status: 0, reason: String((error && error.name) || 'error') };
+    }
+  }
+
+  // ``api.rename(name)``: renames the conversation on screen. Resolves ``{ ok: true, name }`` or ``{ ok: false, reason }``
+  // (``empty``, ``no_session``, ``stale`` when another conversation came on screen meanwhile, ``unsupported`` when this
+  // Faustus cannot rename, ``failed``); never rejects.
+  async function rename(name) {
+    const element = panel;
+    const session = element && element.session;
+    const key = currentKey;
+    const value = String(name == null ? '' : name).trim();
+    if (!value) return { ok: false, reason: 'empty' };
+    if (!session) return { ok: false, reason: 'no_session' };
+    const stillCurrent = () => panel === element && currentKey === key && element.session === session;
+    try {
+      if (keyFor(await appContext()) !== key || !stillCurrent()) { schedule(); return { ok: false, reason: 'stale' }; }
+      const encoded = encodeURIComponent(session);
+      const response = await relayFetch(window.location.origin + '/api/session/' + encoded,
+        { method: 'PATCH', body: new URLSearchParams({ name: value }) });
+      if (!stillCurrent()) return { ok: false, reason: 'stale' };
+      let unsupported = [405, 501].includes(response.status);
+      if (response.status === 404) unsupported = (await relayFetch(window.location.origin + '/api/hoard-copilot/conversations/' + encoded)).ok;
+      if (!stillCurrent()) return { ok: false, reason: 'stale' };
+      if (unsupported) return { ok: false, reason: 'unsupported' };
+      if (!response.ok) return { ok: false, reason: 'failed' };
+      const result = await response.json();
+      if (!stillCurrent()) return { ok: false, reason: 'stale' };
+      if (!result || result.id !== session || result.name !== value) return { ok: false, reason: 'failed' };
+      try { if (typeof element.refreshConversations === 'function') await element.refreshConversations(); }
+      catch { /* the name is already saved */ }
+      return { ok: true, name: value };
+    } catch {
+      return { ok: false, reason: stillCurrent() ? 'failed' : 'stale' };
+    }
+  }
+
+  // ``api.endStream(message)``: ends the turn on screen now (an error frame with ``message``, then the end of the stream)
+  // without claiming Faustus stopped it; a later resume of that run gets the same end. False when no turn is running.
+  function endStream(message) {
+    if (!run) return false;
+    run.ended = String(message == null ? '' : message);
+    if (run.end) run.end(run.ended);
+    return true;
+  }
+
+  // What the page's hooks get as their last argument: one object for the life of the page.
+  const api = {
+    get panel() { return panel; },
+    get root() { return aside; },
+    slots: {},
+    state: () => ({ ...state }),
+    session: () => (panel && panel.session) || null,
+    run: () => (run ? { runId: run.runId, stopRequested: run.stopRequested, ended: run.ended, session: api.session() } : null),
+    stop,
+    rename,
+    endStream,
+    errorStream,
+  };
 
   function buildPanel(sessionId) {
     const element = document.createElement('faustus-chat');
     element.server = window.location.origin;
     element.locale = lang();
     element.theme = 'dark';
-    element.fetch = relayFetch;
+    element.fetch = (input, init) => panelFetch(element, input, init);
     element.onOpenSettings = () => window.open(info.settings_url, '_blank', 'noopener');
-    element.contextProvider = context;
+    element.contextProvider = () => context(element);
     if (sessionId) element.session = sessionId;
     element.addEventListener('faustus:session-change', (event) => {
-      if (currentKey) store.set(currentKey, event.detail && event.detail.sessionId);
+      // A conversation already replaced on screen must not write its id over the one that replaced it.
+      if (panel !== element) return;
+      const session = (event.detail && event.detail.sessionId) || null;
+      if (currentKey) store.set(currentKey, session);
+      setState('session', { session });
     });
-    element.addEventListener('faustus:turn-start', () => { busy = true; });
+    element.addEventListener('faustus:turn-start', (event) => {
+      if (panel !== element) return;
+      busy = true;
+      setState('busy', { busy: true });
+      callHook('onTurnStart', event.detail || {}, api);
+    });
     // A completed tool can already have saved changes while the model is still answering.
     // Keep the panel and turn mounted; hosts only reload their own saved views.
     element.addEventListener('faustus:event', (event) => {
       const detail = event.detail || {};
+      callHook('onEvent', detail, api);
       if (detail.type !== 'tool_output') return;
       window.dispatchEvent(new CustomEvent('hoard:copilot-change', { detail }));
       try {
@@ -317,14 +531,20 @@ LAUNCHER_JS = r"""
         if (typeof refresh === 'function') Promise.resolve(refresh.call(host, detail)).catch(() => {});
       } catch { /* a host refresh must never interrupt the turn */ }
     });
+    element.addEventListener('faustus:error', (event) => { callHook('onError', event.detail || {}, api); });
     element.addEventListener('faustus:turn-end', (event) => {
-      busy = false;
+      const current = panel === element;
+      if (current) busy = false;
       window.dispatchEvent(new CustomEvent('hoard:copilot-turn-end', { detail: event.detail || {} }));
       try { window.hoardCopilot && typeof window.hoardCopilot.onTurnEnd === 'function' && window.hoardCopilot.onTurnEnd(event.detail || {}); }
       catch { /* the app's refresh must never break the panel */ }
-      if (refreshAfterTurn) {
-        refreshAfterTurn = false;
-        if (typeof element.loadHistory === 'function') element.loadHistory().catch(() => {});
+      if (current) {
+        run = null;
+        setState('busy', { busy: false });
+        if (refreshAfterTurn) {
+          refreshAfterTurn = false;
+          if (typeof element.loadHistory === 'function') element.loadHistory().catch(() => {});
+        }
       }
       schedule();   // a navigation during the turn waited for its end
     });
@@ -334,8 +554,13 @@ LAUNCHER_JS = r"""
   let panelImportRetries = 0;
 
   async function mount(body, title) {
+    setState('status', { status: 'searching', error: null });
     const response = await fetch('/api/copilot/info?recheck=1', { headers: APP_HEADERS, credentials: 'same-origin', cache: 'no-store' });
-    if (!response.ok) throw new Error((await response.text()) || ('HTTP ' + response.status));
+    if (!response.ok) {
+      const error = new Error((await response.text()) || ('HTTP ' + response.status));
+      error.destination = response.headers.get('X-Hoard-Copilot-Destination') || '';
+      throw error;
+    }
     info = await response.json();
     title.textContent = 'Faustus · ' + (info.app_name || info.app_id);
     const panelUrl = new URL(info.panel_url, window.location.href);
@@ -349,27 +574,51 @@ LAUNCHER_JS = r"""
     if (current && current.settings_url) info.settings_url = current.settings_url;
     // One conversation per app data space (and per project when the app names one): the route of every turn travels
     // in the context, so moving around the app keeps the thread instead of scattering it over one chat per page.
-    currentKey = keyFor(await appContext());
-    panel = buildPanel(await savedSession(currentKey));
+    // A navigation while the context and the saved conversation are read makes them stale: read them again.
+    let key = null;
+    let session = null;
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      const revision = navigation;
+      const route = routeOf();
+      key = keyFor(await appContext());
+      session = await savedSession(key);
+      if (revision === navigation && route === routeOf()) break;
+    }
+    currentKey = key;
+    panel = buildPanel(session);
     body.replaceChildren(panel);
     if (typeof panel.loadHistory === 'function') await panel.loadHistory();
+    setState('status', { status: 'ready', error: null, destination: info.destination || state.destination,
+      session: panel.session || null });
   }
 
   // A different project in the app is a different conversation: put that one (or a fresh one) on screen. Never in the
   // middle of a turn or of a send that is asking for its context.
   async function checkProject() {
-    if (!panel || !info || !aside || aside.hidden || busy || Date.now() - lastAsk < 3000) return;
+    const previous = panel;
+    const displayedKey = currentKey;
+    const revision = navigation;
+    const route = routeOf();
+    // Never in the middle of a turn, of a send reading its context, or once another navigation came in meanwhile.
+    const canSwitch = () => Boolean(previous && panel === previous && info && aside && !aside.hidden
+      && revision === navigation && route === routeOf() && currentKey === displayedKey
+      && !busy && !preparingContext && Date.now() - lastAsk >= 3000);
+    if (!canSwitch()) return;
     const key = keyFor(await appContext());
-    if (key === currentKey || busy || Date.now() - lastAsk < 3000) return;
+    if (!canSwitch() || key === currentKey) return;
+    const session = await savedSession(key);
+    if (!canSwitch()) return;
+    const next = buildPanel(session);
     currentKey = key;
-    const next = buildPanel(await savedSession(key));
-    panel.replaceWith(next);
     panel = next;
+    previous.replaceWith(next);
+    setState('panel', { session: next.session || null });
     if (typeof next.loadHistory === 'function') await next.loadHistory();
   }
 
   let checkTimer = 0;
   function schedule() {
+    navigation += 1;
     clearTimeout(checkTimer);
     checkTimer = setTimeout(() => { checkProject().catch(() => {}); }, 250);
   }
@@ -393,7 +642,7 @@ LAUNCHER_JS = r"""
   // ``--hoard-copilot-top``.
   // An app that sets ``--hoard-copilot-top`` itself keeps its value.
   function fitBelowHeader() {
-    if (!aside) return;
+    if (!aside || aside.hasAttribute('data-inline')) return;
     aside.style.removeProperty('--hoard-copilot-top');
     if (getComputedStyle(document.documentElement).getPropertyValue('--hoard-copilot-top').trim()) return;
     const width = window.innerWidth;
@@ -449,16 +698,77 @@ LAUNCHER_JS = r"""
 
   function attach(body, title) {
     if (mounting) return mounting;   // a second click while the panel loads waits for the same mount
-    mounting = mount(body, title).catch((error) => { panel = null; unavailable(body, title, error); }).finally(() => { mounting = null; });
+    mounting = mount(body, title).catch((error) => {
+      panel = null;
+      unavailable(body, title, error);
+      setState('status', { status: 'unavailable', error: String((error && error.message) || error || ''),
+        destination: (error && error.destination) || 'unavailable', session: null });
+    }).finally(() => { mounting = null; });
     return mounting;
   }
 
   let mounting = null;
   let mountTarget = null;
+  let returnFocus = null;   // what the close button gives the focus back to: the page's trigger, else the button
 
-  function open(toggle) {
+  // ``mount.container`` and ``hoard:copilot-open``'s ``detail.container``: an element, a selector or a function returning
+  // one. Only a connected element counts; anything else (or a function that throws) leaves the panel floating.
+  function resolveContainer(value) {
+    if (value == null) return null;
+    try {
+      const node = typeof value === 'function' ? value() : typeof value === 'string' ? document.querySelector(value) : value;
+      return node instanceof Element && node.isConnected ? node : null;
+    } catch { return null; }
+  }
+
+  // The button opens the panel in ``mount.container`` while the page shows it; a hidden container leaves it floating.
+  function mountContainer() {
+    const host = hostOf();
+    const node = resolveContainer(host && host.mount && host.mount.container);
+    return node && node.getClientRects().length ? node : null;
+  }
+
+  function slotNames() {
+    const host = hostOf();
+    const value = host && host.slots;
+    if (value === true) return ['top', 'bottom'];
+    return Array.isArray(value) ? value.filter((name) => name === 'top' || name === 'bottom') : [];
+  }
+
+  function announceVisibility(container, visible) {
+    window.dispatchEvent(new CustomEvent('hoard:copilot-visibility', { detail: { container, visible } }));
+  }
+
+  // Inline (inside a container of the page) or floating (in the launcher's layer): the chat moves, it is never rebuilt.
+  function placeAside(container, placement) {
+    const destination = container || layer;
+    const previous = aside.hasAttribute('data-inline') ? aside.parentElement : null;
+    aside.toggleAttribute('data-inline', Boolean(container));
+    if (aside.parentElement !== destination) {
+      if (previous && !aside.hidden) announceVisibility(previous, false);
+      const host = hostOf();
+      const where = placement || (host && host.mount && host.mount.placement);
+      const before = container && where === 'start' ? container.firstChild : null;
+      let moved = false;
+      if (aside.isConnected && typeof destination.moveBefore === 'function') {
+        try { destination.moveBefore(aside, before); moved = true; } catch { /* not movable here: insert it */ }
+      }
+      if (!moved) destination.insertBefore(aside, before);
+    }
+    state.inline = Boolean(container);
+  }
+
+  function setVisible(toggle, visible) {
+    aside.hidden = !visible;
+    toggle.setAttribute('aria-expanded', String(visible));
+    if (aside.hasAttribute('data-inline')) announceVisibility(aside.parentElement, visible);
+    setState('visibility', { visible, inline: aside.hasAttribute('data-inline') });
+  }
+
+  function open(toggle, container = null, trigger = null, placement = null) {
+    returnFocus = trigger instanceof HTMLElement && trigger !== toggle ? trigger : null;
     if (aside) {
-      aside.hidden = false; fitBelowHeader(); toggle.setAttribute('aria-expanded', 'true');
+      placeAside(container, placement); setVisible(toggle, true); fitBelowHeader();
       if (!panel && !mounting && mountTarget) attach(mountTarget.body, mountTarget.title); else schedule();
       return;
     }
@@ -472,20 +782,32 @@ LAUNCHER_JS = r"""
     close.type = 'button';
     close.textContent = '×';
     close.setAttribute('aria-label', lang() === 'es' ? 'Cerrar Faustus' : 'Close Faustus');
-    close.addEventListener('click', () => { aside.hidden = true; toggle.setAttribute('aria-expanded', 'false'); toggle.focus(); });
+    close.addEventListener('click', () => {
+      setVisible(toggle, false);
+      (returnFocus && returnFocus.isConnected && returnFocus.getClientRects().length ? returnFocus : toggle).focus();
+    });
     header.append(title, close);
     const body = document.createElement('div');
     body.className = 'hoard-copilot-body';
-    aside.append(header, body);
+    // ``slots``: empty areas above (``top``) and below (``bottom``) the chat that only the page fills (``api.slots``).
+    const names = slotNames();
+    const slot = (name) => {
+      const node = document.createElement('div');
+      node.className = 'hoard-copilot-slot';
+      node.dataset.slot = name;
+      api.slots[name] = node;
+      return node;
+    };
+    aside.append(...[header, names.includes('top') && slot('top'), body, names.includes('bottom') && slot('bottom')].filter(Boolean));
     stopKeys(aside);
     // Escape closes the panel (inside an app dialog it stays for the dialog; the chat may claim it first).
     aside.addEventListener('keydown', (event) => {
       if (event.key === 'Escape' && !modalOrder.length && !event.defaultPrevented) close.click();
     });
-    layer.appendChild(aside);
+    placeAside(container, placement);
     fitBelowHeader();
     window.addEventListener('resize', () => { if (aside && !aside.hidden) fitBelowHeader(); });
-    toggle.setAttribute('aria-expanded', 'true');
+    setVisible(toggle, true);
     mountTarget = { body, title };
     attach(body, title);
   }
@@ -504,12 +826,27 @@ LAUNCHER_JS = r"""
     toggle.setAttribute('aria-label', 'Faustus');
     toggle.title = 'Faustus';
     toggle.setAttribute('aria-expanded', 'false');
-    toggle.addEventListener('click', () => (aside && !aside.hidden ? (aside.hidden = true, toggle.setAttribute('aria-expanded', 'false')) : open(toggle)));
+    toggle.addEventListener('click', () => {
+      if (aside && !aside.hidden && aside.getClientRects().length) setVisible(toggle, false);
+      else open(toggle, mountContainer());
+    });
     layer.appendChild(toggle);
     const modalObserver = new MutationObserver(placeLayer);
     modalObserver.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['open'] });
     placeLayer();
-    window.addEventListener('hoard:copilot-open', () => open(toggle));
+    // ``detail.container`` (element, selector or function) opens the panel inside it, ``detail.trigger`` gets the focus
+    // back on close and ``detail.placement`` ('start' or 'end') overrides ``mount.placement``; no detail: floating.
+    window.addEventListener('hoard:copilot-open', (event) => {
+      const detail = (event && event.detail) || {};
+      open(toggle, resolveContainer(detail.container), detail.trigger || null, detail.placement || null);
+    });
+    // The page takes its container back: the panel hides and returns to the launcher's layer.
+    window.addEventListener('hoard:copilot-release', (event) => {
+      const container = event && event.detail && event.detail.container;
+      if (!aside || !container || aside.parentElement !== container) return;
+      setVisible(toggle, false);
+      placeAside(null);
+    });
     for (const name of ['pushState', 'replaceState']) {
       const original = history[name];
       if (typeof original !== 'function') continue;

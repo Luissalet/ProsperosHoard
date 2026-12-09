@@ -245,9 +245,9 @@ BRIDGE_JS = r"""// App Dock page bridge. Served after the copilot launcher, with
     clearTimeout(cursor.timer);
     if (cursor.active || actors.get(id) !== cursor) return;
     const delay = Number.isFinite(expiryMs) && expiryMs >= 0 ? expiryMs : (presence ? 4000 : 20000);
+    // An expired cursor leaves the page with its state; the next point draws a fresh one.
     cursor.timer = setTimeout(() => {
-      cursor.node.classList.add('fading');
-      cursor.node.style.opacity = '0';
+      if (!cursor.active && actors.get(id) === cursor) removeCursor(id, cursor);
     }, delay);
   }
 
@@ -592,6 +592,8 @@ BRIDGE_JS = r"""// App Dock page bridge. Served after the copilot launcher, with
     registerTool,
     pointTo(element, actor = {}, {presence = false, expiryMs, ...options} = {}) {
       if (!(element instanceof Element) || !element.getClientRects().length) return;
+      // Under reduced motion a presence point only brings the element into view, without drawing a cursor.
+      if (presence && reduced()) return cursorApi(undefined, undefined, true).to(element, undefined, options);
       const cursor = cursorFor(actor, presence);
       cursor.active++;
       clearTimeout(cursor.timer);
@@ -738,13 +740,20 @@ BRIDGE_JS = r"""// App Dock page bridge. Served after the copilot launcher, with
     active = true;
     for (const event of ['selectionchange', 'input', 'change', 'focusin']) document.addEventListener(event, scheduleContext);
     for (const event of ['hashchange', 'popstate']) window.addEventListener(event, navigation);
+    // After a live refresh the target may be a new node: find it again by id, then by its source attribute, and
+    // retire the cursor when neither finds it.
+    const refind = (element) => {
+      if (element.id && document.getElementById(element.id)) return document.getElementById(element.id);
+      const attribute = sourceAttribute();
+      const source = element.getAttribute?.(attribute);
+      return source ? document.querySelector('[' + attribute + '="' + CSS.escape(source) + '"]') : null;
+    };
     const positionCursors = () => {
-      for (const cursor of actors.values()) {
+      for (const [id, cursor] of [...actors]) {
         if (cursor.motion || cursor.node.style.opacity !== '1' || !cursor.target) continue;
-        if (!cursor.target.isConnected && cursor.target.id) cursor.target = document.getElementById(cursor.target.id);
-        if (cursor.target?.isConnected) {
-          void glide(cursor, () => cursor.target?.isConnected ? cursor.target.getBoundingClientRect() : null, undefined, true);
-        }
+        if (!cursor.target.isConnected) cursor.target = refind(cursor.target);
+        if (!cursor.target) { removeCursor(id, cursor); continue; }
+        void glide(cursor, () => cursor.target?.isConnected ? cursor.target.getBoundingClientRect() : null, undefined, true);
       }
     };
     window.addEventListener('resize', positionCursors);

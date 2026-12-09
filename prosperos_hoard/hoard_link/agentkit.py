@@ -26,6 +26,7 @@ import hashlib
 import inspect
 import json
 import logging
+import math
 import threading
 import time
 from dataclasses import dataclass
@@ -35,7 +36,7 @@ from typing import Any, Callable, Iterator, Mapping, Optional, Sequence, Union
 from . import agent_journal, family
 from .tokens import bearer_of, check_bearer, list_agent_tokens, lookup_agent_token, mint_agent_token, revoke_agent_tokens, PROFILES
 
-__all__ = ["Tool", "ann", "Empty", "tool_catalog", "call_tool", "cap_result", "uncapped", "is_uncapped", "confirm", "AppError",
+__all__ = ["Tool", "ann", "Empty", "tool_catalog", "call_tool", "cap_result", "fit_items", "FIT_KEYS", "uncapped", "is_uncapped", "confirm", "AppError",
            "UnknownTool", "validate_arguments", "format_issues", "issues_of", "make_agent_router", "MAX_RESULT_BYTES", "REASON_MIN", "REASON_MAX"]
 
 MAX_RESULT_BYTES = 20_000
@@ -111,7 +112,11 @@ class Tool:
       A handler that declares ``dry_run`` is also called with ``dry_run=True`` and must then only check and describe.
 
     ``annotations`` may carry ``draftSafeHint`` (``ann(draft_safe=True)``): the tool writes drafts or new objects but never
-    deletes or publishes; tokens with the ``drafts`` profile may call only those and the read-only tools."""
+    deletes or publishes; tokens with the ``drafts`` profile may call only those and the read-only tools.
+
+    ``fit_items`` (opt-in, off by default) makes :func:`call_tool` cut a long list answer item by item before the size cap
+    (:func:`fit_items`): ``True`` for the usual keys (``items``, ``results``, ``hits``), a key name, or a dict of
+    :func:`fit_items` options such as ``{"keys": ("links",), "paging": ("offset", "next_offset")}``."""
 
     name: str
     description: str
@@ -123,6 +128,7 @@ class Tool:
     undo: Optional[Callable[..., Any]] = None
     capture: Optional[Callable[[Any, Any], Any]] = None
     track: Optional[Callable[[Any, Any], Any]] = None
+    fit_items: Any = None
 
 
 def ann(read_only: bool = False, destructive: bool = False, idempotent: Optional[bool] = None,
@@ -219,6 +225,10 @@ def call_tool(tools: Union[Sequence[Tool], Mapping[str, Tool]], ctx: Any, name: 
     if post is not None:
         result = post(result, args)
     if cap and tool.capped:
+        fit = _fit_options(tool.fit_items)
+        if fit is not None:
+            plain = args.model_dump() if hasattr(args, "model_dump") else (dict(args) if isinstance(args, Mapping) else {})
+            result = fit_items(result, args=plain, tool=tool.name, **fit)
         result = cap_result(result)
     return result
 
@@ -284,6 +294,78 @@ def cap_result(data: Any, limit: int = MAX_RESULT_BYTES) -> Any:
     data["truncated"] = {"reason": f"result capped at ~{limit // 1000} KB", "original_lengths": truncated,
                          "hint": "Use limit or narrower filters to see the rest."}
     return data
+
+
+FIT_KEYS = ("items", "results", "hits")
+_FIT_MARGIN = 1500      # room for the notice fit_items adds and for cap_result's own margin
+_FIT_NOTICE = 600       # what the notice itself is counted as while items are kept
+
+
+def fit_items(result: Any, *, keys: Sequence[str] = FIT_KEYS, limit: int = MAX_RESULT_BYTES,
+              args: Optional[Mapping[str, Any]] = None, paging: Optional[tuple[str, str]] = None, tool: str = "") -> Any:
+    """Cut a list answer item by item so it fits ``limit`` before :func:`cap_result` halves it blindly, and say so.
+
+    ``result`` must be a dict holding a list under one of ``keys`` (the first present wins); anything else, or an answer
+    that already fits, is returned as it is. Whole items are kept in order while they fit (always at least one) and the
+    answer gains ``truncated: True``, ``returned`` (items kept), ``total`` (the answer's own integer ``total`` if it has
+    one, else start + items listed) and a ``hint``. ``paging=(arg, next_field)`` names the argument that skips results
+    (``("offset", "next_offset")``) and the field that receives its next value (``None`` at the end); ``args`` are the
+    call's arguments, read for the start. Inside :func:`uncapped` nothing is cut."""
+    if _UNCAPPED.get() or not isinstance(result, dict):
+        return result
+    key = next((k for k in keys if isinstance(result.get(k), list)), None)
+    if key is None or _size(result) <= limit:
+        return result
+    items = result[key]
+    start = 0
+    if paging is not None:
+        raw = (args or {}).get(paging[0])
+        if isinstance(raw, int) and not isinstance(raw, bool):
+            start = max(0, raw)
+        elif isinstance(raw, float) and math.isfinite(raw):
+            start = max(0, int(raw))
+    own_total = result.get("total")
+    total = own_total if isinstance(own_total, int) and not isinstance(own_total, bool) else start + len(items)
+    budget = limit - _FIT_MARGIN
+    used = _size({**result, key: []}) + _FIT_NOTICE
+    kept: list[Any] = []
+    for item in items:
+        size = _size(item) + 1
+        if kept and used + size > budget:
+            break
+        kept.append(item)
+        used += size
+    out = {**result, key: kept, "truncated": True, "returned": len(kept), "total": total}
+    cap_kb = limit // 1000
+    if paging is not None:
+        arg, next_field = paging
+        following = start + len(kept)
+        out[next_field] = following if following < total else None
+        again = f"Call {tool} again" if tool else "Call again"
+        out["hint"] = (f"Answer cut to fit {cap_kb} KB: {len(kept)} of {total} results returned (from {start}). "
+                       f"{again} with the same arguments and {arg}: {following} for the next ones, or a smaller limit.")
+    else:
+        out["hint"] = (f"Answer cut to fit {cap_kb} KB: {len(kept)} of {len(items)} {key} returned. "
+                       "Use a smaller limit or narrower filters to see the rest.")
+    return out
+
+
+def _fit_options(spec: Any) -> Optional[dict[str, Any]]:
+    """A tool's ``fit_items`` setting as :func:`fit_items` keyword arguments (None: off)."""
+    if not spec:
+        return None
+    if spec is True:
+        return {}
+    if isinstance(spec, str):
+        return {"keys": (spec,)}
+    if isinstance(spec, Mapping):
+        opts = dict(spec)
+        if isinstance(opts.get("keys"), str):
+            opts["keys"] = (opts["keys"],)
+        if opts.get("paging") is not None:
+            opts["paging"] = tuple(opts["paging"])
+        return opts
+    raise TypeError("fit_items must be True, a key name or a dict of fit_items options")
 
 
 # ------------------------------------------------------------------------------------------------ validation issues

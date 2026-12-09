@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import threading
 import time
 import uuid
@@ -257,7 +258,10 @@ def relate(a, b, rel, label=None, *, idempotency_key=None, timeout_s=30):
 
 GRANULARITIES = ("document", "passage")
 PER_DOCUMENT_MAX = 20
-_PASSAGE_OPTIONS = ("granularity", "per_document")
+MATCHES = ("any", "all", "text")
+ORDERS = ("relevance", "recent")
+_RECALL_BASE = ("query", "scope", "kinds", "as_of", "limit")
+_RECALL_OPTIONS = ("source_app", "granularity", "per_document", "match", "order", "offset")
 
 
 def _granularity(value: Any) -> str | None:
@@ -276,12 +280,52 @@ def _per_document(value: Any) -> int | None:
     return value
 
 
+def _choice(value: Any, name: str, allowed: tuple[str, ...]) -> str | None:
+    if value is None:
+        return None
+    if value not in allowed:
+        raise ValueError(f"{name} must be one of {', '.join(repr(v) for v in allowed)}")
+    return value
+
+
+def _source_app(value: Any) -> str | None:
+    if value is not None and not isinstance(value, str):
+        raise ValueError("source_app must be a string")
+    return value
+
+
+def _offset(value: Any) -> int | None:
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ValueError("offset must be an integer >= 0")
+    return value
+
+
+def _extra_options(options: Any) -> dict:
+    """Pass-through options for recall: checked only for shape here, validated by the knowledge service itself."""
+    if options is None:
+        return {}
+    if not isinstance(options, dict):
+        raise ValueError("options must be a dict")
+    for name, value in options.items():
+        if not isinstance(name, str) or not name:
+            raise ValueError("options keys must be non-empty strings")
+        if name in _RECALL_BASE or name in _RECALL_OPTIONS or name == "timeout_s":
+            raise ValueError(f"options cannot set {name}: pass it as the named argument")
+        try:
+            json.dumps(value, allow_nan=False)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"options[{name!r}] is not JSON serializable: {exc}") from None
+    return dict(options)
+
+
 def _older_owner(answer: dict, sent: tuple[str, ...]) -> dict:
     """Name the options an older knowledge service refused, so the caller can decide (nothing is retried without them)."""
     if answer.get("ok") or answer.get("kind") != "tool_error" or not sent:
         return answer
     low = str(answer.get("error") or "").lower()
-    refused = [name for name in sent if name in low]
+    refused = [name for name in sent if re.search(rf"(?<![a-z0-9_]){re.escape(name.lower())}(?![a-z0-9_])", low)]
     if not refused or not any(word in low for word in ("extra", "not permitted", "unexpected", "unknown")):
         return answer
     return {**answer, "unsupported": refused,
@@ -289,13 +333,23 @@ def _older_owner(answer: dict, sent: tuple[str, ...]) -> dict:
 
 
 @never_raises(OWNER)
-def recall(query, scope=None, kinds=None, as_of=None, limit=10, *, granularity=None, per_document=None, timeout_s=30):
-    """Search the central memory. ``granularity`` is ``"document"`` (the owner's default: each document once) or
+def recall(query, scope=None, kinds=None, as_of=None, limit=10, *, source_app=None, granularity=None,
+           per_document=None, match=None, order=None, offset=None, options=None, timeout_s=30):
+    """Search the central memory. Every keyword option is sent only when given (the owner's defaults apply).
+
+    ``source_app`` keeps the items of one app. ``granularity`` is ``"document"`` (owner default: each document once) or
     ``"passage"`` (rank passages; each hit adds ``chunk_uri`` and ``also_in``); ``per_document`` (1-20, owner default 2)
-    caps the passages listed from one document. Both are sent only when given."""
+    caps the passages listed from one document. ``match`` (``"any"``/``"all"``/``"text"``), ``order``
+    (``"relevance"``/``"recent"``) and ``offset`` (>= 0) ask for the paged answer, which adds ``total`` and
+    ``has_more``. ``options`` holds further owner options sent as they are: they are only checked to be JSON
+    serializable and not to repeat a named argument; the knowledge service validates them."""
     args = {"query": _text(query, "query"), "scope": scope, "kinds": kinds, "as_of": as_of, "limit": limit,
-            "granularity": _granularity(granularity), "per_document": _per_document(per_document)}
-    sent = tuple(name for name in _PASSAGE_OPTIONS if args[name] is not None)
+            "source_app": _source_app(source_app), "granularity": _granularity(granularity),
+            "per_document": _per_document(per_document), "match": _choice(match, "match", MATCHES),
+            "order": _choice(order, "order", ORDERS), "offset": _offset(offset)}
+    extra = _extra_options(options)
+    args.update(extra)
+    sent = tuple(name for name in (*_RECALL_OPTIONS, *extra) if args[name] is not None)
     return _older_owner(_read("recall", args, timeout_s), sent)
 
 
