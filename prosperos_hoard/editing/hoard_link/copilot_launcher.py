@@ -8,7 +8,10 @@ What the panel learns about the page (``contextProvider``): the app (``origin``)
 language), the text selected, and the objects open in the view, guessed from the route: pairs ``/<kind>/<id>`` where the
 id looks like an id (digits, a ULID, a UUID); ``new`` is never an object. An app adds or overrides any of it by defining
 ``window.hoardCopilot = { context: async () => ({ project, active_objects, ... }), onTurnEnd() {...} }``; returning
-``active_objects: []`` drops the guesses from the URL.
+``active_objects: []`` drops the guesses from the URL. Two more optional hooks: ``onTurn(fields)`` sees the message and
+context of each turn right before it is sent (JSON or multipart; a failing hook never stops the turn) and
+``onDestination(value)`` hears which Faustus answers (``pc``, ``spark:3``...) whenever the relay reports a change through
+``X-Hoard-Copilot-Destination``; the same value travels in the ``hoard:copilot-destination`` window event.
 
 Where the button sits: bottom right by default; an app whose own controls live there moves it with the CSS variables
 ``--hoard-copilot-bottom`` / ``--hoard-copilot-right`` (or ``--hoard-copilot-left`` with
@@ -71,17 +74,62 @@ LAUNCHER_JS = r"""
   // relay like any other call of their own page; apps that do not check it ignore the header.
   const APP_HEADERS = { 'X-Hoard-Request': '1' };
 
+  // The text and context of a turn about to be sent, from a JSON body or the fields of a multipart one (attachments).
+  async function turnFields(envelope, bytes) {
+    if (envelope.body && typeof envelope.body === 'object') return envelope.body;
+    if (!String(envelope.content_type || '').startsWith('multipart/form-data')) return null;
+    const data = await new Response(bytes, { headers: { 'Content-Type': envelope.content_type } }).formData();
+    const fields = {};
+    for (const name of ['message', 'user_message', 'user_input', 'prompt', 'text', 'input', 'session']) {
+      if (typeof data.get(name) === 'string') fields[name] = data.get(name);
+    }
+    for (const name of ['context', 'hoard_context']) {
+      if (typeof data.get(name) !== 'string') continue;
+      try { fields[name] = JSON.parse(data.get(name)); } catch { /* the chat still sends its own payload */ }
+    }
+    return fields;
+  }
+
+  // ``window.hoardCopilot.onTurn(fields)`` sees each turn right before it is sent; a failing hook never stops it, and
+  // the turn waits for it at most TURN_HOOK_MS (a hook that hangs must not keep the message from being sent).
+  const TURN_HOOK_MS = 2000;
+  async function announceTurn(envelope, bytes) {
+    const host = window.hoardCopilot;
+    if (!host || typeof host.onTurn !== 'function') return;
+    let timer = null;
+    try {
+      const fields = await turnFields(envelope, bytes);
+      if (!fields) return;
+      const hook = Promise.resolve().then(() => host.onTurn(fields));
+      hook.catch(() => { /* reported nowhere: the hook is the app's own business */ });
+      const deadline = new Promise((resolve) => { timer = setTimeout(resolve, TURN_HOOK_MS); });
+      await Promise.race([hook, deadline]);
+    } catch { /* the app's hook must never prevent the native chat from sending */ }
+    finally { if (timer !== null) clearTimeout(timer); }
+  }
+
+  // Which Faustus answered (``X-Hoard-Copilot-Destination`` from relays that report it): ``hoard:copilot-destination``
+  // and ``window.hoardCopilot.onDestination(value)``, once per change.
+  function showDestination(value) {
+    if (!value || !info || info.destination === value) return;
+    info.destination = value;
+    window.dispatchEvent(new CustomEvent('hoard:copilot-destination', { detail: { destination: value } }));
+    try { window.hoardCopilot && typeof window.hoardCopilot.onDestination === 'function' && window.hoardCopilot.onDestination(value); }
+    catch { /* display only */ }
+  }
+
   function relayFetch(input, init = {}) {
     const request = new Request(input, init);
     return (async () => {
       const url = new URL(request.url);
       const envelope = { path: url.pathname + url.search, method: request.method, headers: {} };
+      let bytes = null;
       for (const name of ['X-Faustus-Client-Version', 'X-Odysseus-Run-Id']) {
         const value = request.headers.get(name);
         if (value) envelope.headers[name] = value;
       }
       if (request.method !== 'GET' && request.method !== 'HEAD') {
-        const bytes = new Uint8Array(await request.arrayBuffer());
+        bytes = new Uint8Array(await request.arrayBuffer());
         const type = request.headers.get('Content-Type') || '';
         if (type.startsWith('application/json')) {
           envelope.body = JSON.parse(new TextDecoder().decode(bytes) || 'null');
@@ -97,8 +145,11 @@ LAUNCHER_JS = r"""
           envelope.raw_body = btoa(binary);
         }
       }
-      return fetch('/api/copilot/proxy', { method: 'POST', headers: { 'Content-Type': 'application/json', ...APP_HEADERS },
+      if (request.method === 'POST' && url.pathname === '/api/chat_stream') await announceTurn(envelope, bytes);
+      const response = await fetch('/api/copilot/proxy', { method: 'POST', headers: { 'Content-Type': 'application/json', ...APP_HEADERS },
         body: JSON.stringify(envelope), signal: request.signal, credentials: 'same-origin' });
+      showDestination(response.headers.get('X-Hoard-Copilot-Destination'));
+      return response;
     })();
   }
 
@@ -280,12 +331,22 @@ LAUNCHER_JS = r"""
     return element;
   }
 
+  let panelImportRetries = 0;
+
   async function mount(body, title) {
     const response = await fetch('/api/copilot/info?recheck=1', { headers: APP_HEADERS, credentials: 'same-origin', cache: 'no-store' });
     if (!response.ok) throw new Error((await response.text()) || ('HTTP ' + response.status));
     info = await response.json();
     title.textContent = 'Faustus · ' + (info.app_name || info.app_id);
-    await import(info.panel_url);
+    const panelUrl = new URL(info.panel_url, window.location.href);
+    // A browser remembers a failed module import for the life of the page: a retry asks for a fresh URL.
+    if (panelImportRetries) panelUrl.searchParams.set('retry', String(panelImportRetries));
+    try { await import(panelUrl.href); }
+    catch (error) { panelImportRetries += 1; throw error; }
+    // The panel relay may have reached a different Faustus since the first metadata read.
+    const current = await fetch('/api/copilot/info', { headers: APP_HEADERS, credentials: 'same-origin', cache: 'no-store' })
+      .then((reply) => (reply.ok ? reply.json() : null)).catch(() => null);
+    if (current && current.settings_url) info.settings_url = current.settings_url;
     // One conversation per app data space (and per project when the app names one): the route of every turn travels
     // in the context, so moving around the app keeps the thread instead of scattering it over one chat per page.
     currentKey = keyFor(await appContext());
@@ -387,6 +448,7 @@ LAUNCHER_JS = r"""
   }
 
   function attach(body, title) {
+    if (mounting) return mounting;   // a second click while the panel loads waits for the same mount
     mounting = mount(body, title).catch((error) => { panel = null; unavailable(body, title, error); }).finally(() => { mounting = null; });
     return mounting;
   }

@@ -42,9 +42,11 @@ def host(tmp_path):
 
 def test_host_identity_is_stable_and_settings_open_faustus(host):
     client, _, url = host
-    first = client.get('/api/copilot/info').json()
-    assert first['data_space_id'] == client.get('/api/copilot/info').json()['data_space_id']
-    assert first['settings_url'] == url + '/studio/settings'
+    # A plain info read answers from memory; recheck=1 finds Faustus and publishes it.
+    first = client.get('/api/copilot/info', params={'recheck': 1}).json()
+    plain = client.get('/api/copilot/info').json()
+    assert first['data_space_id'] == plain['data_space_id']
+    assert first['settings_url'] == plain['settings_url'] == url + '/studio/settings'
     assert 'token' not in first
 
 

@@ -9,7 +9,6 @@ import time
 import urllib.error
 import urllib.request
 import uuid
-from ipaddress import ip_address
 from pathlib import Path
 from typing import NamedTuple
 from urllib.parse import parse_qs, urlsplit
@@ -22,6 +21,21 @@ from .copilot import allowed_route, inject_launcher, multipart_context
 class _Publication(NamedTuple):
     url: str
     until: float
+    destination: str = "remote"
+
+
+def relay_destination(base, hub=None):
+    """How the panel names the Faustus at ``base``: ``pc`` (loopback), ``spark:N`` / ``spark`` (a Spark, from the Hub's
+    placement or the host name), else ``remote``; the same names as the FastAPI and Node relays."""
+    from .copilot import endpoint_destination
+
+    named = endpoint_destination(base)
+    if named not in ("pc", "unknown"):
+        try:
+            named = where.faustus_destination(base, where.current(hub))
+        except Exception:  # noqa: BLE001 - a placement the Hub cannot give leaves the plain name
+            pass
+    return named
 
 
 SETTINGS_ROUTE = "/api/copilot/settings"
@@ -101,7 +115,7 @@ class CopilotRelay:
                 timeout = self._local_probe_timeout if base.startswith("http://127.") else 8
                 with self._opener.open(request, timeout=timeout) as response:
                     if response.status == 200 and json.load(response).get("contract_version"):
-                        published = _Publication(base, time.monotonic() + 20)
+                        published = _Publication(base, time.monotonic() + 20, relay_destination(base, self._hub_url))
                         break
             except urllib.error.HTTPError as error:
                 error.close()
@@ -120,14 +134,7 @@ class CopilotRelay:
         """Read the last publication or explicitly refresh it before responding."""
         published = self._locate(recheck=True) if recheck else self._publication()
         base = published.url if published else None
-        destination = "unknown"
-        if base:
-            host = urlsplit(base).hostname
-            try:
-                local = ip_address(host).is_loopback
-            except ValueError:
-                local = host in ("localhost", "localhost.")
-            destination = "pc" if local else "remote"
+        destination = published.destination if published else "unknown"
         return {**self.origin, "app_name": self.app_name, "panel_url": "/api/copilot/panel.js",
                 "server": "/", "tool_server_id": self.app_id,
                 "settings_url": base + "/studio/settings" if base else None, "destination": destination}

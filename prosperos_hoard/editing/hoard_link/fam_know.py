@@ -81,7 +81,7 @@ def _edit_journal(path: Path, edit) -> None:
         updated = edit(rows)
         if updated != rows:
             data = "".join(json.dumps(row, ensure_ascii=True, allow_nan=False) + "\n" for row in updated)
-            write_bytes_atomic(path, data.encode("utf-8"), mode=0o600)
+            write_bytes_atomic(path, data.encode("utf-8"), mode=0o600, private_fallback=True)
     finally:
         lock.rmdir()
 
@@ -255,10 +255,48 @@ def relate(a, b, rel, label=None, *, idempotency_key=None, timeout_s=30):
     return _write("relate", args, idempotency_key, timeout_s)
 
 
+GRANULARITIES = ("document", "passage")
+PER_DOCUMENT_MAX = 20
+_PASSAGE_OPTIONS = ("granularity", "per_document")
+
+
+def _granularity(value: Any) -> str | None:
+    if value is None:
+        return None
+    if value not in GRANULARITIES:
+        raise ValueError("granularity must be 'document' or 'passage'")
+    return value
+
+
+def _per_document(value: Any) -> int | None:
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= PER_DOCUMENT_MAX:
+        raise ValueError(f"per_document must be an integer from 1 to {PER_DOCUMENT_MAX}")
+    return value
+
+
+def _older_owner(answer: dict, sent: tuple[str, ...]) -> dict:
+    """Name the options an older knowledge service refused, so the caller can decide (nothing is retried without them)."""
+    if answer.get("ok") or answer.get("kind") != "tool_error" or not sent:
+        return answer
+    low = str(answer.get("error") or "").lower()
+    refused = [name for name in sent if name in low]
+    if not refused or not any(word in low for word in ("extra", "not permitted", "unexpected", "unknown")):
+        return answer
+    return {**answer, "unsupported": refused,
+            "hint": f"{OWNER} does not accept {', '.join(refused)} (an older version): update it or call without them"}
+
+
 @never_raises(OWNER)
-def recall(query, scope=None, kinds=None, as_of=None, limit=10, *, timeout_s=30):
-    return _read("recall", {"query": _text(query, "query"), "scope": scope, "kinds": kinds,
-                            "as_of": as_of, "limit": limit}, timeout_s)
+def recall(query, scope=None, kinds=None, as_of=None, limit=10, *, granularity=None, per_document=None, timeout_s=30):
+    """Search the central memory. ``granularity`` is ``"document"`` (the owner's default: each document once) or
+    ``"passage"`` (rank passages; each hit adds ``chunk_uri`` and ``also_in``); ``per_document`` (1-20, owner default 2)
+    caps the passages listed from one document. Both are sent only when given."""
+    args = {"query": _text(query, "query"), "scope": scope, "kinds": kinds, "as_of": as_of, "limit": limit,
+            "granularity": _granularity(granularity), "per_document": _per_document(per_document)}
+    sent = tuple(name for name in _PASSAGE_OPTIONS if args[name] is not None)
+    return _older_owner(_read("recall", args, timeout_s), sent)
 
 
 @never_raises(OWNER)
