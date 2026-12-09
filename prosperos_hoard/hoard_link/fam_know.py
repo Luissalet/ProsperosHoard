@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import threading
@@ -258,10 +259,29 @@ def relate(a, b, rel, label=None, *, idempotency_key=None, timeout_s=30):
 
 GRANULARITIES = ("document", "passage")
 PER_DOCUMENT_MAX = 20
-MATCHES = ("any", "all", "text")
+MATCHES = ("any", "all", "text", "phrase", "substring")
 ORDERS = ("relevance", "recent")
+#: ``order_by`` values besides ``meta.<key>``.
+ORDER_BY = ("valid_from", "recorded_from")
+#: The matches ``prefix=True`` / ``with_title=True`` apply to (the knowledge service refuses the others).
+PREFIX_MATCHES = ("all", "text", "phrase")
+TITLE_MATCHES = ("all", "phrase", "substring")
+#: The classic recall lists at most this many hits; the paged one (any paged option named) up to PAGED_LIMIT.
+CLASSIC_LIMIT = 100
+PAGED_LIMIT = 500
+MAX_META_KEYS = 16
+MAX_VALUES = 50
+#: What a recall answers while the substring index is still being built (``kind``, ``reason``, seconds to wait).
+NOT_READY_KIND = "not_available"
+SUBSTRING_NOT_READY = "substring_index_building"
+SUBSTRING_RETRY_S = 5
+_META_KEY = re.compile(r"[\w.:\- ]{1,64}")
 _RECALL_BASE = ("query", "scope", "kinds", "as_of", "limit")
 _RECALL_OPTIONS = ("source_app", "granularity", "per_document", "match", "order", "offset")
+#: Owner options with a named argument that ``options`` may still carry (as before they were named).
+_RECALL_FILTERS = ("prefix", "with_title", "meta", "locator_prefix", "locator_prefix_not", "order_by", "freshness")
+#: Naming any of these asks for the paged answer (``freshness`` does not).
+_PAGED = ("match", "order", "offset", "prefix", "with_title", "meta", "locator_prefix", "locator_prefix_not", "order_by")
 
 
 def _granularity(value: Any) -> str | None:
@@ -302,6 +322,113 @@ def _offset(value: Any) -> int | None:
     return value
 
 
+def _flag(value: Any, name: str) -> bool | None:
+    if value is not None and type(value) is not bool:
+        raise ValueError(f"{name} must be True or False")
+    return value
+
+
+def _scalar(value: Any, name: str) -> Any:
+    if isinstance(value, bool) or (isinstance(value, str) and "\x00" not in value):
+        return value
+    if isinstance(value, (int, float)) and math.isfinite(value):
+        return value
+    raise ValueError(f"{name} values must be strings, numbers or booleans")
+
+
+def _meta(value: Any) -> dict | None:
+    if value is None:
+        return None
+    if not isinstance(value, dict) or not value or len(value) > MAX_META_KEYS:
+        raise ValueError(f"meta must be a dict of 1 to {MAX_META_KEYS} keys")
+    out = {}
+    for key, wanted in value.items():
+        if not isinstance(key, str) or not _META_KEY.fullmatch(key):
+            raise ValueError("meta keys must be 1 to 64 letters, digits, spaces or _ . : -")
+        if isinstance(wanted, (list, tuple)):
+            if not wanted or len(wanted) > MAX_VALUES:
+                raise ValueError(f"meta lists must hold 1 to {MAX_VALUES} values")
+            out[key] = [_scalar(item, "meta") for item in wanted]
+        else:
+            out[key] = _scalar(wanted, "meta")
+    return out
+
+
+def _prefixes(value: Any, name: str) -> list | None:
+    if value is None:
+        return None
+    if (not isinstance(value, (list, tuple)) or not value or len(value) > MAX_VALUES
+            or not all(isinstance(item, str) and item and "\x00" not in item for item in value)):
+        raise ValueError(f"{name} must be a list of 1 to {MAX_VALUES} non-empty strings")
+    return list(value)
+
+
+def _order_by(value: Any) -> str | None:
+    if value is None:
+        return None
+    if not isinstance(value, str) or not (value in ORDER_BY or (
+            value.startswith("meta.") and _META_KEY.fullmatch(value[5:]))):
+        raise ValueError("order_by must be 'valid_from', 'recorded_from' or 'meta.<key>'")
+    return value
+
+
+def _limit(value: Any, paged: bool) -> Any:
+    """Integers are checked like the knowledge service does (0 to 100, or to 500 with a paged option); any other value
+    is sent as before and left to the service."""
+    if isinstance(value, int) and not isinstance(value, bool):
+        if not 0 <= value <= PAGED_LIMIT:
+            raise ValueError(f"limit must be an integer from 0 to {PAGED_LIMIT}")
+        if value > CLASSIC_LIMIT and not paged:
+            raise ValueError(f"limit above {CLASSIC_LIMIT} needs a paged option (match, order or offset)")
+    return value
+
+
+_FILTER_CHECKS = {
+    "prefix": lambda v: _flag(v, "prefix"), "with_title": lambda v: _flag(v, "with_title"), "meta": _meta,
+    "locator_prefix": lambda v: _prefixes(v, "locator_prefix"),
+    "locator_prefix_not": lambda v: _prefixes(v, "locator_prefix_not"), "order_by": _order_by,
+    "freshness": lambda v: _flag(v, "freshness"),
+}
+
+
+def _filters(named: dict, extra: dict) -> dict:
+    """The named filter options, checked; one given both by name and in ``options`` is refused. A filter that only
+    ``options`` carries (as callers did before it was named) is checked the same way and moved to the named set."""
+    out = {}
+    for name, check in _FILTER_CHECKS.items():
+        value = named[name]
+        if name in extra:
+            if value is not None:
+                raise ValueError(f"{name} is given twice: as the named argument and in options")
+            value = extra.pop(name)
+        out[name] = check(value)
+    return out
+
+
+def _cross_check(args: dict) -> None:
+    """The combinations the knowledge service refuses."""
+    if args.get("prefix") and args.get("match") not in PREFIX_MATCHES:
+        raise ValueError(f"prefix applies to match {', '.join(PREFIX_MATCHES)}")
+    if args.get("with_title") and args.get("match") not in TITLE_MATCHES:
+        raise ValueError(f"with_title applies to match {', '.join(TITLE_MATCHES)}")
+    if args.get("order_by") is not None and args.get("order") != "recent":
+        raise ValueError("order_by applies to order 'recent'")
+
+
+def _not_ready(answer: dict, match: Any) -> dict:
+    """A substring search the service cannot run yet (its index is being built) gets a stable, recognisable shape."""
+    if answer.get("ok") or match != "substring":
+        return answer
+    result = answer.get("result") if isinstance(answer.get("result"), dict) else {}
+    text = f"{answer.get('error') or ''} {result.get('error') or ''}".lower()
+    if "substring index" not in text:     # other not_available answers (no store, no model) keep their kind
+        return answer
+    out = {**answer, "kind": NOT_READY_KIND, "reason": SUBSTRING_NOT_READY, "retry_after_s": SUBSTRING_RETRY_S}
+    if isinstance(result.get("substring_index"), dict):
+        out["substring_index"] = result["substring_index"]
+    return out
+
+
 def _extra_options(options: Any) -> dict:
     """Pass-through options for recall: checked only for shape here, validated by the knowledge service itself."""
     if options is None:
@@ -334,23 +461,36 @@ def _older_owner(answer: dict, sent: tuple[str, ...]) -> dict:
 
 @never_raises(OWNER)
 def recall(query, scope=None, kinds=None, as_of=None, limit=10, *, source_app=None, granularity=None,
-           per_document=None, match=None, order=None, offset=None, options=None, timeout_s=30):
+           per_document=None, match=None, order=None, offset=None, prefix=None, with_title=None, meta=None,
+           locator_prefix=None, locator_prefix_not=None, order_by=None, freshness=None, options=None, timeout_s=30):
     """Search the central memory. Every keyword option is sent only when given (the owner's defaults apply).
 
     ``source_app`` keeps the items of one app. ``granularity`` is ``"document"`` (owner default: each document once) or
     ``"passage"`` (rank passages; each hit adds ``chunk_uri`` and ``also_in``); ``per_document`` (1-20, owner default 2)
-    caps the passages listed from one document. ``match`` (``"any"``/``"all"``/``"text"``), ``order``
-    (``"relevance"``/``"recent"``) and ``offset`` (>= 0) ask for the paged answer, which adds ``total`` and
-    ``has_more``. ``options`` holds further owner options sent as they are: they are only checked to be JSON
-    serializable and not to repeat a named argument; the knowledge service validates them."""
-    args = {"query": _text(query, "query"), "scope": scope, "kinds": kinds, "as_of": as_of, "limit": limit,
+    caps the passages listed from one document. ``match`` (``"any"``/``"all"``/``"text"``/``"phrase"``/
+    ``"substring"``), ``order`` (``"relevance"``/``"recent"``), ``offset`` (>= 0) and the filters ``prefix`` (bool, with
+    match all/text/phrase), ``with_title`` (bool, with match all/phrase/substring), ``meta`` (``{key: value or
+    [values]}``), ``locator_prefix`` / ``locator_prefix_not`` (lists of strings) and ``order_by`` (``"valid_from"``,
+    ``"recorded_from"`` or ``"meta.<key>"``, with order recent) ask for the paged answer, which adds ``total``,
+    ``has_more``, ``terms`` and ``freshness``; ``freshness`` (bool) adds or leaves out that block. ``limit`` is 0 to
+    100, or up to 500 with a paged option (0 with a paged option: the count alone). They are checked here as the
+    service checks them. A ``substring`` search whose index is still being built answers ``{"ok": False, "kind":
+    "not_available", "reason": "substring_index_building", "retry_after_s": 5}``: ask again later.
+    ``options`` holds further owner options sent as they are: they are only checked to be JSON serializable and not
+    to repeat a named argument (a filter above may still come in ``options``: it is checked like the named one)."""
+    extra = _extra_options(options)
+    args = {"query": _text(query, "query"), "scope": scope, "kinds": kinds, "as_of": as_of,
             "source_app": _source_app(source_app), "granularity": _granularity(granularity),
             "per_document": _per_document(per_document), "match": _choice(match, "match", MATCHES),
-            "order": _choice(order, "order", ORDERS), "offset": _offset(offset)}
-    extra = _extra_options(options)
+            "order": _choice(order, "order", ORDERS), "offset": _offset(offset),
+            **_filters({"prefix": prefix, "with_title": with_title, "meta": meta, "locator_prefix": locator_prefix,
+                        "locator_prefix_not": locator_prefix_not, "order_by": order_by, "freshness": freshness},
+                       extra)}
+    _cross_check(args)
+    args["limit"] = _limit(limit, any(args[name] is not None for name in _PAGED))
     args.update(extra)
-    sent = tuple(name for name in (*_RECALL_OPTIONS, *extra) if args[name] is not None)
-    return _older_owner(_read("recall", args, timeout_s), sent)
+    sent = tuple(name for name in (*_RECALL_OPTIONS, *_RECALL_FILTERS, *extra) if args[name] is not None)
+    return _not_ready(_older_owner(_read("recall", args, timeout_s), sent), args["match"])
 
 
 @never_raises(OWNER)

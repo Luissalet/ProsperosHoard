@@ -34,10 +34,12 @@ the page gets ``hoard:copilot-turn-end`` and ``onTurnEnd``.
 Opt-in extension points for pages that need more (a page that defines none of them gets exactly the panel above):
 ``mount: {container, placement}`` puts the panel inside an element of the page (with the ``hoard:copilot-open`` /
 ``hoard:copilot-release`` / ``hoard:copilot-visibility`` events), ``slots`` adds empty areas inside the panel for the
-page to fill, ``onState(state, api)`` follows the panel's life (searching, ready, unavailable, destination, session,
-panel, visibility, busy), ``onTurnStart`` / ``onEvent`` / ``onError`` hear every event of the chat, and
-``fetch(request, next, api)`` wraps each request of the panel. ``api`` hands the page the panel element, the session,
-the run in flight and ``stop`` / ``rename`` / ``endStream`` / ``errorStream``. Every hook is isolated: what it throws
+page to fill, ``onState(state, api)`` follows the panel's life (searching, mounting, ready, unavailable, destination,
+session, panel, visibility, busy; the destination /info names is always announced), ``renderUnavailable(box, state,
+api)`` fills the «not available» notice its own way, ``onTurnStart`` / ``onEvent`` / ``onError`` hear every event of
+the chat, and ``fetch(request, next, api)`` wraps each request of the panel. ``api`` hands the page the panel element,
+the session, the run in flight and ``stop`` / ``rename`` / ``endStream`` / ``errorStream`` / ``recheck`` (read /info
+again) / ``retry``. A panel mounted inline carries ``tabindex="-1"``. Every hook is isolated: what it throws
 stays with the page, and the launcher never waits on one for more than ``HOOK_MS`` (docs/FAMILY.md, "Page extension
 points").
 """
@@ -99,9 +101,13 @@ LAUNCHER_JS = r"""
     catch { /* the page's own business */ }
   }
 
-  // What ``onState(state, api)`` sees: a snapshot plus ``change`` (``status``, ``destination``, ``session``, ``panel``,
-  // ``visibility`` or ``busy``). ``status`` is ``idle``, ``searching`` (reading /info), ``ready`` or ``unavailable``.
-  const state = { status: 'idle', destination: null, error: null, session: null, busy: false, visible: false, inline: false };
+  // What ``onState(state, api)`` sees: a snapshot plus ``change`` (``status``, ``destination``, ``mounting``, ``session``,
+  // ``panel``, ``visibility`` or ``busy``). ``status`` is ``idle``, ``searching`` (until the panel is ready), ``ready`` or
+  // ``unavailable``. ``stage`` is finer: ``idle``, ``searching`` (reading /info), ``mounting`` (/info read, the title
+  // written and the first destination announced; the panel is loading), ``ready`` or ``unavailable``; its ``mounting``
+  // step arrives as its own change (``status`` stays ``searching`` there, as before the stage existed).
+  const state = { status: 'idle', stage: 'idle', destination: null, error: null, session: null, busy: false, visible: false,
+    inline: false };
   function setState(change, patch) {
     Object.assign(state, patch);
     callHook('onState', { ...state, change }, api);
@@ -494,7 +500,27 @@ LAUNCHER_JS = r"""
     rename,
     endStream,
     errorStream,
+    recheck,
+    retry: () => (mountTarget && !panel ? attach(mountTarget.body, mountTarget.title) : Promise.resolve()),
   };
+
+  // ``api.recheck()``: reads ``/info?recheck=1`` again and takes its destination and settings URL. A new destination is
+  // announced (``change: 'destination'``, the ``hoard:copilot-destination`` event and ``onDestination``). Resolves
+  // ``{ ok: true, destination, settings_url }`` or ``{ ok: false, status, reason }``; it never rejects.
+  async function recheck() {
+    try {
+      const response = await fetch('/api/copilot/info?recheck=1', { headers: APP_HEADERS, credentials: 'same-origin', cache: 'no-store' });
+      if (!response.ok) return { ok: false, status: response.status, reason: 'unavailable' };
+      const fresh = await response.json();
+      const destination = (fresh && fresh.destination) || response.headers.get('X-Hoard-Copilot-Destination') || null;
+      if (info && fresh && fresh.settings_url) info.settings_url = fresh.settings_url;
+      showDestination(destination);
+      noteDestination(destination);
+      return { ok: true, destination: destination || state.destination, settings_url: (fresh && fresh.settings_url) || null };
+    } catch (error) {
+      return { ok: false, status: 0, reason: String((error && error.name) || 'error') };
+    }
+  }
 
   function buildPanel(sessionId) {
     const element = document.createElement('faustus-chat');
@@ -554,7 +580,7 @@ LAUNCHER_JS = r"""
   let panelImportRetries = 0;
 
   async function mount(body, title) {
-    setState('status', { status: 'searching', error: null });
+    setState('status', { status: 'searching', stage: 'searching', error: null });
     const response = await fetch('/api/copilot/info?recheck=1', { headers: APP_HEADERS, credentials: 'same-origin', cache: 'no-store' });
     if (!response.ok) {
       const error = new Error((await response.text()) || ('HTTP ' + response.status));
@@ -563,6 +589,10 @@ LAUNCHER_JS = r"""
     }
     info = await response.json();
     title.textContent = 'Faustus · ' + (info.app_name || info.app_id);
+    // The destination /info names is announced on its own (``change: 'destination'``) before the panel loads, then the
+    // ``mounting`` stage: the page can rely on the title being written from there on.
+    noteDestination(info.destination || response.headers.get('X-Hoard-Copilot-Destination') || null);
+    setState('mounting', { stage: 'mounting' });
     const panelUrl = new URL(info.panel_url, window.location.href);
     // A browser remembers a failed module import for the life of the page: a retry asks for a fresh URL.
     if (panelImportRetries) panelUrl.searchParams.set('retry', String(panelImportRetries));
@@ -588,7 +618,7 @@ LAUNCHER_JS = r"""
     panel = buildPanel(session);
     body.replaceChildren(panel);
     if (typeof panel.loadHistory === 'function') await panel.loadHistory();
-    setState('status', { status: 'ready', error: null, destination: info.destination || state.destination,
+    setState('status', { status: 'ready', stage: 'ready', error: null, destination: info.destination || state.destination,
       session: panel.session || null });
   }
 
@@ -694,6 +724,21 @@ LAUNCHER_JS = r"""
     detail.textContent = String(error && error.message || error || '');
     box.append(text, retry, detail);
     body.replaceChildren(box);
+    // ``renderUnavailable(box, state, api)``: the page fills the notice its own way (append, replace or clear the
+    // children of ``box``, which keeps its class and ``role="alert"``; ``api.retry()`` mounts again). Called once per
+    // notice and never awaited; when it throws, the launcher's own content comes back.
+    const host = hostOf();
+    const render = host && host.renderUnavailable;
+    if (typeof render !== 'function') return;
+    const defaults = [...box.childNodes];
+    const snapshot = { ...state, status: 'unavailable', stage: 'unavailable', error: String((error && error.message) || error || ''),
+      destination: (error && error.destination) || 'unavailable', session: null };
+    try {
+      const result = render.call(host, box, snapshot, api);
+      if (result && typeof result.then === 'function') result.then(null, () => { /* the page's own business */ });
+    } catch {
+      box.replaceChildren(...defaults);
+    }
   }
 
   function attach(body, title) {
@@ -701,7 +746,7 @@ LAUNCHER_JS = r"""
     mounting = mount(body, title).catch((error) => {
       panel = null;
       unavailable(body, title, error);
-      setState('status', { status: 'unavailable', error: String((error && error.message) || error || ''),
+      setState('status', { status: 'unavailable', stage: 'unavailable', error: String((error && error.message) || error || ''),
         destination: (error && error.destination) || 'unavailable', session: null });
     }).finally(() => { mounting = null; });
     return mounting;
@@ -755,8 +800,13 @@ LAUNCHER_JS = r"""
       }
       if (!moved) destination.insertBefore(aside, before);
     }
+    // Inline, the panel can take the focus from a script (``api.root.focus()``) without entering the tab order; a
+    // ``tabindex`` the page set itself is left alone.
+    if (container && !aside.hasAttribute('tabindex')) { aside.tabIndex = -1; ownTabindex = true; }
+    else if (!container && ownTabindex) { aside.removeAttribute('tabindex'); ownTabindex = false; }
     state.inline = Boolean(container);
   }
+  let ownTabindex = false;   // the tabindex -1 the launcher put on the inline panel (and takes away when it floats)
 
   function setVisible(toggle, visible) {
     aside.hidden = !visible;
