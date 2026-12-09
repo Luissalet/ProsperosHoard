@@ -15,7 +15,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from . import where
 from .config import LinkConfig
-from .copilot import allowed_route, inject_launcher, multipart_context, recheck_value
+from .copilot import allowed_route, family_links, inject_launcher, multipart_context, recheck_value
 
 
 class _Publication(NamedTuple):
@@ -138,7 +138,8 @@ class CopilotRelay:
         destination = published.destination if published else "unknown"
         return {**self.origin, "app_name": self.app_name, "panel_url": "/api/copilot/panel.js",
                 "server": "/", "tool_server_id": self.app_id,
-                "settings_url": base + "/studio/settings" if base else None, "destination": destination}
+                "settings_url": base + "/studio/settings" if base else None, "destination": destination,
+                **family_links()}
 
     @staticmethod
     def inject_html(html):

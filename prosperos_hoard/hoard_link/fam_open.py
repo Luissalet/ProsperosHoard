@@ -354,6 +354,23 @@ def describe(uri: Any, *, timeout_s: float = DESCRIBE_TIMEOUT_S) -> dict[str, An
 # the routes
 # ---------------------------------------------------------------------------------------------------------------------
 
+_installed_script: Optional[str] = None
+
+
+def installed_script() -> Optional[str]:
+    """The address of the «family links» browser script this process serves (after :func:`install_fastapi` with its
+    script, or :func:`declare_script`), else None. The assistant's launcher reads it through ``/api/copilot/info``
+    (``family_links``) and only then asks for the script, so an app without these routes is never asked."""
+    return _installed_script
+
+
+def declare_script(path: Optional[str] = SCRIPT_PATH) -> None:
+    """For an app that serves the script and the routes by its own means (no FastAPI): say where the script is, or
+    None to take it back."""
+    global _installed_script
+    _installed_script = path if isinstance(path, str) and path.startswith("/") and not path.startswith("//") else None
+
+
 def install_fastapi(app: Any, *, path: str = OPEN_PATH, script: bool = True, timeout_s: float = DEFAULT_TIMEOUT_S,
                     describe_timeout_s: float = DESCRIBE_TIMEOUT_S) -> dict[str, Any]:
     """Add to a FastAPI/Starlette app, ahead of any catch-all the app registered (and, like the rest of its API, behind
@@ -414,6 +431,8 @@ def install_fastapi(app: Any, *, path: str = OPEN_PATH, script: bool = True, tim
     app.add_route(path + DESCRIBE_SUFFIX, describe_route, methods=["GET"], include_in_schema=False)
     if script:
         app.add_route(SCRIPT_PATH, script_route, methods=["GET"], include_in_schema=False)
+        # The page's default endpoint is OPEN_PATH: the assistant's panel is only told about the links when both match.
+        declare_script(SCRIPT_PATH if path == OPEN_PATH else None)
     if isinstance(routes, list) and len(routes) > before:
         ours = routes[before:]
         del routes[before:]
@@ -422,5 +441,5 @@ def install_fastapi(app: Any, *, path: str = OPEN_PATH, script: bool = True, tim
 
 
 __all__ = ["OPEN_PATH", "DESCRIBE_SUFFIX", "SCRIPT_PATH", "OPEN_PUBLIC_PATHS", "URI_RE", "MAX_URI", "parse",
-           "find_uris", "TEXT_URI_RE", "open_target", "open_in_app", "describe", "apps", "forget", "install_fastapi", "DESCRIBE_TIMEOUT_S",
+           "find_uris", "TEXT_URI_RE", "open_target", "open_in_app", "describe", "apps", "forget", "install_fastapi", "installed_script", "declare_script", "DESCRIBE_TIMEOUT_S",
            "DEFAULT_TIMEOUT_S", "MAX_INFLIGHT"]

@@ -151,12 +151,26 @@ def endpoint_destination(base):
         return "pc" if host in ("localhost", "localhost.") else "remote"
 
 
+def family_links():
+    """``{"family_links": "/api/family/uri-links.js"}`` when this app serves the «family links» script
+    (``fam_open.install_fastapi``), else ``{}``: the launcher only asks for the script when the info names it.
+    ``fam_open`` is looked up among the modules already loaded: an app that never installed it is not made to."""
+    import sys
+
+    module = sys.modules.get((__package__ + "." if __package__ else "") + "fam_open")
+    try:
+        script = module.installed_script() if module is not None else None
+    except Exception:  # noqa: BLE001 - an older fam_open beside a newer copilot
+        script = None
+    return {"family_links": script} if script else {}
+
+
 def copilot_info(app_id, app_name, space_id, base, destination=None):
     """Describe the published endpoint for either HTTP transport."""
     return {"app_id": app_id, "app_name": app_name or app_id, "data_space_id": space_id,
             "panel_url": "/api/copilot/panel.js", "server": "/", "tool_server_id": app_id,
             "settings_url": base + "/studio/settings" if base else None,
-            "destination": destination or endpoint_destination(base)}
+            "destination": destination or endpoint_destination(base), **family_links()}
 
 
 def panel_turn(fields):

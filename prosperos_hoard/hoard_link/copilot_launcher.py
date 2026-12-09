@@ -522,6 +522,25 @@ LAUNCHER_JS = r"""
     }
   }
 
+  // «Family links»: the hoard://<app>/<type>/<id> addresses the assistant writes become links that open the item at
+  // its exact place. The script is the one the app serves beside its family routes (fam_open: /api/family/uri-links.js),
+  // and it is asked for only when the app says it serves it (`family_links` of /api/copilot/info): an app without those
+  // routes is never asked, so nothing fails, nothing is logged and nothing is retried. One import per page; a failed
+  // one is remembered as "no links" and never asked again.
+  let familyLinks = null;
+  function enhanceFamilyLinks(element) {
+    try {
+      const script = info && typeof info.family_links === 'string' ? info.family_links : '';
+      if (!script || script[0] !== '/' || script[1] === '/') return;
+      if (familyLinks === null) familyLinks = import(script).catch(() => null);
+      familyLinks.then((links) => {
+        try {
+          if (links && typeof links.enhance === 'function' && element.shadowRoot) links.enhance(element.shadowRoot, { lang: lang() });
+        } catch { /* the links are a nicety: the panel works without them */ }
+      });
+    } catch { /* never in the way of the panel */ }
+  }
+
   function buildPanel(sessionId) {
     const element = document.createElement('faustus-chat');
     element.server = window.location.origin;
@@ -531,6 +550,7 @@ LAUNCHER_JS = r"""
     element.onOpenSettings = () => window.open(info.settings_url, '_blank', 'noopener');
     element.contextProvider = () => context(element);
     if (sessionId) element.session = sessionId;
+    enhanceFamilyLinks(element);
     element.addEventListener('faustus:session-change', (event) => {
       // A conversation already replaced on screen must not write its id over the one that replaced it.
       if (panel !== element) return;

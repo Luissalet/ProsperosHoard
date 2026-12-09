@@ -279,9 +279,22 @@ _META_KEY = re.compile(r"[\w.:\- ]{1,64}")
 _RECALL_BASE = ("query", "scope", "kinds", "as_of", "limit")
 _RECALL_OPTIONS = ("source_app", "granularity", "per_document", "match", "order", "offset")
 #: Owner options with a named argument that ``options`` may still carry (as before they were named).
-_RECALL_FILTERS = ("prefix", "with_title", "meta", "locator_prefix", "locator_prefix_not", "order_by", "freshness")
-#: Naming any of these asks for the paged answer (``freshness`` does not).
-_PAGED = ("match", "order", "offset", "prefix", "with_title", "meta", "locator_prefix", "locator_prefix_not", "order_by")
+_RECALL_FILTERS = ("prefix", "with_title", "meta", "locator_prefix", "locator_prefix_not", "order_by", "freshness",
+                   "dates", "facets", "matched_terms")
+#: Naming any of these asks for the paged answer (``freshness``, ``dates`` and ``matched_terms`` do not).
+_PAGED = ("match", "order", "offset", "prefix", "with_title", "meta", "locator_prefix", "locator_prefix_not", "order_by",
+          "facets")
+#: What ``facets`` may count by.
+FACETS = ("origin_app", "kind")
+#: ``source_app`` takes one app or a list of up to this many.
+MAX_SOURCE_APPS = 50
+#: ``recent``: how its items may be grouped and ordered, and the most it lists in one page.
+RECENT_GROUPS = ("app", "kind", "day", "none")
+RECENT_ORDER_BY = ("recorded_from", "valid_from")
+RECENT_LIMIT = 500
+TZ_OFFSET_MAX = 840
+#: ``get``: the most URIs one call reads.
+GET_MAX = 100
 
 
 def _granularity(value: Any) -> str | None:
@@ -308,10 +321,23 @@ def _choice(value: Any, name: str, allowed: tuple[str, ...]) -> str | None:
     return value
 
 
-def _source_app(value: Any) -> str | None:
-    if value is not None and not isinstance(value, str):
-        raise ValueError("source_app must be a string")
-    return value
+def _source_app(value: Any) -> str | list | None:
+    """One origin app (a string, as before) or a list of 1 to ``MAX_SOURCE_APPS`` app names."""
+    if value is None or isinstance(value, str):
+        return value
+    if (not isinstance(value, (list, tuple)) or not value or len(value) > MAX_SOURCE_APPS
+            or not all(isinstance(item, str) and item and "\x00" not in item for item in value)):
+        raise ValueError(f"source_app must be a string or a list of 1 to {MAX_SOURCE_APPS} non-empty strings")
+    return list(value)
+
+
+def _facets(value: Any) -> list | None:
+    if value is None:
+        return None
+    if (not isinstance(value, (list, tuple)) or not value or len(set(value)) != len(value)
+            or not all(isinstance(item, str) and item in FACETS for item in value)):
+        raise ValueError(f"facets must be a list of {' and/or '.join(repr(v) for v in FACETS)}")
+    return list(value)
 
 
 def _offset(value: Any) -> int | None:
@@ -387,7 +413,8 @@ _FILTER_CHECKS = {
     "prefix": lambda v: _flag(v, "prefix"), "with_title": lambda v: _flag(v, "with_title"), "meta": _meta,
     "locator_prefix": lambda v: _prefixes(v, "locator_prefix"),
     "locator_prefix_not": lambda v: _prefixes(v, "locator_prefix_not"), "order_by": _order_by,
-    "freshness": lambda v: _flag(v, "freshness"),
+    "freshness": lambda v: _flag(v, "freshness"), "dates": lambda v: _flag(v, "dates"), "facets": _facets,
+    "matched_terms": lambda v: _flag(v, "matched_terms"),
 }
 
 
@@ -462,10 +489,11 @@ def _older_owner(answer: dict, sent: tuple[str, ...]) -> dict:
 @never_raises(OWNER)
 def recall(query, scope=None, kinds=None, as_of=None, limit=10, *, source_app=None, granularity=None,
            per_document=None, match=None, order=None, offset=None, prefix=None, with_title=None, meta=None,
-           locator_prefix=None, locator_prefix_not=None, order_by=None, freshness=None, options=None, timeout_s=30):
+           locator_prefix=None, locator_prefix_not=None, order_by=None, freshness=None, dates=None, facets=None,
+           matched_terms=None, options=None, timeout_s=30):
     """Search the central memory. Every keyword option is sent only when given (the owner's defaults apply).
 
-    ``source_app`` keeps the items of one app. ``granularity`` is ``"document"`` (owner default: each document once) or
+    ``source_app`` keeps the items of one app, or of any app of a list (up to 50). ``granularity`` is ``"document"`` (owner default: each document once) or
     ``"passage"`` (rank passages; each hit adds ``chunk_uri`` and ``also_in``); ``per_document`` (1-20, owner default 2)
     caps the passages listed from one document. ``match`` (``"any"``/``"all"``/``"text"``/``"phrase"``/
     ``"substring"``), ``order`` (``"relevance"``/``"recent"``), ``offset`` (>= 0) and the filters ``prefix`` (bool, with
@@ -474,7 +502,11 @@ def recall(query, scope=None, kinds=None, as_of=None, limit=10, *, source_app=No
     ``"recorded_from"`` or ``"meta.<key>"``, with order recent) ask for the paged answer, which adds ``total``,
     ``has_more``, ``terms`` and ``freshness``; ``freshness`` (bool) adds or leaves out that block. ``limit`` is 0 to
     100, or up to 500 with a paged option (0 with a paged option: the count alone). They are checked here as the
-    service checks them. A ``substring`` search whose index is still being built answers ``{"ok": False, "kind":
+    service checks them. ``dates`` (bool) adds ``valid_from``, ``valid_to`` and ``recorded_from`` to each hit (the paged
+    answer has them unless False). ``facets`` (a list of ``"origin_app"`` and/or ``"kind"``) adds the exact counts of
+    the whole result list (``facets: {origin_app: {app: n}, kind: {kind: n}}``) and asks for the paged answer.
+    ``matched_terms`` (bool) adds to each hit ``matched_terms`` (the query words found) and ``matched_words`` (the
+    words of the text they matched), to highlight. A ``substring`` search whose index is still being built answers ``{"ok": False, "kind":
     "not_available", "reason": "substring_index_building", "retry_after_s": 5}``: ask again later.
     ``options`` holds further owner options sent as they are: they are only checked to be JSON serializable and not
     to repeat a named argument (a filter above may still come in ``options``: it is checked like the named one)."""
@@ -484,13 +516,81 @@ def recall(query, scope=None, kinds=None, as_of=None, limit=10, *, source_app=No
             "per_document": _per_document(per_document), "match": _choice(match, "match", MATCHES),
             "order": _choice(order, "order", ORDERS), "offset": _offset(offset),
             **_filters({"prefix": prefix, "with_title": with_title, "meta": meta, "locator_prefix": locator_prefix,
-                        "locator_prefix_not": locator_prefix_not, "order_by": order_by, "freshness": freshness},
+                        "locator_prefix_not": locator_prefix_not, "order_by": order_by, "freshness": freshness,
+                        "dates": dates, "facets": facets, "matched_terms": matched_terms},
                        extra)}
     _cross_check(args)
     args["limit"] = _limit(limit, any(args[name] is not None for name in _PAGED))
     args.update(extra)
     sent = tuple(name for name in (*_RECALL_OPTIONS, *_RECALL_FILTERS, *extra) if args[name] is not None)
     return _not_ready(_older_owner(_read("recall", args, timeout_s), sent), args["match"])
+
+
+def _integer(value: Any, name: str, low: int, high: int | None = None) -> int | None:
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int) or value < low or (high is not None and value > high):
+        raise ValueError(f"{name} must be an integer from {low} to {high}" if high is not None
+                         else f"{name} must be an integer >= {low}")
+    return value
+
+
+def _moment(value: Any, name: str) -> str | None:
+    if value is not None and (not isinstance(value, str) or not value.strip()):
+        raise ValueError(f"{name} must be a non-empty string")
+    return value
+
+
+def _names(value: Any, name: str) -> list | None:
+    if value is None:
+        return None
+    if (not isinstance(value, (list, tuple)) or not value or len(value) > MAX_VALUES
+            or not all(isinstance(item, str) and item and "\x00" not in item for item in value)):
+        raise ValueError(f"{name} must be a list of 1 to {MAX_VALUES} non-empty strings")
+    return list(value)
+
+
+@never_raises(OWNER)
+def recent(since=None, *, until=None, scope=None, source_app=None, kinds=None, include_operational=None, as_of=None,
+           limit=None, offset=None, group_by=None, order_by=None, freshness=None, tz_offset_minutes=None, counts=None,
+           timeout_s=30):
+    """What the central memory recorded last, newest first, without a query (``mopple_recent``).
+
+    Every option is sent only when given (the owner's defaults apply). ``since`` is an ISO date or timestamp, or a
+    duration back from now (``"30m"``, ``"12h"``, ``"7d"``, ``"2w"``, ``"P7D"``); ``until`` an ISO timestamp.
+    ``source_app`` is one app or a list of up to 50; ``kinds`` a list. ``group_by`` (``"app"``, ``"kind"``, ``"day"``,
+    ``"none"``) names each item's group and adds ``groups: [{key, count}]``; ``order_by`` is ``"recorded_from"`` (owner
+    default) or ``"valid_from"``; ``limit`` 0 to 500, ``offset`` >= 0; ``tz_offset_minutes`` (-840 to 840) sets the days.
+    ``counts`` (owner default true) adds ``total`` and ``facets: {app, kind, day}`` for the whole window;
+    ``freshness=True`` adds, per app, its newest item and its last import. ``include_operational`` also lists the
+    operational kinds. The answer is ``{items: [{uri, title, kind, app, valid_from, recorded_from, change: "new" |
+    "changed", group?}], total, has_more, groups, facets, ...}`` under ``result``. An older knowledge service answers
+    ``kind: "tool_missing"``."""
+    args = {"since": _moment(since, "since"), "until": _moment(until, "until"), "scope": scope,
+            "source_app": _source_app(source_app), "kinds": _names(kinds, "kinds"),
+            "include_operational": _flag(include_operational, "include_operational"), "as_of": _moment(as_of, "as_of"),
+            "limit": _integer(limit, "limit", 0, RECENT_LIMIT), "offset": _integer(offset, "offset", 0),
+            "group_by": _choice(group_by, "group_by", RECENT_GROUPS),
+            "order_by": _choice(order_by, "order_by", RECENT_ORDER_BY), "freshness": _flag(freshness, "freshness"),
+            "tz_offset_minutes": _integer(tz_offset_minutes, "tz_offset_minutes", -TZ_OFFSET_MAX, TZ_OFFSET_MAX),
+            "counts": _flag(counts, "counts")}
+    return _read("recent", args, timeout_s)
+
+
+@never_raises(OWNER)
+def get(uris, *, scope=None, as_of=None, include_silenced=None, timeout_s=30):
+    """The short card of one URI or of up to 100, in one call (``mopple_get``): ``{items: [card], missing: [uri]}``
+    under ``result``, both in the order asked. A card has ``uri``, ``title``, ``kind``, ``app``, ``valid_from``,
+    ``recorded_from``, ``change`` and ``silenced``. An item of another scope, silenced (unless ``include_silenced``),
+    not valid at ``as_of`` or unknown is listed in ``missing``."""
+    if isinstance(uris, str):
+        uris = [uris]
+    if (not isinstance(uris, (list, tuple)) or not uris or len(uris) > GET_MAX
+            or not all(isinstance(uri, str) and uri.strip() for uri in uris)):
+        raise ValueError(f"uris must be a URI or a list of 1 to {GET_MAX} URIs")
+    args = {"uris": list(uris), "scope": scope, "as_of": _moment(as_of, "as_of"),
+            "include_silenced": _flag(include_silenced, "include_silenced")}
+    return _read("get", args, timeout_s)
 
 
 @never_raises(OWNER)
