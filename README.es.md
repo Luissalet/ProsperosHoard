@@ -28,6 +28,7 @@ Usos típicos:
 ## Qué hace
 
 **Proyectos y reparto**
+- Busca proyectos por nombre o encargo y abre su resumen. La tarjeta del proyecto abre una ficha descargable en Markdown con el reparto, los tableros y los cortes. Puedes reutilizar el encargo en un proyecto nuevo o abrir un corte directamente en Montaje.
 - Recepción de expedientes de producción como borradores, con el contexto original, las referencias aprobadas y los detalles que deben conservarse.
 - Proyectos, personajes (prompt de aspecto, negativo, paleta, referencia canónica, voz), lugares y objetos, grupos ordenados y estilos predefinidos.
 - Las menciones `@Nombre` reconocen nombres de varias palabras y avisan de los desconocidos; un lugar u objeto mencionado con imagen entra en el render como referencia numerada en Qwen-Image 2.1.
@@ -164,7 +165,9 @@ El procedimiento completo que sigue el agente está en [skills/idol-production/S
 
 ### La familia Hoard
 
-**Direcciones de familia.** `faustus-plugin.json` declara `x-family.open`, de modo que la paleta y la búsqueda del Hub abren el elemento exacto: `hoard://prospero/project/<id>` abre el proyecto (`/generation/#/p/<id>`), `hoard://prospero/production/<slug>` la producción (`/generation/#/productions/<slug>`) y, para el módulo Montaje alojado, `hoard://lumiere/project/<id>` abre el editor (`/editing/#/p/<id>`) y `hoard://lumiere/render/<id>` el archivo renderizado.
+**Direcciones de familia.** El Hub abre proyectos, producciones, recursos, personajes, espacios, líneas de tiempo, tableros, montajes y vistas previas de renders en su ficha. Al llegar, se resalta el elemento abierto. La ficha de proyecto ofrece **Copiar dirección**.
+
+**Memoria central.** Al crear un proyecto, usa **Añadir referencia de la familia** para buscar en el índice y guardar en el encargo la dirección de la fuente elegida. Los detalles de proyectos y producciones terminadas muestran **Relacionado en la familia**. La ficha permite publicar el título, la dirección y los recuentos del proyecto en la memoria central.
 
 - **Contrato de agente compartido.** `GET /api/agent/tools` muestra el catálogo HTTP. `POST /api/agent/call` acepta `{name, arguments, reason}` con un token de portador de Prospero. Configura `PROSPERO_TOKEN` o `PROSPERO_TOKEN_FILE` para el adaptador MCP si hace falta, y `HOARD_AGENT_ID` y `HOARD_AGENT_SESSION` para identificar las escrituras. Para deshacer por sesión las escrituras de Generación que lo admiten, consulta primero `POST /api/agent/undo` con `dry_run: true`. Consulta [las llamadas de agente](docs/MCP.md#accountable-agents) para ver los permisos y las excepciones.
 - **Backends compartidos.** Hoard Link localiza ComfyUI y los motores de voz. Las descargas por enlace usan Links Hoard, con yt-dlp como alternativa. La voz a texto es un servicio compartido de la familia: el Hub elige quién la da (primero Boltagon's Hoard; Funes's Hoard sigue aceptado como proveedor anterior) y cada transcripción dice en `via` quién la hizo; sin Hub se hace aquí. Generación puede arrancar un servicio ComfyUI configurado bajo demanda si está activado el inicio automático.

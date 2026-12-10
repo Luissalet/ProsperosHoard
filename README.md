@@ -28,6 +28,7 @@ Typical uses:
 ## What it does
 
 **Projects and cast**
+- Find projects by name or brief and open their overview. The project card opens a Markdown brief with the cast, boards and cuts. Reuse its brief in a new project or open a cut directly in Editing.
 - Receive production dossiers as drafts with the original context, approved references and details to preserve.
 - Projects, characters (look prompt, negative, palette, canonical reference, voice), places and objects, ordered groups and style presets.
 - `@Name` mentions match multi-word names and report unknown ones; a mentioned place or object with an image goes into the render as a numbered reference on Qwen-Image 2.1.
@@ -164,7 +165,9 @@ The end-to-end procedure an agent follows is in [skills/idol-production/SKILL.md
 
 ### The Hoard family
 
-**Family addresses.** `faustus-plugin.json` declares `x-family.open`, so the Hub's palette and search open the exact item: `hoard://prospero/project/<id>` opens the project (`/generation/#/p/<id>`), `hoard://prospero/production/<slug>` the production (`/generation/#/productions/<slug>`), and for the hosted Editing module `hoard://lumiere/project/<id>` opens the editor (`/editing/#/p/<id>`) and `hoard://lumiere/render/<id>` the rendered file.
+**Family addresses.** The Hub opens projects, productions, assets, cast members, spaces, timelines, boards, editing projects and render previews at their detail views. The entry view highlights the item opened. The project brief provides **Copy address**.
+
+**Central memory.** Add a family reference when creating a project to search the index and keep the selected source's address in the brief. Project and completed production details have **Related across the family**. The project brief can publish the project's title, address and counts to the index.
 
 - **Shared agent contract.** `GET /api/agent/tools` lists the HTTP tool catalogue. `POST /api/agent/call` accepts `{name, arguments, reason}` with a Prospero bearer token. Set `PROSPERO_TOKEN` or `PROSPERO_TOKEN_FILE` for the MCP adapter when needed, and `HOARD_AGENT_ID` and `HOARD_AGENT_SESSION` to identify writes. To undo supported Generation writes by session, preview with `POST /api/agent/undo` and `dry_run: true` before confirming. See [accountable agents](docs/MCP.md#accountable-agents) for scopes and exceptions.
 - **Shared backends.** Hoard Link resolves ComfyUI and speech backends. Link downloads use Links Hoard with yt-dlp as a fallback. Speech-to-text is a shared family service: the Hub picks its provider (Boltagon's Hoard first, Funes's Hoard still accepted as the older provider) and each transcript says in `via` who made it; without the Hub it runs here. Generation can start a configured ComfyUI service on demand when autostart is enabled.
