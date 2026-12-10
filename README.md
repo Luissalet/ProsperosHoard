@@ -28,6 +28,7 @@ Typical uses:
 ## What it does
 
 **Projects and cast**
+- In Editing, switch between the preview, tools and inspector on narrow screens.
 - Find projects by name or brief and open their overview. The project card opens a Markdown brief with the cast, boards and cuts. Reuse its brief in a new project or open a cut directly in Editing.
 - Receive production dossiers as drafts with the original context, approved references and details to preserve.
 - Projects, characters (look prompt, negative, palette, canonical reference, voice), places and objects, ordered groups and style presets.

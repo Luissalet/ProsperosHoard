@@ -101,6 +101,7 @@ function EditorInner({ proj }) {
   const [selection, setSelection] = useState({ ids: [], track: null });
   const [marks, setMarks] = useState({ in: null, out: null });
   const [leftTab, setLeftTab] = useState("media");
+  const [mobilePanel, setMobilePanel] = useState("preview");
   const [bottomTab, setBottomTab] = useState("timeline");
   const [exportOpen, setExportOpen] = useState(false);
   const [contactSheetOpen, setContactSheetOpen] = useState(false);
@@ -248,7 +249,15 @@ function EditorInner({ proj }) {
       <div className="ed">
         <TopBar ed={ed} onExport={() => setExportOpen(true)} onContactSheet={() => setContactSheetOpen(true)} onJobs={() => setJobsOpen((v) => !v)} onHelp={() => setHelpOpen(true)} />
         <AnalysisBanner analysis={proj.analysis} />
-        <div className="ed-main">
+        <div className="ed-mobile-panels" role="group" aria-label={t("mobile_panels")}>
+          {["preview", "tools", "inspector"].map(panel => (
+            <button type="button" className="btn btn-ghost" key={panel}
+              aria-pressed={mobilePanel === panel} onClick={() => setMobilePanel(panel)}>
+              {t(panel === "preview" ? "mobile_preview" : panel === "tools" ? "tab_tools" : "inspector")}
+            </button>
+          ))}
+        </div>
+        <div className="ed-main" data-mobile-panel={mobilePanel}>
           <div className="ed-left">
             <nav className="ed-rail" role="tablist" aria-label={t("tools")}>
               {TABS.map((tab) => (

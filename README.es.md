@@ -28,6 +28,7 @@ Usos típicos:
 ## Qué hace
 
 **Proyectos y reparto**
+- En Montaje, los paneles de vista previa, herramientas e inspector se alternan en pantallas estrechas.
 - Busca proyectos por nombre o encargo y abre su resumen. La tarjeta del proyecto abre una ficha descargable en Markdown con el reparto, los tableros y los cortes. Puedes reutilizar el encargo en un proyecto nuevo o abrir un corte directamente en Montaje.
 - Recepción de expedientes de producción como borradores, con el contexto original, las referencias aprobadas y los detalles que deben conservarse.
 - Proyectos, personajes (prompt de aspecto, negativo, paleta, referencia canónica, voz), lugares y objetos, grupos ordenados y estilos predefinidos.
