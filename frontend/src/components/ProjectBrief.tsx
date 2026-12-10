@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Download } from "lucide-react";
 import type { Project } from "../api";
 import { useT } from "../i18n";
+import { FamilyText } from "./family";
 import { Modal } from "./ui";
 
 type Brief = {
@@ -48,10 +49,10 @@ export function ProjectBrief({ project, onClose }: { project: Project; onClose: 
         <div className="stack">
           <p role="alert">{t("projectBriefError")}</p>
           <button type="button" className="btn" onClick={() => { setError(false); setAttempt(attempt + 1); }}>
-            {lang === "es" ? "Reintentar" : "Retry"}
+            {t("retry")}
           </button>
         </div>
-      ) : brief ? <div className="project-brief-text">{brief.markdown}</div> : <p role="status">{t("loading")}</p>}
+      ) : brief ? <div className="project-brief-text"><FamilyText text={brief.markdown} /></div> : <p role="status">{t("loading")}</p>}
     </Modal>
   );
 }

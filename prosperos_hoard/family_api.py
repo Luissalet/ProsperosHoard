@@ -31,7 +31,7 @@ from fastapi import FastAPI
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 
-from . import production_dossier, project_brief
+from . import production_dossier, project_brief, project_family
 from . import agent_undo, engine, exporters, family_tools
 from .family_settings import FamilySettings, SettingsError
 from .hoard_link import family
@@ -92,6 +92,12 @@ class StoryboardBody(BaseModel):
     lead_name: Optional[str] = None
     lead_look: Optional[str] = None
     song_asset_id: Optional[str] = Field(None, description="An existing song for the cut; without one the draft waits for it.")
+
+
+class ReferenceProjectBody(BaseModel):
+    name: str
+    source_uri: str
+    brief: str = ""
 
 
 class DossierImportBody(BaseModel):
@@ -323,6 +329,15 @@ def install(app: FastAPI, ctx: Context, app_id: str = "prospero") -> None:
     @app.get(PREFIX + "studio_project_brief")
     def agent_project_brief(project: str, lang: str = "en"):
         return ctx.agent("studio_project_brief", project, lambda: project_brief.build(store, project, lang))
+
+    @app.get(PREFIX + "studio_family_references")
+    def agent_family_references(query: str):
+        return ctx.agent("studio_family_references", "", lambda: project_family.search(query))
+
+    @app.post(PREFIX + "studio_project_from_reference")
+    def agent_project_from_reference(body: ReferenceProjectBody):
+        return ctx.agent("studio_project_from_reference", "", lambda: project_family.create(
+            store, body.name, body.brief, body.source_uri))
 
     # ----- settings
     @app.get("/api/family/settings")

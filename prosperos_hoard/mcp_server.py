@@ -422,6 +422,25 @@ def studio_projects(query: Optional[str] = None, limit: int = 10, offset: int = 
 
 
 @tool(_ro(readOnlyHint=True))
+def studio_family_references(query: str) -> dict[str, Any]:
+    """Find addressable items in central memory for use as production references.
+
+    Keywords: central memory, project references, memoria central, referencias de proyecto
+    """
+    return _call("GET", "/api/agent/studio_family_references", params={"query": query})
+
+
+@tool(_ro(destructiveHint=False, idempotentHint=False))
+def studio_project_from_reference(name: str, source_uri: str, brief: str = "") -> dict[str, Any]:
+    """Create a project with an addressable family source in its brief.
+
+    Keywords: new project, use family source, nuevo proyecto, usar referencia de familia
+    """
+    return _call("POST", "/api/agent/studio_project_from_reference",
+                 json={"name": name, "source_uri": source_uri, "brief": brief})
+
+
+@tool(_ro(readOnlyHint=True))
 def studio_project_brief(project: str, lang: str = "en") -> dict[str, Any]:
     """Get a portable Markdown brief with the project's cast, boards and cuts.
 

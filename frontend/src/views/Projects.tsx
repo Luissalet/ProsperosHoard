@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { FileText, FolderPlus, Loader2, RotateCcw, Sparkles, Trash2 } from "lucide-react";
 import { ProjectBrief } from "../components/ProjectBrief";
+import { createReferenceProject, ProjectReferences, type FamilyReference } from "../components/ProjectReferences";
 import { api, thumbUrl, type Project, type TrashedProject } from "../api";
 import { useT } from "../i18n";
 import { PRODUCTION_STATUS_KEY } from "../messages";
@@ -12,6 +13,8 @@ export function ProjectsView({ projects, reload }: { projects: Project[]; reload
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
   const [brief, setBrief] = useState("");
+  const [creatingProject, setCreatingProject] = useState(false);
+  const [reference, setReference] = useState<FamilyReference | null>(null);
   const [deleting, setDeleting] = useState<Project | null>(null);
   const [showingBrief, setShowingBrief] = useState<Project | null>(null);
   const [trash, setTrash] = useState<TrashedProject[]>([]);
@@ -30,17 +33,21 @@ export function ProjectsView({ projects, reload }: { projects: Project[]; reload
   };
 
   const create = async () => {
-    if (!name.trim()) return;
+    if (!name.trim() || creatingProject) return;
+    setCreatingProject(true);
     try {
-      const p = await api.createProject(name.trim(), brief.trim() || undefined);
+      const p = reference
+        ? await createReferenceProject(name.trim(), brief.trim(), reference.uri)
+        : await api.createProject(name.trim(), brief.trim() || undefined);
       setCreating(false);
       setName("");
       setBrief("");
+      setReference(null);
       reload();
       app.setProject(p.id);
     } catch (e) {
-      app.toast((e as Error).message, "bad");
-    }
+      app.toast((e as Error).message || t("projectFamilyCreateError"), "bad");
+    } finally { setCreatingProject(false); }
   };
 
   return (
@@ -62,8 +69,14 @@ export function ProjectsView({ projects, reload }: { projects: Project[]; reload
           <label className="field">{t("brief")} <span className="hint">{t("optional")}</span>
             <textarea value={brief} onChange={(e) => setBrief(e.target.value)} placeholder={t("briefPlaceholder")} />
           </label>
+          <ProjectReferences selected={reference} onSelect={item => {
+            setReference(item);
+            if (item && !name.trim()) setName(item.title);
+          }} />
           <div className="row">
-            <button className="btn primary" onClick={create} disabled={!name.trim()}>{t("create")}</button>
+            <button className="btn primary" onClick={create} disabled={!name.trim() || creatingProject}>
+              {creatingProject ? t("loading") : t("create")}
+            </button>
             <button className="btn ghost" onClick={() => setCreating(false)}>{t("cancel")}</button>
           </div>
         </div>

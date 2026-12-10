@@ -627,6 +627,73 @@
       }
     },
     {
+      "name": "studio_family_references",
+      "description": "Find addressable items in central memory for use as production references.\n\nKeywords: central memory, project references, memoria central, referencias de proyecto\n",
+      "inputSchema": {
+        "properties": {
+          "query": {
+            "title": "Query",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "title": "studio_family_referencesArguments",
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "studio_project_from_reference",
+      "description": "Create a project with an addressable family source in its brief.\n\nKeywords: new project, use family source, nuevo proyecto, usar referencia de familia\n",
+      "inputSchema": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "source_uri": {
+            "title": "Source Uri",
+            "type": "string"
+          },
+          "brief": {
+            "default": "",
+            "title": "Brief",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Why you are making this change, in one sentence (3-300 characters). The app requires it for every change an agent makes: it is kept in the history so the person can review and undo what you did.",
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "name",
+          "source_uri"
+        ],
+        "title": "studio_project_from_referenceArguments",
+        "type": "object"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
       "name": "studio_project_brief",
       "description": "Get a portable Markdown brief with the project's cast, boards and cuts.\n\nKeywords: project brief, production handoff, ficha de proyecto, encargo, traspaso de produccion\n",
       "inputSchema": {

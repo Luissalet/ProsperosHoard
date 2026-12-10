@@ -3571,6 +3571,61 @@
       }
     },
     {
+      "name": "studio_family_references",
+      "description": "Find addressable items in central memory for use as production references.\n\nKeywords: central memory, project references, memoria central, referencias de proyecto",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true
+      }
+    },
+    {
+      "name": "studio_project_from_reference",
+      "description": "Create a project with an addressable family source in its brief.\n\nKeywords: new project, use family source, nuevo proyecto, usar referencia de familia",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "source_uri": {
+            "title": "Source Uri",
+            "type": "string"
+          },
+          "brief": {
+            "default": "",
+            "title": "Brief",
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 300,
+            "description": "Required. Why you are making this change, in one sentence the person can read in the history (3-300 characters)."
+          }
+        },
+        "required": [
+          "name",
+          "source_uri",
+          "reason"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "draftSafeHint": true
+      }
+    },
+    {
       "name": "studio_project_brief",
       "description": "Get a portable Markdown brief with the project's cast, boards and cuts.\n\nKeywords: project brief, production handoff, ficha de proyecto, encargo, traspaso de produccion",
       "inputSchema": {

@@ -680,6 +680,7 @@ def undo_lyric_timing(ctx: Any, record: dict, dry_run: bool = False) -> dict:
 #: tool name -> the hooks to attach (``dataclasses.replace(tool, **HOOKS[name])``)
 HOOKS: dict[str, dict[str, Callable[..., Any]]] = {
     "studio_create_project": {"track": track_project_create, "undo": undo_project_create},
+    "studio_project_from_reference": {"track": track_project_create, "undo": undo_project_create},
     "studio_delete_project": {"capture": capture_project_delete, "track": track_project_delete, "undo": undo_project_delete},
     "studio_delete_assets": {"capture": capture_asset_delete, "track": track_asset_delete, "undo": undo_asset_delete},
     "studio_import": {"track": track_asset_create, "undo": undo_asset_create},
@@ -717,7 +718,7 @@ DRAFT_SAFE = frozenset({
     "studio_qr_video", "studio_qr_verify",
     "studio_spatial", "studio_regional_edit",
     "studio_explainer",
-    "studio_create_project", "studio_import", "studio_register_piece", "studio_generate_image", "studio_edit_image", "studio_outpaint", "studio_animate",
+    "studio_create_project", "studio_project_from_reference", "studio_import", "studio_register_piece", "studio_generate_image", "studio_edit_image", "studio_outpaint", "studio_animate",
     "studio_compose", "studio_voice", "studio_time_lyrics", "studio_design", "studio_photocard_set", "studio_render",
     "studio_canvas", "studio_interpolate", "studio_stems", "studio_reframe", "studio_retake", "studio_clip_edit",
     "studio_video_frames", "studio_video_plan", "studio_video_from_plan", "studio_short_create", "studio_download_media",
