@@ -58,7 +58,7 @@ export function OverviewView() {
       <section className="dashboard-section"><h2>{es ? "Crear en este proyecto" : "Create in this project"}</h2><div className="dashboard-shortcuts"><button className="btn" onClick={() => app.go("generate", "clip")}><Film size={16} />{es ? "Estudio de clips" : "Clip studio"}<ArrowRight size={15} /></button><button className="btn" onClick={() => app.go("spaces")}>{es ? "Lienzos y nodos" : "Canvases and nodes"}<ArrowRight size={15} /></button><button className="btn" onClick={() => app.go("audio")}>{es ? "Canción, letra y voz" : "Song, lyrics and voice"}<ArrowRight size={15} /></button><button className="btn" onClick={() => app.go("designer")}>{t("navDesigner")}<ArrowRight size={15} /></button><button className="btn" onClick={() => app.go("timeline")}>{t("navTimeline")}<ArrowRight size={15} /></button></div></section>
       <section className="dashboard-section"><h2>{t("projectSettings")}</h2><label className="field">{t("imageEngine")}
         <select value={p.image_engine || "auto"} disabled={savingEngine} onChange={event => saveEngine(event.target.value as ImageEngine)}>
-          {IMAGE_ENGINES.map(x => <option key={x} value={x}>{x === "auto" ? t("engineAuto") : ENGINE_NAMES[x]}</option>)}</select>
+          {IMAGE_ENGINES.map(x => <option key={x} value={x}>{x === "auto" ? t("engineAutomatic") : ENGINE_NAMES[x]}</option>)}</select>
         <span className="hint">{t("imageEngineHint")}</span></label></section>
     </aside></div>
     {!editing && <Related kind="project" id={p.id} />}

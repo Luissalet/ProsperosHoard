@@ -8,6 +8,8 @@ import { Modal, useApp } from "./ui";
 type Brief = {
   brief: string | null;
   markdown: string;
+  cast: { id: string; name: string; bio: string | null }[];
+  boards: { id: string; name: string; items: number }[];
   cuts: { id: string; name: string; aspect: string; fps: number }[];
 };
 
@@ -101,7 +103,7 @@ export function ProjectBrief({ project, onClose, onReuse }: {
   }
 
   return (
-    <Modal title={t("projectBriefTitle")} onClose={onClose} wide footer={
+    <Modal title={t("projectBriefTitle")} onClose={onClose} footer={
       <div className="row wrap">
         <button className="btn primary" type="button" onClick={download} disabled={!brief}>
           <Download size={15} /> {t("projectBriefDownload")}
@@ -126,7 +128,28 @@ export function ProjectBrief({ project, onClose, onReuse }: {
         </div>
       ) : brief ? (
         <div className="stack">
-          <div className="project-brief-text"><FamilyText text={brief.markdown} /></div>
+          <h3>{project.name}</h3>
+          {brief.brief && <div className="project-brief-text"><FamilyText text={brief.brief} /></div>}
+          {brief.cast.length > 0 && (
+            <section>
+              <h3>{t("castTitle")}</h3>
+              <ul className="project-reference-results">
+                {brief.cast.map(member => <li key={member.id}>
+                  <strong>{member.name}</strong>{member.bio && <div className="muted">{member.bio}</div>}
+                </li>)}
+              </ul>
+            </section>
+          )}
+          {brief.boards.length > 0 && (
+            <section>
+              <h3>{t("boardsTitle")}</h3>
+              <ul className="project-reference-results">
+                {brief.boards.map(board => <li key={board.id}>
+                  {board.name} <span className="muted">{t("projectBriefBoardItems", { n: board.items })}</span>
+                </li>)}
+              </ul>
+            </section>
+          )}
           {brief.brief && <div>
             <button type="button" className="btn" onClick={() => onReuse(brief.brief || "")}>
               <FolderPlus size={15} /> {t("projectReuseBrief")}

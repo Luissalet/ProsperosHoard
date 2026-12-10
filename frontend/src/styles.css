@@ -449,7 +449,7 @@ table.list tr:hover td { background: var(--surface-2); }
 .project-reference-search input { flex: 1 1 14rem; min-width: 0; max-width: 100%; }
 .project-reference-results { list-style: none; padding: 0; }
 .project-reference-results li { border-top: 1px solid var(--border); padding-top: 8px; overflow-wrap: anywhere; }
-.project-brief-text { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 45vh; overflow-y: auto; }
+.project-brief-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .project-card-wrap > .project-card { flex: 1; }
 .project-card-del { position: absolute; top: 8px; right: 8px; z-index: 2; background: color-mix(in srgb, var(--surface) 80%, transparent);
   opacity: 0; transition: opacity .12s; }

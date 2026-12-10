@@ -34,4 +34,6 @@ def build(store: Store, project_id: str, lang: str = "en") -> dict:
 
     return {"project_id": project_id, "name": project["name"], "brief": project.get("brief"),
             "markdown": "\n\n".join(sections) + "\n", "cuts": cuts,
+            "cast": [{"id": member["id"], "name": member["name"], "bio": member.get("bio")} for member in cast],
+            "boards": [{"id": board["id"], "name": board["name"], "items": len(board["items"])} for board in boards],
             "counts": {"cast": len(cast), "boards": len(boards), "cuts": len(cuts)}}
