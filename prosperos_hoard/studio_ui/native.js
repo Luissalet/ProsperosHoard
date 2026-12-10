@@ -3,7 +3,10 @@
   const prefix = '/' + module;
   function scoped(input) {
     const url = new URL(input, location.href);
-    if (url.origin === location.origin && /^\/(api|assets|_hoard)\//.test(url.pathname)) url.pathname = prefix + url.pathname;
+    const ownerRoute = /^\/api\/(family|studio)\//.test(url.pathname);
+    if (url.origin === location.origin && !ownerRoute && /^\/(api|assets|_hoard)\//.test(url.pathname)) {
+      url.pathname = prefix + url.pathname;
+    }
     return url.href;
   }
   const fetchNative = window.fetch.bind(window);
