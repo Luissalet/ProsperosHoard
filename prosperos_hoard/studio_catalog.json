@@ -1532,6 +1532,12 @@
             "description": "A timeline id instead of a production's cut.",
             "title": "Timeline Id"
           },
+          "reuse": {
+            "default": false,
+            "description": "Reopen the existing edit if the latest transfer is the same cut.",
+            "title": "Reuse",
+            "type": "boolean"
+          },
           "reason": {
             "type": "string",
             "minLength": 3,

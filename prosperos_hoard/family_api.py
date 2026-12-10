@@ -66,6 +66,7 @@ class ExportLumiereBody(BaseModel):
     production: str = Field(..., description="The production's slug (studio_productions).")
     aspect: Optional[str] = Field(None, description="Which cut when a production has several (16:9, 9:16...); default the first.")
     timeline_id: Optional[str] = Field(None, description="A timeline id instead of a production's cut.")
+    reuse: bool = Field(False, description="Reopen the existing edit if the latest transfer is the same cut.")
 
 
 class CastImportBody(BaseModel):
@@ -294,7 +295,7 @@ def install(app: FastAPI, ctx: Context, app_id: str = "prospero") -> None:
             return family_tools.export_to_lumiere(
                 store, production=body.production, aspect=body.aspect, timeline_id=body.timeline_id, lookup=ctx.export_lookup,
                 resolve_timeline=ctx.resolve_timeline, call=lambda *a, **k: family.call(*a, **k),
-                local_handoff=getattr(app.state, 'editing_handoff', None))
+                local_handoff=getattr(app.state, 'editing_handoff', None), reuse=body.reuse)
         return ctx.agent("production_export_lumiere", body.production[:80], run)
 
     @app.post(PREFIX + "cast_import_character")

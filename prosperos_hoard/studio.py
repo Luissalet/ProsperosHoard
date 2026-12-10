@@ -185,6 +185,7 @@ class Studio:
         factories = factories or {'generation': generation, 'editing': editing}
         self.modules = {name: Module(name, factory, self.root, port, demo) for name, factory in factories.items()}
         self.projects = Projects(self.root)
+        self.editing_handoff_lock = asyncio.Lock()
         if 'generation' in self.modules:
             original = self.modules['generation'].factory
             async def owned_generation(*args):
@@ -380,10 +381,10 @@ class Studio:
     async def editing_handoff(self, source, payload, context):
         if self.modules['editing'].phase != 'on':
             return {'ok':False,'error':'Montaje está apagado. Actívalo en Módulos de Prospero.'}
-        project = await asyncio.to_thread(self.projects.project_for_timeline, context['timeline_id'])
-        if project is None:
-            project = (await asyncio.to_thread(self.projects.create, payload['title']))['id']
-        async with self.modules['editing'].use() as (target, _):
+        async with self.editing_handoff_lock, self.modules['editing'].use() as (target, _):
+            project = await asyncio.to_thread(self.projects.project_for_timeline, context['timeline_id'])
+            if project is None:
+                project = (await asyncio.to_thread(self.projects.create, payload['title']))['id']
             shared = await asyncio.to_thread(self.transfer, project, source, target, context)
         result = dict(shared['transfers'][-1]['receipt']['result'])
         result.update(url='/editing/#/p/'+result['project_id'], studio_project=project)
@@ -474,7 +475,7 @@ class Studio:
         from .editing.projects import doc
         from .hoard_link.atomic import write_text_atomic
         import hashlib
-        self.projects.get(project)
+        shared = self.projects.get(project)
         store = source.state.store
         tid = str(body.get('timeline_id') or '')
         timeline = store.get_timeline(tid)
@@ -489,6 +490,14 @@ class Studio:
             return {**asset, 'path': str(path.resolve()), 'name': asset.get('name') or aid}
         xml = exporters.to_xmeml(timeline, lookup)
         sha = hashlib.sha256(xml.encode()).hexdigest()
+        if body.get('reuse') and shared['transfers']:
+            latest = shared['transfers'][-1]
+            receipt = latest['receipt']
+            target_id = receipt['result']['project_id']
+            same_source = any(item['id'] == latest['source'] and item['native_id'] == tid for item in shared['objects'])
+            if same_source and receipt['sha256'] == sha and target.state.services.db.one(
+                    'SELECT id FROM projects WHERE id=?', (target_id,)):
+                return shared
         folder = self.root / 'studio-artifacts' / project
         folder.mkdir(parents=True, exist_ok=True)
         xml_path = folder / (sha + '.xml')

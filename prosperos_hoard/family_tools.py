@@ -34,7 +34,7 @@ def _slug(text: str) -> str:
 # ---------------------------------------------------------------- production_export_lumiere
 
 def export_to_lumiere(store: Store, *, production: str, aspect: Optional[str], timeline_id: Optional[str], lookup: exporters.Lookup,
-                      resolve_timeline: Callable[..., str], call: Callable[..., dict[str, Any]], local_handoff=None) -> dict[str, Any]:
+                      resolve_timeline: Callable[..., str], call: Callable[..., dict[str, Any]], local_handoff=None, reuse=False) -> dict[str, Any]:
     """Export a production's cut (or one timeline) to files and hand it to the video editor.
 
     `resolve_timeline(timeline_id=, production=, aspect=)` is the app's own rule for which timeline a production means;
@@ -56,7 +56,8 @@ def export_to_lumiere(store: Store, *, production: str, aspect: Optional[str], t
     out: dict[str, Any] = {"ok": False, "timeline_id": tid, "clips": len(visual["clips"]), "fps": timeline.get("fps"),
                            "files": {"xml": str(xml_path), "edl": str(edl_path)}}
     payload = {"title": title, "fcpxml_path": str(xml_path)}
-    res = (local_handoff(payload, {'timeline_id':tid,'production':production,'project_id':timeline['project_id']})
+    context = {'timeline_id': tid, 'production': production, 'project_id': timeline['project_id'], 'reuse': reuse}
+    res = (local_handoff(payload, context)
            if local_handoff else call("lumiere", "project_from_timeline", payload))
     result = res.get("result") if isinstance(res.get("result"), dict) else {}
     if res.get("ok") and result.get("ok", True) and result.get("project_id"):

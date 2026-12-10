@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Copy, Download, Share2 } from "lucide-react";
+import { Clapperboard, Copy, Download, Share2 } from "lucide-react";
 import type { Project } from "../api";
 import { useT } from "../i18n";
 import { FamilyText } from "./family";
@@ -14,6 +14,8 @@ export function ProjectBrief({ project, onClose }: { project: Project; onClose: 
   const { t, lang } = useT();
   const app = useApp();
   const [publishing, setPublishing] = useState(false);
+  const [sendingCut, setSendingCut] = useState<string | null>(null);
+  const [cutError, setCutError] = useState(false);
   const [publishState, setPublishState] = useState<"done" | "queued" | "error" | null>(null);
   const [brief, setBrief] = useState<Brief | null>(null);
   const [error, setError] = useState(false);
@@ -46,6 +48,34 @@ export function ProjectBrief({ project, onClose }: { project: Project; onClose: 
       setPublishState(result.ok ? "done" : result.queued ? "queued" : "error");
     } catch { setPublishState("error"); }
     finally { setPublishing(false); }
+  }
+
+  async function openCut(cut: Brief["cuts"][number]) {
+    setSendingCut(cut.id);
+    setCutError(false);
+    try {
+      const current = await fetch("/api/studio/modules");
+      if (!current.ok) throw new Error();
+      const { modules } = await current.json() as { modules: { id: string; enabled: boolean }[] };
+      if (!modules.find((module) => module.id === "editing")?.enabled) {
+        const started = await fetch("/api/studio/modules/editing", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ enabled: true, automatic: false }),
+        });
+        if (!started.ok) throw new Error();
+      }
+      const response = await fetch("/generation/api/agent/production_export_lumiere", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ production: "", timeline_id: cut.id, reuse: true }),
+      });
+      if (!response.ok) throw new Error();
+      const result = await response.json();
+      if (!result.ok || !result.project_id) throw new Error();
+      window.location.assign(result.url || "/editing/#/p/" + encodeURIComponent(result.project_id));
+    } catch { setCutError(true); }
+    finally { setSendingCut(null); }
   }
 
   async function copyAddress() {
@@ -89,7 +119,27 @@ export function ProjectBrief({ project, onClose }: { project: Project; onClose: 
             {t("retry")}
           </button>
         </div>
-      ) : brief ? <div className="project-brief-text"><FamilyText text={brief.markdown} /></div> : <p role="status">{t("loading")}</p>}
+      ) : brief ? (
+        <div className="stack">
+          <div className="project-brief-text"><FamilyText text={brief.markdown} /></div>
+          {brief.cuts.length > 0 && (
+            <section aria-label={t("projectBriefCuts")}>
+              <h3>{t("projectBriefCuts")}</h3>
+              <ul className="stack project-reference-results">
+                {brief.cuts.map((cut) => (
+                  <li className="row wrap" key={cut.id}>
+                    <span className="grow">{cut.name} <span className="muted">{cut.aspect} ? {cut.fps} fps</span></span>
+                    <button className="btn sm" type="button" onClick={() => openCut(cut)} disabled={sendingCut !== null}>
+                      <Clapperboard size={15} /> {sendingCut === cut.id ? t("projectCutSending") : t("projectCutOpen")}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              {cutError && <p role="alert">{t("projectCutError")}</p>}
+            </section>
+          )}
+        </div>
+      ) : <p role="status">{t("loading")}</p>}
     </Modal>
   );
 }

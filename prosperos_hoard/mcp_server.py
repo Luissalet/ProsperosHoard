@@ -2633,7 +2633,8 @@ def studio_character_library(action: str = "list", character_id: Optional[str] =
 
 
 @tool(ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))
-def production_export_lumiere(production: str, aspect: Optional[str] = None, timeline_id: Optional[str] = None) -> dict[str, Any]:
+def production_export_lumiere(production: str, aspect: Optional[str] = None, timeline_id: Optional[str] = None,
+                              reuse: bool = False) -> dict[str, Any]:
     """Send a production's cut to Lumiere's Hoard (video editor) as a project / enviar el montaje a Lumiere.
 
     Writes the cut as FCP7 XML + EDL (lyrics as markers) in the data folder and asks Lumiere, through the family
@@ -2644,7 +2645,7 @@ def production_export_lumiere(production: str, aspect: Optional[str] = None, tim
     Keywords: lumiere, video editor, export cut, send to editor, family, hub, enviar a lumiere, editar en lumiere, montaje
     """
     return _call("POST", "/api/agent/production_export_lumiere",
-                 json={"production": production, "aspect": aspect, "timeline_id": timeline_id})
+                 json={"production": production, "aspect": aspect, "timeline_id": timeline_id, "reuse": reuse})
 
 
 @tool(ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))

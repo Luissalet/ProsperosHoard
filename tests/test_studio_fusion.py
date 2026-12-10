@@ -168,6 +168,10 @@ async def test_native_modules_transfer_and_reopen_use_isolated_stores(tmp_path, 
         target_id = target['native_id']
         assert target['route'] == '/editing/#/p/' + target_id
         assert result['transfers'][0]['receipt']['result']['clips'] == 1
+        context = {'timeline_id': timeline['id'], 'reuse': True}
+        reopened = await studio.editing_handoff(source, {'title': 'Synthetic cut'}, context)
+        assert reopened['ok'] and reopened['result']['project_id'] == target_id
+        assert len(studio.projects.get(project)['transfers']) == 1
         await studio.close()
         assert all(m.phase=='off' and not m.requests for m in studio.modules.values())
         assert studio.projects.get(project)['objects'] == result['objects']

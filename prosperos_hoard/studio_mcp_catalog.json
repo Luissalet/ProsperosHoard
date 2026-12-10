@@ -9541,6 +9541,11 @@
             "default": null,
             "title": "Timeline Id"
           },
+          "reuse": {
+            "default": false,
+            "title": "Reuse",
+            "type": "boolean"
+          },
           "reason": {
             "anyOf": [
               {
