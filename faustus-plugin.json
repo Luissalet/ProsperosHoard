@@ -2,10 +2,16 @@
   "schema": 1,
   "x-family": {
     "open": [
-      {"uri": "hoard://prospero/project/{id}", "path": "/generation/#/p/{id}"},
-      {"uri": "hoard://prospero/production/{slug}", "path": "/generation/#/productions/{slug}"},
-      {"uri": "hoard://lumiere/project/{id}", "path": "/editing/#/p/{id}"},
-      {"uri": "hoard://lumiere/render/{id}", "path": "/editing/api/renders/{id}/file"}
+      {"uri": "hoard://prospero/project/{id}", "path": "/generation/?from=hoard#/p/{id}"},
+      {"uri": "hoard://prospero/production/{slug}", "path": "/generation/?from=hoard#/productions/{slug}"},
+      {"uri": "hoard://prospero/asset/{id}", "path": "/generation/?from=hoard#/asset/{id}"},
+      {"uri": "hoard://prospero/character/{id}", "path": "/family/character/{id}"},
+      {"uri": "hoard://prospero/space/{id}", "path": "/family/space/{id}"},
+      {"uri": "hoard://prospero/timeline/{id}", "path": "/family/timeline/{id}"},
+      {"uri": "hoard://prospero/board/{id}", "path": "/family/board/{id}"},
+      {"uri": "hoard://prospero/studio-project/{id}", "path": "/?manage&from=hoard&project={id}"},
+      {"uri": "hoard://lumiere/project/{id}", "path": "/editing/?from=hoard#/p/{id}"},
+      {"uri": "hoard://lumiere/render/{id}", "path": "/editing/?from=hoard#/render/{id}"}
     ],
     "isolated_instance": {
       "argv": [

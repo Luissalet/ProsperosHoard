@@ -6,6 +6,7 @@ import { useCopilotRefresh } from "./copilot-hooks.js";
 import Home from "./pages/Home.jsx";
 import Settings from "./pages/Settings.jsx";
 import Editor from "./pages/Editor.jsx";
+import RenderDetail from "./pages/RenderDetail.jsx";
 
 const AppContext = createContext(null);
 export const useApp = () => useContext(AppContext);
@@ -16,7 +17,9 @@ function useHashRoute() {
   const read = () => {
     const [path] = window.location.hash.replace(/^#\/?/, "").split("?");
     const parts = path.split("/");
-    return { page: parts[0] || "home", id: parts[1] || null };
+    let id = parts[1] || null;
+    if (id) { try { id = decodeURIComponent(id); } catch { /* use the literal id */ } }
+    return { page: parts[0] || "home", id };
   };
   const [route, setRoute] = useState(read);
   useEffect(() => {
@@ -158,6 +161,7 @@ export default function App() {
 
   let page;
   if (route.page === "p" && route.id) page = <Editor key={route.id} projectId={route.id} />;
+  else if (route.page === "render" && route.id) page = <Shell route={route}><RenderDetail key={route.id} id={route.id} /></Shell>;
   else if (route.page === "settings") page = <Shell route={route}><Settings /></Shell>;
   else page = <Shell route={route}><Home /></Shell>;
 

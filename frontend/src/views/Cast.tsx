@@ -1,3 +1,4 @@
+import { FamilyText, MissingFamilyItem } from "../components/family";
 import { useState } from "react";
 import {
   ArrowDown, ArrowUp, Box, Clock, IdCard, ImagePlus, Layers, Loader2, MapPin, Pencil, Sparkles, Trash2, UploadCloud, UserPlus,
@@ -40,7 +41,8 @@ export function CastView() {
   const all = chars.data?.items || [];
   const byId = Object.fromEntries(all.map((c) => [c.id, c]));
   const elementOf = (c: Character): CastElement => c.element || "character";
-  const list = all.filter((c) => elementOf(c) === tab);
+  const linked = app.route.arg ? byId[app.route.arg] : null;
+  const list = linked ? [linked] : all.filter((c) => elementOf(c) === tab);
   const people = all.filter((c) => elementOf(c) === "character");
   const count = (k: CastElement) => all.filter((c) => elementOf(c) === k).length;
   const newLabel = tab === "location" ? t("newLocation") : tab === "prop" ? t("newProp") : t("newCharacter");
@@ -172,6 +174,8 @@ export function CastView() {
     setGroupDraft({ ...groupDraft, members: m });
   };
 
+  if (app.route.arg && chars.data && !linked) return <MissingFamilyItem back={() => app.go("cast")} />;
+
   return (
     <>
       <div className="page-head">
@@ -193,7 +197,7 @@ export function CastView() {
 
       <div className="tabs-bar">
         {([["character", t("castTabCharacters")], ["location", t("castTabLocations")], ["prop", t("castTabProps")]] as [CastElement, string][]).map(([k, label]) => (
-          <button key={k} className={tab === k ? "on" : ""} onClick={() => pickTab(k)}>
+          <button key={k} className={tab === k ? "on" : ""} onClick={() => { pickTab(k); if (linked) app.go("cast"); }}>
             {label}{count(k) > 0 && <span className="muted small"> · {count(k)}</span>}
           </button>
         ))}
@@ -207,7 +211,7 @@ export function CastView() {
       ) : (
         <div className="cast-grid">
           {list.map((c) => (
-            <article key={c.id} className="char-card">
+            <article key={c.id} className="char-card" data-family-title={linked?.id === c.id ? c.name : undefined}>
               <div className="portrait" style={{ background: `linear-gradient(160deg, ${c.palette[0] || "#ff4d8d"}55, ${c.palette[1] || "#120d18"})` }}>
                 {c.canonical_asset_id && (
                   <button className="portrait-preview" onClick={() => app.openAsset(c.canonical_asset_id!)}
@@ -235,7 +239,7 @@ export function CastView() {
                   <div className="chips">{c.palette.map((hex) => <span key={hex} className="chip" style={{ background: hex }} title={hex} />)}</div>
                 </div>
                 {c.prompt && <div className="fragment">{c.prompt}</div>}
-                {c.bio && <div className="muted small">{c.bio}</div>}
+                {c.bio && <div className="muted small"><FamilyText text={c.bio} /></div>}
                 {(c.kit?.adapters?.length ?? 0) > 0 && (
                   <div className="row wrap" style={{ gap: 5 }}>
                     {c.kit!.adapters!.filter((a) => a.enabled).map((a) => (

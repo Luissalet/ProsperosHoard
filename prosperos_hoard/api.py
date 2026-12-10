@@ -77,6 +77,7 @@ from .backend import Backend, ffmpeg_path
 from .design import DesignError
 from .hoard_link import family
 from .hoard_link.guard import install_guard
+from .mopple_shadow import compare_projects
 from .hoard_link.waiting import MAX_WAIT_S
 from .hoard_link.errors import BackendError, HoardLinkError, Unavailable
 from .family_settings import FamilySettings
@@ -2184,6 +2185,8 @@ def create_app(data_dir: Path, static_dir: Optional[Path] = None, port: int = 88
     def agent_projects(query: Optional[str] = None, limit: int = 10, offset: int = 0):
         def run():
             res = store.list_projects(query, limit, offset)
+            if query and query.strip():
+                compare_projects(res["items"])
             res["items"] = [{"id": p["id"], "name": p["name"], "brief": engine._clip(p.get("brief"), 160),
                              "counts": p["counts"], "updated_at": p["updated_at"]} for p in res["items"]]
             return res
@@ -2204,6 +2207,8 @@ def create_app(data_dir: Path, static_dir: Optional[Path] = None, port: int = 88
     @app.get("/api/projects")
     def list_projects(query: Optional[str] = None, limit: int = 50, offset: int = 0):
         out = store.list_projects(query, limit, offset)
+        if query and query.strip():
+            compare_projects(out["items"])
         return {**out, "items": [_with_auto_cover(p) for p in out["items"]]}
 
     @app.post("/api/projects")

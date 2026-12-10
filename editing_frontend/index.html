@@ -9,6 +9,11 @@
     <link rel="manifest" href="/editing/manifest.webmanifest" />
     <link rel="icon" href="/studio-assets/app-icon.png" sizes="any" />
     <link rel="apple-touch-icon" href="/studio-assets/app-icon.png" />
+    <link rel="stylesheet" href="/studio-assets/family.css" />
+    <script type="module">
+      const familyModule = "/studio-assets/family.js";
+      import(/* @vite-ignore */ familyModule);
+    </script>
   </head>
   <body>
     <div id="root"></div>

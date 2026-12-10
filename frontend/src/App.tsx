@@ -15,6 +15,7 @@ import { I18nContext, detectLang, makeT, type Lang, type MessageKey } from "./i1
 import { AppContext, ErrorBoundary, type Route, useToasts } from "./components/ui";
 import { Lightbox } from "./components/Lightbox";
 import FaustusCopilot from "./components/FaustusCopilot";
+import { MissingFamilyItem } from "./components/family";
 import { ProjectsView } from "./views/Projects";
 import { OverviewView } from "./views/Overview";
 import { CastView } from "./views/Cast";
@@ -87,7 +88,9 @@ const PROJECT_IDS = new Set(PROJECT_SECTIONS.map((s) => s.id));
 const ACTIVE_STATES: string[] = ["queued", "waiting_gpu", "running"];
 
 function parseHash(): Route {
-  const parts = window.location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
+  const parts = window.location.hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(part => {
+    try { return decodeURIComponent(part); } catch { return part; }
+  });
   if (parts[0] === "p" && parts[1]) return { projectId: parts[1], section: parts[2] === "generate" && parts[3] && parts[3] !== "clip" ? "create" : parts[2] || "overview", arg: parts[3] };
   return { projectId: null, section: parts[0] || "create", arg: parts[1] };
 }
@@ -251,6 +254,10 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, [go, route.section, lightbox]);
 
+  useEffect(() => {
+    if (route.section === "asset" && route.arg) setLightbox({ id: route.arg, list: [route.arg] });
+  }, [route.section, route.arg]);
+
   const openAsset = useCallback((id: string, list?: string[]) => setLightbox({ id, list: list || [id] }), []);
   const bump = useCallback(() => setDataVersion((v) => v + 1), []);
   // one object per real change, so consumers' effects are not re-run on every render
@@ -285,7 +292,9 @@ export default function App() {
 
   let view;
   const needsProject = PROJECT_IDS.has(section);
-  if (section === "create") view = <VideoWorkspaceView />;
+  if (section === "missing") view = <MissingFamilyItem back={() => go("projects")} />;
+  else if (section === "asset") view = null;
+  else if (section === "create") view = <VideoWorkspaceView />;
   else if (needsProject && !projectId) view = <ProjectsView projects={projects} reload={loadProjects} />;
   else if (section === "overview") view = <OverviewView key={projectId} />;
   else if (section === "video") view = <ProductionsView key={`${projectId}/${route.arg || ""}`} projectId={projectId!} />;
@@ -398,7 +407,7 @@ export default function App() {
             <div className={`content studio-content section-${section}`} aria-label={t(title)}><ErrorBoundary key={`${section}/${projectId || ""}/${route.arg || ""}`}>{view}</ErrorBoundary></div>
           </main>
         </div>
-        {lightbox && <Lightbox assetId={lightbox.id} list={lightbox.list} onClose={() => setLightbox(null)}
+        {lightbox && <Lightbox assetId={lightbox.id} list={lightbox.list} onClose={() => { setLightbox(null); if (section === "asset") go("projects"); }}
           onNavigate={(id) => setLightbox({ ...lightbox, id })} copilotOpen={copilotOpen} onLayerChanged={setViewerLayer} />}
         {host}
         <FaustusCopilot projectId={projectId} route={route} assetId={lightbox?.id}

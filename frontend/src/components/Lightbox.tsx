@@ -1,3 +1,4 @@
+import { MissingFamilyItem } from "./family";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Dices, Download, Eraser, Film, Heart, Maximize2, Minimize2, Repeat, Sparkles, Trash2, Wand2, X, ZoomIn, Ratio, AudioLines, Scissors, RefreshCw } from "lucide-react";
 import { api, fileUrl, type Asset, type Board, type ClipEditMode, type ClipEditPlan, type ClipEditRequest } from "../api";
@@ -13,6 +14,7 @@ export function Lightbox({ assetId, list, onClose, onNavigate, copilotOpen = fal
   const app = useApp();
   const [asset, setAsset] = useState<Asset | null>(null);
   const [loadError, setLoadError] = useState("");
+  const [missing, setMissing] = useState(false);
   const [retry, setRetry] = useState(0);
   const dialogRef = useRef<HTMLDivElement>(null);
   const { isTop, layer } = useDialog(dialogRef, onClose, {
@@ -32,13 +34,14 @@ export function Lightbox({ assetId, list, onClose, onNavigate, copilotOpen = fal
     setZoom(false);
     setAsset(null);
     setLoadError("");
+    setMissing(false);
     api.asset(assetId).then((a) => {
       if (!alive) return;
       setAsset(a);
       setTags(a.tags.join(", "));
       setNotes(a.notes || "");
       setEditPrompt(String((a.recipe?.params as Record<string, unknown> | undefined)?.positive_prompt || ""));
-    }).catch((e) => { if (alive) setLoadError(e.message); });
+    }).catch((e) => { if (alive) { setLoadError(e.message); setMissing(e.status === 404); } });
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [assetId, retry]);
@@ -124,7 +127,7 @@ export function Lightbox({ assetId, list, onClose, onNavigate, copilotOpen = fal
 
   if (!asset) return <div ref={dialogRef} tabIndex={-1} className={`overlay${copilotOpen ? ' prospero-copilot-viewer' : ''}`} style={{ zIndex: layer }} role="dialog" aria-modal={!copilotOpen} aria-label={t("open")}>
     <div className="lightbox-loading"><button className="btn" onClick={onClose}><X size={16} />{t("close")}</button>
-      {loadError ? <><p role="alert">{loadError}</p><button className="btn" onClick={() => setRetry((n) => n + 1)}>{lang === "es" ? "Reintentar" : "Retry"}</button></>
+      {missing ? <MissingFamilyItem back={onClose} /> : loadError ? <><p role="alert">{loadError}</p><button className="btn" onClick={() => setRetry((n) => n + 1)}>{lang === "es" ? "Reintentar" : "Retry"}</button></>
         : <p role="status">{lang === "es" ? "Cargando el archivo…" : "Loading the file…"}</p>}</div></div>;
   const recipe = asset.recipe;
   const params = (recipe?.params || {}) as Record<string, unknown>;
@@ -137,7 +140,7 @@ export function Lightbox({ assetId, list, onClose, onNavigate, copilotOpen = fal
   ];
 
   return (
-    <div ref={dialogRef} tabIndex={-1} className={`overlay${copilotOpen ? ' prospero-copilot-viewer' : ''}`} style={{ zIndex: layer }} role="dialog" aria-modal={!copilotOpen} aria-label={assetName(asset.name, lang) || asset.id}>
+    <div ref={dialogRef} tabIndex={-1} className={`overlay${copilotOpen ? ' prospero-copilot-viewer' : ''}`} style={{ zIndex: layer }} role="dialog" aria-modal={!copilotOpen} aria-label={assetName(asset.name, lang) || asset.id} data-family-title={assetName(asset.name, lang) || kindName(asset.kind, lang)}>
       <div className="lightbox-stage" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
         <div className="lightbox-tools">
           <button type="button" className="btn sm" aria-label={lang === 'es' ? 'Hablar con Faustus sobre este recurso' : 'Ask Faustus about this asset'}

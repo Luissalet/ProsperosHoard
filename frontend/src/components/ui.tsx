@@ -30,24 +30,25 @@ export const useApp = () => useContext(AppContext);
 
 // ------------------------------------------------------------------ hooks
 
-export function useAsync<T>(fn: () => Promise<T>, deps: unknown[]): { data: T | null; error: string | null; loading: boolean; reload: () => void } {
+export function useAsync<T>(fn: () => Promise<T>, deps: unknown[]): { data: T | null; error: string | null; status: number | null; loading: boolean; reload: () => void } {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [status, setStatus] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [tick, setTick] = useState(0);
   useEffect(() => {
     let alive = true;
     setLoading(true);
     fn()
-      .then((d) => { if (alive) { setData(d); setError(null); } })
-      .catch((e) => { if (alive) setError(e?.message || String(e)); })
+      .then((d) => { if (alive) { setData(d); setError(null); setStatus(null); } })
+      .catch((e) => { if (alive) { setError(e?.message || String(e)); setStatus(e?.status ?? null); } })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...deps, tick]);
   // a stable identity, so effects and intervals that depend on it are not reset every render
   const reload = useCallback(() => setTick((x) => x + 1), []);
-  return { data, error, loading, reload };
+  return { data, error, status, loading, reload };
 }
 
 /** A job by id from the app-wide poll; the id is tracked so it stays there. */

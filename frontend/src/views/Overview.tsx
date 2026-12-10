@@ -3,6 +3,7 @@ import { Clapperboard, Image as ImageIcon, Pencil, Plus, ArrowRight, Film } from
 import { api, ENGINE_NAMES, fileUrl, IMAGE_ENGINES, type ImageEngine } from "../api";
 import { useT } from "../i18n";
 import { AssetPicker, AssetTile, useApp, useAsync } from "../components/ui";
+import { FamilyText, MissingFamilyItem, Related, RelatedJump } from "../components/family";
 import { ProjectCast } from "../components/ProjectCast";
 import { ProductionCard } from "./Productions";
 import { VideoModal } from "./VideoModal";
@@ -17,6 +18,7 @@ export function OverviewView() {
   const [brief, setBrief] = useState(""), [saving, setSaving] = useState(false), [error, setError] = useState("");
   const [savingEngine, setSavingEngine] = useState(false);
   const p = project.data;
+  if (project.status === 404 || p?.deleted_at) return <MissingFamilyItem back={() => app.go("projects")} />;
   if (project.error) return <div role="alert">{project.error}<button className="btn" onClick={project.reload}>{es ? "Reintentar" : "Retry"}</button></div>;
   if (!p) return <p className="muted">{t("loading")}</p>;
   const videos = (productions.data?.items || []).filter(video => video.project_id === pid);
@@ -33,12 +35,12 @@ export function OverviewView() {
     catch (err) { app.toast((err as Error).message, "bad"); }
     finally { setSavingEngine(false); }
   };
-  return <div className="project-dashboard">
-    <header className="project-dashboard-head">
+  return <div className="project-dashboard" data-family-detail>
+    <header className="project-dashboard-head" data-family-title={p.name}>
       <div className="project-dashboard-cover"><button className="project-cover-preview" onClick={() => cover ? app.openAsset(cover) : setPickCover(true)} aria-label={t("overviewCover")}>
         {cover ? <img src={fileUrl(cover)} alt="" /> : <ImageIcon size={28} />}</button><button className="btn sm icon ghost" onClick={() => setPickCover(true)} aria-label={t("overviewPickCover")}><Pencil size={13} /></button></div>
-      <div className="project-dashboard-identity"><h1>{p.name}</h1><p>{p.brief}</p><div className="project-resource-links">
-        <button onClick={() => app.go("library")}>{p.counts.images} {t("statImages")}</button><button onClick={() => app.go("library")}>{p.counts.videos} {es ? "clips y vídeos" : "clips and videos"}</button><button onClick={() => app.go("audio")}>{p.counts.audio} {es ? "audios" : "audio files"}</button><button onClick={() => app.go("timeline")}>{p.counts.timelines} {es ? "montajes" : "edits"}</button><button onClick={() => { setBrief(p.brief || ""); setEditing(!editing); }}><Pencil size={12} />{t("editBrief")}</button></div></div>
+      <div className="project-dashboard-identity"><h1>{p.name}</h1><p><FamilyText text={p.brief} /></p><div className="project-resource-links">
+        <button onClick={() => app.go("library")}>{p.counts.images} {t("statImages")}</button><button onClick={() => app.go("library")}>{p.counts.videos} {es ? "clips y vídeos" : "clips and videos"}</button><button onClick={() => app.go("audio")}>{p.counts.audio} {es ? "audios" : "audio files"}</button><button onClick={() => app.go("timeline")}>{p.counts.timelines} {es ? "montajes" : "edits"}</button><button onClick={() => { setBrief(p.brief || ""); setEditing(!editing); }}><Pencil size={12} />{t("editBrief")}</button>{!editing && <RelatedJump />}</div></div>
       <div className="project-dashboard-actions"><button className="btn primary" onClick={() => app.go("generate", "clip")}><Film size={17} />{es ? "Crear clip" : "Create clip"}</button><button className="btn" onClick={() => setNewVideo(true)}><Plus size={16} />{t("newVideo")}</button></div>
     </header>
     {editing && <section className="dashboard-brief-editor"><label className="field">{t("brief")}<textarea value={brief} rows={3} disabled={saving} onChange={event => setBrief(event.target.value)} /></label>{error && <p role="alert" className="err-text">{error}</p>}<div className="row"><button className="btn primary" disabled={saving} onClick={saveBrief}>{t("save")}</button><button className="btn ghost" disabled={saving} onClick={() => setEditing(false)}>{t("cancel")}</button></div></section>}
@@ -59,6 +61,7 @@ export function OverviewView() {
           {IMAGE_ENGINES.map(x => <option key={x} value={x}>{x === "auto" ? t("engineAuto") : ENGINE_NAMES[x]}</option>)}</select>
         <span className="hint">{t("imageEngineHint")}</span></label></section>
     </aside></div>
+    {!editing && <Related kind="project" id={p.id} />}
     {pickCover && <AssetPicker projectId={pid} kind="image" title={t("overviewPickCover")} onClose={() => setPickCover(false)} onPick={async asset => { try { await api.updateProject(pid, { cover_asset_id: asset.id }); setPickCover(false); app.bump(); } catch (err) { app.toast((err as Error).message, "bad"); } }} />}
     {newVideo && <VideoModal projectId={pid} onClose={() => setNewVideo(false)} onStarted={slug => { setNewVideo(false); app.go("video", slug); }} />}
   </div>;

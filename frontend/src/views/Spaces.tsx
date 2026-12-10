@@ -1635,7 +1635,7 @@ function Editor({ spaceId, onBack }: { spaceId: string; onBack: () => void }) {
   return (
     <SpaceCtx.Provider value={ctx}>
       <div className="space-editor">
-        <div className="sp-toolbar">
+        <div className="sp-toolbar" data-family-title={space.name}>
           <button className="btn sm ghost" onClick={async () => { if (await flush()) onBack(); }}><ArrowLeft size={15} /> {t("spAll")}</button>
           <button className="btn sm ghost" onClick={async () => {
             if (!await flush()) return;

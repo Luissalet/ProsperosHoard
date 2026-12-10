@@ -52,7 +52,7 @@ export function useProject(projectId, { fail, notify, jobs, t }) {
       setLoadError("");
       return v;
     } catch (e) {
-      if (!viewRef.current) setLoadError(e.message); else fail(e);
+      if (!viewRef.current) setLoadError(e); else fail(e);
       return null;
     }
   }, [projectId, applyView, fail]);

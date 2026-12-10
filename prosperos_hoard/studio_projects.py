@@ -50,6 +50,14 @@ class Projects:
         self.run(lambda c: c.execute('INSERT INTO projects VALUES(:id,:title,:created)', item))
         return self.get(item['id'])
 
+    def title(self, project):
+        if not (self.root / 'studio-projects.sqlite3').is_file():
+            return None
+        def read(conn):
+            row = conn.execute('SELECT title FROM projects WHERE id=?', (project,)).fetchone()
+            return row['title'] if row else None
+        return self.run(read)
+
     def get(self, project):
         def read(c):
             row = c.execute('SELECT * FROM projects WHERE id=?', (project,)).fetchone()

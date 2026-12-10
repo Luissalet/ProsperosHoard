@@ -1,3 +1,4 @@
+import { FamilyText, MissingFamilyItem, Related, RelatedJump } from "../components/family";
 import { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle, ArrowLeft, BookCopy, Check, Circle, CircleDot, Clapperboard, Download, FileText, Film, Loader2, Megaphone, Music,
@@ -362,7 +363,7 @@ function ProductionDetail({ slug, reloadList, onStarted, onBack }: {
 }) {
   const { t, lang } = useT();
   const app = useApp();
-  const { data, error, reload } = useAsync(() => api.production(slug), [slug, app.dataVersion]);
+  const { data, error, status: httpStatus, reload } = useAsync(() => api.production(slug), [slug, app.dataVersion]);
   const [recast, setRecast] = useState(false);
   const [tab, setTab] = useState<Tab | null>(null);
   const [shotOpen, setShotOpen] = useState(false);
@@ -377,6 +378,7 @@ function ProductionDetail({ slug, reloadList, onStarted, onBack }: {
   const status = data?.status;
   useEffect(() => { if (status) reloadList(); }, [status]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  if (httpStatus === 404) return <MissingFamilyItem back={onBack} />;
   if (!data) return error ? <ErrorNote error={error} onRetry={reload} /> : <p className="muted">{t("loading")}</p>;
   const view = data.view;
   const legacy = Boolean(view.legacy);
@@ -430,12 +432,14 @@ function ProductionDetail({ slug, reloadList, onStarted, onBack }: {
     ["qa", t("tabQa")], ["history", t("tabHistory")],
   ];
 
+  const showRelated = !shotOpen && !active && data.status === "done";
   return (
-    <div className="stack">
-      {!shotOpen && <div className="card prod-head">
+    <div className="stack" data-family-detail>
+      {!shotOpen && <div className="card prod-head" data-family-title={data.name || slug}>
         <div className="row wrap" style={{ gap: 8 }}>
           <button className="btn sm ghost" onClick={onBack}><ArrowLeft size={14} /> {t("prodBack")}</button>
           <h2 className="grow" style={{ margin: 0 }}><Clapperboard size={17} /> {data.name || slug} <StatusPill status={view.status} pending={awaitsContinue(view.status, slug, data.job_id, app.jobs)} /></h2>
+          {showRelated && <RelatedJump />}
           {!isShort && !legacy && (
             <label className="switch" title={t("autopilotHint")}>
               <input type="checkbox" checked={autopilot} onChange={async (e) => {
@@ -561,7 +565,7 @@ function ProductionDetail({ slug, reloadList, onStarted, onBack }: {
             {!legacy && <ReportCard slug={slug} version={`${view.status}:${view.stage || ""}`} />}
             <div className="card">
               <h2>{t("lineageTitle")}</h2>
-              {data.message && <p className="small muted">{jobMessage(data.message, lang)}</p>}
+              {data.message && <p className="small muted"><FamilyText text={jobMessage(data.message, lang)} /></p>}
               {legacy || !data.lineage?.length ? <p className="small muted">—</p> : (
                 <ul className="small" style={{ margin: 0, paddingLeft: 18, maxHeight: 480, overflow: "auto" }}>
                   {data.lineage.slice(-120).reverse().map((e, i) => (
@@ -575,6 +579,7 @@ function ProductionDetail({ slug, reloadList, onStarted, onBack }: {
           )}
         </>
       )}
+      {showRelated && <Related kind="production" id={slug} />}
       {recast && <RecastModal fromProduction={view} defaultTitle={legacy ? undefined : data.spec.title} onClose={() => setRecast(false)} onStarted={(s) => { setRecast(false); onStarted(s); }} />}
     </div>
   );

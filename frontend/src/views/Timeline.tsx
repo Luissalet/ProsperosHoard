@@ -1,3 +1,4 @@
+import { MissingFamilyItem } from "../components/family";
 import { useEffect, useMemo, useState } from "react";
 import { Clapperboard, FileDown, Film, Loader2, Minus, Plus, Scissors, Sparkles, Wand2 } from "lucide-react";
 import { api, fileUrl, thumbUrl, type Analysis, type Asset, type Clip, type LyricClip, type Timeline } from "../api";
@@ -16,7 +17,7 @@ export function TimelineView() {
   const timelines = useAsync(() => api.timelines(pid), [pid, app.dataVersion]);
   const assets = useAsync(() => api.assets(pid, { limit: 60 }), [pid, app.dataVersion]);
   const renders = useAsync(() => api.assets(pid, { kind: "video", source: "rendered", limit: 30 }), [pid, app.dataVersion]);
-  const [tlId, setTlId] = useState<string | null>(null);
+  const [tlId, setTlId] = useState<string | null>(app.route.arg || null);
   const [tl, setTl] = useState<Timeline | null>(null);
   const [song, setSong] = useState<Asset | null>(null);
   const [pxPerS, setPxPerS] = useState(46);
@@ -101,9 +102,13 @@ export function TimelineView() {
   const step = pxPerS > 60 ? 1 : pxPerS > 25 ? 2 : 5;
   for (let s = 0; s <= duration; s += step) ticks.push(s);
 
+  if (app.route.arg && timelines.data && !timelines.data.items.some(item => item.id === app.route.arg)) {
+    return <MissingFamilyItem back={() => app.go("timeline")} />;
+  }
+
   return (
     <>
-      <div className="page-head">
+      <div className="page-head" data-family-title={tl && tl.id === app.route.arg ? assetName(tl.name, lang) : undefined}>
         <div><h1>{t("timelineTitle")}</h1>{tl && <p>{assetName(tl.name, lang)} · {tl.aspect} · {tl.fps} fps · {fmtTime(duration)}</p>}</div>
         <div className="actions">
           {(timelines.data?.items || []).length > 1 && (

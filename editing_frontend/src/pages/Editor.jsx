@@ -53,7 +53,7 @@ function TopBar({ ed, onExport, onContactSheet, onJobs, onHelp }) {
   const current = presets ? Object.entries(presets.canvas_presets).find(([, p]) => p.width === doc.canvas.width && p.height === doc.canvas.height && p.fps === doc.canvas.fps)?.[0] || "" : "";
   const issues = (view.issues || []).filter((i) => i.level === "error");
   return (
-    <div className="ed-top">
+    <div className="ed-top" data-family-title={view.name}>
       <button type="button" className="btn btn-ghost btn-icon" onClick={() => go("")} title={t("back")} aria-label={t("back")}><Icon name="back" size={18} /></button>
       <a href="#/" title="Prospero · Montaje" style={{ display: "flex" }}><Logo size={22} /></a>
       <input className="field hoard-display" style={{ width: 230, background: "transparent", border: "1px solid transparent", fontWeight: 700, fontSize: 15, height: 30, letterSpacing: "0.01em" }} value={name} aria-label={t("project_name")} onChange={(e) => setName(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") e.target.blur(); if (e.key === "Escape") { setName(view.name); e.target.blur(); } }} onFocus={(e) => e.target.select()} />
@@ -283,10 +283,18 @@ function EditorInner({ proj }) {
 
 export default function Editor({ projectId }) {
   const app = useApp();
-  const { t, fail, notify, jobs } = app;
+  const { t, lang, fail, notify, jobs } = app;
   const proj = useProject(projectId, { fail, notify, jobs, t });
   if (!proj.view && proj.loadError) {
-    return <div style={{ padding: 40 }}><div className="chip chip-err" style={{ height: "auto", padding: "8px 12px" }}>{proj.loadError}</div> <a href="#/" style={{ marginLeft: 16, color: "var(--accent)" }}>{t("back")}</a></div>;
+    const missing = proj.loadError.status === 404;
+    const message = missing
+      ? (lang === "es" ? "Este elemento ya no está" : "This item is no longer available")
+      : proj.loadError.message;
+    return <section className="family-render" data-family-title={message}>
+      <h1>{message}</h1>
+      <a className="btn" href="#/">{lang === "es" ? "Volver a la lista" : "Back to the list"}</a>
+      {!missing && <button className="btn btn-ghost" onClick={proj.reload}>{lang === "es" ? "Reintentar" : "Retry"}</button>}
+    </section>;
   }
   if (!proj.view) {
     return <div style={{ padding: 40, display: "flex", gap: 12, alignItems: "center" }}><Spinner /> {t("loading")} <a href="#/" style={{ marginLeft: 20, color: "var(--accent)" }}>{t("back")}</a></div>;

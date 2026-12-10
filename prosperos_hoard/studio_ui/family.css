@@ -1,0 +1,25 @@
+[data-hoard-arrived] {
+  outline: 2px solid var(--accent, #e06c75);
+  outline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+.family-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+prospero-related {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  margin-block: 16px 72px;
+}
+[data-family-related-jump][hidden] { display: none; }
+hoard-links { overflow-wrap: anywhere; }
+.family-render { width: min(100%, 56rem); margin: 0 auto; padding: 20px; }
+.family-render video { display: block; width: 100%; max-height: 65vh; margin-block: 16px; }
+.family-render h1 { overflow-wrap: anywhere; }

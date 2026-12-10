@@ -252,10 +252,10 @@ class Studio:
 
     async def http(self, scope, receive, send):
         path, method = scope['path'], scope['method']
-        if path.startswith('/api/copilot/'):
+        if path.startswith(('/api/copilot/', '/api/family/', '/family/')):
             if self.copilot is None:
                 from .studio_ui.api import create_app as family_app
-                self.copilot = family_app(self.root)
+                self.copilot = family_app(self.root, self.family_item)
             return await self.copilot(scope, receive, send)
         if path == '/api/studio/objects' and method == 'GET':
             return await self.json(send, await self.object_catalog())
@@ -287,7 +287,11 @@ class Studio:
             parts = path.split('/')
             project = parts[4]
             if len(parts) == 5 and method == 'GET':
-                return await self.json(send, await asyncio.to_thread(self.projects.get, project))
+                try:
+                    record = await asyncio.to_thread(self.projects.get, project)
+                except ValueError:
+                    return await self.json(send, {'error': 'not_found'}, 404)
+                return await self.json(send, record)
             if len(parts) == 6 and parts[5] == 'transfer' and method == 'POST':
                 body = await self.body(receive)
                 async with self.modules['generation'].use() as (source, _), self.modules['editing'].use() as (target, _):
@@ -346,7 +350,7 @@ class Studio:
         if path == '/' or path.startswith('/studio-assets/'):
             filename = 'ui.html' if path == '/' else path.removeprefix('/studio-assets/')
             font = filename.startswith('fonts/') and len(Path(filename).parts) == 2 and Path(filename).suffix in {'.woff2','.txt'}
-            if filename not in {'ui.html', 'studio.js', 'studio.css', 'native.js', 'off.js', 'app-icon.png'} and not font:
+            if filename not in {'ui.html', 'studio.js', 'studio.css', 'native.js', 'off.js', 'family.js', 'family.css', 'app-icon.png'} and not font:
                 return await self.json(send, {'error': 'not_found'}, 404)
             file = app_icon() if filename == 'app-icon.png' else Path(__file__).with_name('studio_ui') / filename
             from mimetypes import guess_type
@@ -432,6 +436,27 @@ class Studio:
             async with self.modules['generation'].use() as (source, _), self.modules['editing'].use() as (target, _):
                 return await asyncio.to_thread(self.transfer, args['project'], source, target, args)
         raise ValueError('Unknown studio operation.')
+
+    async def family_item(self, item):
+        from .family_items import editing_item, generation_item
+
+        kind, key = item["kind"], item["id"]
+        if item["app"] == "prospero" and kind == "studio-project":
+            from .family_items import Item
+
+            title = await asyncio.to_thread(self.projects.title, key)
+            return Item(title, f"/?manage&from=hoard&project={key}", related=True) if title else None
+        module = {"prospero": "generation", "lumiere": "editing"}.get(item["app"])
+        owner = self.modules.get(module)
+        if owner is None or owner.phase != "on":
+            return None
+        try:
+            async with owner.use() as (app, _):
+                if module == "generation":
+                    return await asyncio.to_thread(generation_item, app.state.store, kind, key)
+                return await asyncio.to_thread(editing_item, app.state.services, kind, key)
+        except (KeyError, ValueError):
+            return None
 
     async def native(self, name, scope, receive, send, path):
         from .studio_response import NativeResponse

@@ -1468,7 +1468,7 @@ export const api = {
   health: () => request<{ service: string; version: string; demo: boolean; active_jobs: number }>("GET", "/generation/api/health"),
   projects: () => request<Paged<Project>>("GET", "/generation/api/projects"),
   createProject: (name: string, brief?: string) => request<Project>("POST", "/generation/api/projects", { name, brief }),
-  project: (id: string) => request<Project>("GET", `/generation/api/projects/${id}`),
+  project: (id: string) => request<Project>("GET", `/generation/api/projects/${encodeURIComponent(id)}`),
   projectDeletePreview: (id: string) => request<{ id: string; name: string; counts: Record<string, number>;
     productions: { slug: string; name: string | null; status: string }[]; live_jobs: { id: string; type: string; state: string }[] }>(
     "GET", `/generation/api/projects/${id}/delete-preview`),
@@ -1552,7 +1552,7 @@ export const api = {
       "POST", `/generation/api/projects/${pid}/photocard-set`, { group_id }),
 
   timelines: (pid: string) => request<{ items: Timeline[] }>("GET", `/generation/api/projects/${pid}/timelines`),
-  timeline: (id: string) => request<Timeline>("GET", `/generation/api/timelines/${id}`),
+  timeline: (id: string) => request<Timeline>("GET", `/generation/api/timelines/${encodeURIComponent(id)}`),
   autoCut: (pid: string, body: Record<string, unknown>) => request<Timeline>("POST", `/generation/api/projects/${pid}/timelines/auto`, body),
   patchTimeline: (id: string, patch: Record<string, unknown>) => request<Timeline>("PATCH", `/generation/api/timelines/${id}`, patch),
   render: (id: string, quality: "preview" | "final") =>
@@ -1565,7 +1565,7 @@ export const api = {
 
   assets: (pid: string, params: Record<string, string | number | boolean | undefined> = {}) =>
     request<Paged<Asset>>("GET", `/generation/api/projects/${pid}/assets${q(params)}`),
-  asset: (id: string) => request<Asset>("GET", `/generation/api/assets/${id}`),
+  asset: (id: string) => request<Asset>("GET", `/generation/api/assets/${encodeURIComponent(id)}`),
   updateAsset: (id: string, patch: Partial<Pick<Asset, "tags" | "rating" | "favourite" | "notes" | "name">>) =>
     request<Asset>("PATCH", `/generation/api/assets/${id}`, patch),
   lineage: (id: string) => request<{ recipe: Recipe | null; inputs?: { asset_id: string; operation?: string; seed?: number }[] }>(
@@ -1653,7 +1653,7 @@ export const api = {
   dubDownloadUrl: (jobId: string, file: "video" | "subtitles" = "video") => `/generation/api/voice/dub/${jobId}/download${q({ file })}`,
   // ------------------------------------------------------------- productions
   productions: () => request<{ items: ProductionSummary[] }>("GET", "/generation/api/productions"),
-  production: (slug: string) => request<ProductionState>("GET", `/generation/api/productions/${slug}`),
+  production: (slug: string) => request<ProductionState>("GET", `/generation/api/productions/${encodeURIComponent(slug)}`),
   continueProduction: (slug: string, take?: number) =>
     request<{ production: ProductionView; job: Job }>("POST", `/generation/api/productions/${slug}/continue${take ? `?take=${take}` : ""}`),
   setProductionLyrics: (slug: string, lyrics: string, run = false) =>
@@ -1911,7 +1911,7 @@ export const api = {
     request<{ deleted: string }>("POST", `/generation/api/library/characters${q({ project: projectId })}`, { action: "delete", id: libId }),
   spaces: (pid: string, deleted = false) => request<{ items: SpaceSummary[] }>("GET", `/generation/api/projects/${pid}/spaces${deleted ? "?deleted=true" : ""}`),
   createSpace: (pid: string, name: string, template: string) => request<Space>("POST", `/generation/api/projects/${pid}/spaces`, { name, template }),
-  space: (id: string) => request<Space>("GET", `/generation/api/spaces/${id}`),
+  space: (id: string) => request<Space>("GET", `/generation/api/spaces/${encodeURIComponent(id)}`),
   saveSpace: (id: string, graph: SpaceGraph, version: number | null, name?: string) =>
     request<Space>("PUT", `/generation/api/spaces/${id}`, { graph, version, name }),
   deleteSpace: (id: string) => request<Space>("DELETE", `/generation/api/spaces/${id}`),

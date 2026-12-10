@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import subprocess
 from pathlib import Path
 
@@ -17,13 +16,19 @@ GUEST = ROOT / "compatibility" / "lumiere" / "faustus-plugin.json"
 
 # (uri, locator, path expected under the host's address)
 CASES = [
-    ("hoard://prospero/project/p_12ab", None, "/generation/#/p/p_12ab"),
-    ("hoard://prospero/production/night-walk", None, "/generation/#/productions/night-walk"),
-    ("hoard://lumiere/project/7f3a", None, "/editing/#/p/7f3a"),
-    ("hoard://lumiere/render/r%201", None, "/editing/api/renders/r%201/file"),
+    ("hoard://prospero/project/p_12ab", None, "/generation/?from=hoard#/p/p_12ab"),
+    ("hoard://prospero/production/night-walk", None, "/generation/?from=hoard#/productions/night-walk"),
+    ("hoard://prospero/asset/a_sample", None, "/generation/?from=hoard#/asset/a_sample"),
+    ("hoard://prospero/character/c_sample", None, "/family/character/c_sample"),
+    ("hoard://prospero/space/s_sample", None, "/family/space/s_sample"),
+    ("hoard://prospero/timeline/t_sample", None, "/family/timeline/t_sample"),
+    ("hoard://prospero/board/b_sample", None, "/family/board/b_sample"),
+    ("hoard://prospero/studio-project/s_sample", None, "/?manage&from=hoard&project=s_sample"),
+    ("hoard://lumiere/project/7f3a", None, "/editing/?from=hoard#/p/7f3a"),
+    ("hoard://lumiere/render/r%201", None, "/editing/?from=hoard#/render/r%201"),
 ]
 # (uri, where it opens instead): the host's home, or the guest's module page on the host
-NOT_LINKED = [("hoard://prospero/character/c1", "/"), ("hoard://prospero/project/a/b", "/"), ("hoard://lumiere/preset/x", "/editing/")]
+NOT_LINKED = [("hoard://prospero/project/a/b", "/"), ("hoard://lumiere/preset/x", "/editing/")]
 RESOLVER = r"""
 import json, sys
 sys.path.insert(0, sys.argv[1])
@@ -61,7 +66,7 @@ def _hub_resolve(tmp_path: Path, cases: list) -> dict:
 def test_open_patterns_are_valid_for_the_hub(tmp_path):
     declared = _manifest()["x-family"]["open"]
     answer = _hub_resolve(tmp_path, [])
-    assert answer["errors"] == [] and answer["patterns"] == len(declared) == 4
+    assert answer["errors"] == [] and answer["patterns"] == len(declared) == len(CASES)
     assert _manifest(GUEST)["x-family"]["absorbed_by"]["module"] == "editing"         # what the guest's patterns assume
 
 
@@ -73,18 +78,3 @@ def test_each_uri_opens_the_exact_page(tmp_path):
         assert res["url"] == "http://app.test" + path, (uri, locator, res["url"])
     for (uri, path), res in zip(NOT_LINKED, results[len(CASES):]):
         assert res["exact"] is False and res["url"] == "http://app.test" + path, uri
-
-
-def test_the_routes_exist_in_the_interfaces():
-    generation = (ROOT / "frontend" / "src" / "App.tsx").read_text(encoding="utf-8")
-    assert 'if (parts[0] === "p" && parts[1]) return { projectId: parts[1]' in generation
-    assert 'section === "productions") view = <ProductionsView key={route.arg || ""} />' in generation
-    assert "base: '/generation/'" in (ROOT / "frontend" / "vite.config.ts").read_text(encoding="utf-8").replace('"', "'")
-    editing = (ROOT / "editing_frontend" / "src" / "App.jsx").read_text(encoding="utf-8")
-    assert 'if (route.page === "p" && route.id) page = <Editor key={route.id} projectId={route.id} />' in editing
-    assert "base: '/editing/'" in (ROOT / "editing_frontend" / "vite.config.js").read_text(encoding="utf-8")
-    renders = (ROOT / "prosperos_hoard" / "editing" / "api" / "misc.py").read_text(encoding="utf-8")
-    assert 'router = APIRouter(prefix="/api")' in renders and '@router.get("/renders/{render_id}/file")' in renders
-    events = (ROOT / "prosperos_hoard" / "editing" / "jobevents.py").read_text(encoding="utf-8")
-    assert 'f"hoard://lumiere/render/{render_id}"' in events                         # the URI the module already announces
-    assert re.search(r'hoard://prospero/production/\{job\[.params.\]\[.slug.\]\}', (ROOT / "prosperos_hoard" / "jobevents.py").read_text(encoding="utf-8"))

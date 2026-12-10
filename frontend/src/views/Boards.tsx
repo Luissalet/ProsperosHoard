@@ -1,3 +1,4 @@
+import { MissingFamilyItem } from "../components/family";
 import { useEffect, useState } from "react";
 import { LayoutGrid, Plus, X } from "lucide-react";
 import { api, type Asset, type Board } from "../api";
@@ -46,6 +47,9 @@ export function BoardsView() {
     }
   };
 
+  const target = app.route.arg;
+  if (target && boards.data && !list.some(board => board.id === target)) return <MissingFamilyItem back={() => app.go("boards")} />;
+
   return (
     <>
       <div className="page-head">
@@ -59,7 +63,7 @@ export function BoardsView() {
       {list.length === 0 ? <Empty icon={<LayoutGrid size={34} />} text={t("noBoards")} /> : (
         <div className="stack">
           {list.map((b) => (
-            <div key={b.id} className="card"
+            <div key={b.id} className="card" data-family-title={b.id === target ? b.name : undefined}
               onDragOver={(e) => e.preventDefault()}
               onDrop={(e) => {
                 const id = e.dataTransfer.getData("text/prospero-asset");
