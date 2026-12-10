@@ -19,7 +19,7 @@ RELATED_JS = r"""// related.js — <hoard-related>: «Related across the family�
 // still read when item-title is absent, but it is also HTML's global tooltip attribute), text-from (CSS selector of
 // the element whose text gives the excerpt; only the first 1500 characters are read, and the server sends just a few
 // words of them on),
-// scope (a sphere name or a JSON object), endpoint (default /api/family/related), limit (1-20, default 6), lang
+// scope ("all", "todos", a sphere name or a JSON object), endpoint (default /api/family/related), limit (1-20, default 6), lang
 // (es | en; default the page's), private-label (the text shown on a private page instead of the default one).
 // The page asks nothing while the element is off screen, cancels a question when the attributes change (also while
 // the element is out of the document: it asks again once it is back), and never asks when the page, an ancestor or the
@@ -64,6 +64,7 @@ const TEXT = {
     empty: 'Nada relacionado en otras aplicaciones', unavailable: 'La memoria de la familia no responde ahora.',
     retry: 'Reintentar', private: 'Página privada: no se consulta la memoria.', count: (n) => `${n}`,
     openFailed: 'No se pudo abrir ese elemento.', notExact: 'Abierto en su aplicación (no en el sitio exacto).',
+    scopes: { work: 'Trabajo', personal: 'Personal', freelance: 'Por cuenta propia' },
     opening: 'Abriendo…', show: 'Mostrar', hide: 'Ocultar', from: (app) => `En ${app}`,
   },
   en: {
@@ -71,6 +72,7 @@ const TEXT = {
     empty: 'Nothing related in other apps', unavailable: 'The family memory is not answering right now.',
     retry: 'Retry', private: 'Private page: the memory is not asked.', count: (n) => `${n}`,
     openFailed: 'That item could not be opened.', notExact: 'Opened in its app (not at the exact place).',
+    scopes: { work: 'Work', personal: 'Personal', freelance: 'Freelance' },
     opening: 'Opening…', show: 'Show', hide: 'Hide', from: (app) => `In ${app}`,
   },
 };
@@ -118,7 +120,7 @@ a[aria-busy="true"] { opacity: .65; }
 .snip { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-top: 1px;
   color: var(--_muted); font-size: 13px; overflow-wrap: anywhere; }
 .snip mark { background: var(--_soft); color: var(--_text); border-radius: 2px; padding: 0 1px; }
-.meta { display: block; margin-top: 2px; color: var(--_dim); font-size: 12px; }
+.meta, .scope { display: block; overflow-wrap: anywhere; margin-top: 2px; color: var(--_dim); font-size: 12px; }
 .sk { padding: 8px 12px; }
 .sk i { display: block; height: 10px; margin: 6px 0; border-radius: 4px; background: var(--_raised); animation: pulse 1.2s ease-in-out infinite; }
 .sk i:nth-child(1) { width: 55%; } .sk i:nth-child(2) { width: 92%; } .sk i:nth-child(3) { width: 70%; }
@@ -482,6 +484,14 @@ class HoardRelated extends HTMLElement {
         a.dataset.focusKey = 'item:' + item.uri;
         a.setAttribute('aria-label', `${item.title} — ${t.from(name)}`);
         a.append(el('span', 'name', item.title));
+        const sphere = item.scope?.sphere;
+        const scope = item.scope?.project || (Object.hasOwn(t.scopes, sphere) ? t.scopes[sphere] : sphere);
+        if (scope) {
+          const label = el('span', 'scope', scope);
+          label.id = headingId + '-scope-' + ul.childElementCount;
+          a.setAttribute('aria-describedby', label.id);
+          a.append(label);
+        }
         if (item.snippet) {
           const snip = el('span', 'snip');
           snip.append(highlight(item.snippet, terms));

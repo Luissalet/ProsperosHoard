@@ -7,7 +7,7 @@ knows; this module asks it on behalf of a detail view and answers in one stable 
     from .hoard_link import fam_related
     fam_related.related(uri="hoard://kafka/document/41", title="Lease renewal 2026",
                         text=first_page_text, scope={"sphere": "personal"})
-    # {"ok": True, "items": [{"uri", "title", "app", "kind", "snippet", "when", "locator", "score"}, ...],
+    # {"ok": True, "items": [{"uri", "title", "app", "kind", "snippet", "when", "locator", "score", "scope"}, ...],
     #  "apps": [{"app", "name", "url", "icon", "count"}], "terms": [...], "took_ms": 84, "reason": None}
 
     fam_related.install_fastapi(app)        # GET /api/family/related, /api/family/related/open, /api/family/related.js
@@ -24,8 +24,9 @@ How the question is built: the title, then the most distinctive words of the tex
 capital, not a common Spanish or English word, not already in the title), cut at :data:`MAX_QUERY_CHARS`. The text
 itself never leaves the app: only those few words do. The memory is asked for passages; the answer drops the calling
 app (``exclude_app``, by default the configured app), the item itself (``uri``) and anything outside the scope asked
-for (the default scope of the memory, ``{sphere: "personal"}``, when none is given: scopes are never mixed), keeps one
-entry per document and at most :data:`PER_APP` of each app, and lists them grouped by app.
+for (personal by default). With :data:`ALL_SCOPE` (also accepted as "todos"), recall reads all scopes and each item
+carries its original scope. The answer keeps one entry per document and at most :func:`per_app_cap` of each app,
+then groups the items by app.
 
 Never raises and never waits long: the memory gets ``timeout_s`` (1.5 s by default); a slow or absent memory gives
 ``{"ok": False, "reason": "timeout" | "memory_unavailable" | ...}`` within that time. Answers are kept
@@ -85,6 +86,7 @@ FAIL_CACHE_S = 5.0
 APPS_CACHE_S = 60.0
 _CACHE_SIZE = 256
 DEFAULT_SCOPE = {"sphere": "personal", "project": None, "world": None}
+ALL_SCOPE = "all"
 
 #: common Spanish and English words that say nothing about a document (compared folded: no case, no accents)
 STOPWORDS = frozenset("""
@@ -209,13 +211,16 @@ def query_for(title: Any = None, text: Any = None) -> dict[str, Any]:
 # scope, apps, items
 # ---------------------------------------------------------------------------------------------------------------------
 
-def normalize_scope(scope: Any) -> Optional[dict[str, Any]]:
-    """``{sphere, project, world}`` from a dict, a JSON object string or a bare sphere name; None for no scope.
+def normalize_scope(scope: Any) -> dict[str, Any] | str | None:
+    """``{sphere, project, world}`` from a dict, a JSON object string or a sphere name.
+    ALL_SCOPE for all scopes, None for no scope.
     Raises ``ValueError`` for anything else."""
     if scope is None or (isinstance(scope, str) and not scope.strip()):
         return None
     if isinstance(scope, str):
         text = scope.strip()
+        if text in (ALL_SCOPE, "todos"):
+            return ALL_SCOPE
         if text.startswith("{"):
             try:
                 scope = json.loads(text)
@@ -239,13 +244,13 @@ def _scope_args(scope: dict[str, Any]) -> dict[str, Any]:
     return {name: value for name, value in scope.items() if value is not None}
 
 
-def _same_scope(hit_scope: Any, wanted: dict[str, Any]) -> bool:
-    if not isinstance(hit_scope, dict):
-        return False
-    try:
-        return normalize_scope(hit_scope) == wanted
-    except ValueError:
-        return False
+def _hit_scope(hit_scope: Any) -> dict[str, Any] | None:
+    if isinstance(hit_scope, dict):
+        try:
+            return normalize_scope(hit_scope)
+        except ValueError:
+            pass
+    return None
 
 
 def app_of(uri: Any, fallback: Any = "") -> str:
@@ -294,6 +299,7 @@ def _item(hit: dict) -> dict[str, Any]:
         "when": _when(hit),
         "locator": hit.get("locator") if isinstance(hit.get("locator"), str) and hit.get("locator") else None,
         "score": _score(hit.get("score")),
+        "scope": _hit_scope(hit.get("scope")),
     }
 
 
@@ -302,10 +308,10 @@ def per_app_cap(limit: int) -> int:
 
 
 def select(hits: Iterable[Any], *, uri: Optional[str] = None, exclude: Iterable[str] = (),
-           scope: Optional[dict[str, Any]] = None, limit: int = DEFAULT_LIMIT) -> list[dict[str, Any]]:
-    """The items to show for these memory hits (best first): other apps only, not ``uri`` itself, only ``scope``
-    (the memory's default when None), one per document, at most :func:`per_app_cap` per app, grouped by app (apps in
-    the order of their best item)."""
+           scope: dict[str, Any] | str | None = None, limit: int = DEFAULT_LIMIT) -> list[dict[str, Any]]:
+    """The items to show for these memory hits (best first): other apps only, not ``uri`` itself, within ``scope``
+    (personal by default; all with ALL_SCOPE), one per document, at most :func:`per_app_cap` per app, grouped by app
+    (apps in the order of their best item)."""
     wanted = scope or dict(DEFAULT_SCOPE)
     banned = {str(app).strip().lower() for app in exclude if str(app or "").strip()}
     me = str(uri or "").strip()
@@ -321,7 +327,7 @@ def select(hits: Iterable[Any], *, uri: Optional[str] = None, exclude: Iterable[
             continue
         if not item["app"] or item["app"] in banned or item["uri"] in seen:
             continue
-        if not _same_scope(hit.get("scope"), wanted):
+        if wanted != ALL_SCOPE and item["scope"] != wanted:
             continue
         seen.add(item["uri"])
         if taken.get(item["app"], 0) >= cap:
@@ -440,11 +446,14 @@ def forget() -> None:
     _fam_open.forget()
 
 
-def _ask(query: str, terms: list[str], uri: Optional[str], scope: Optional[dict], exclude: list[str], limit: int,
+def _ask(query: str, terms: list[str], uri: Optional[str], scope: dict[str, Any] | str | None, exclude: list[str], limit: int,
          timeout_s: float, started: float, overfetch: int = DEFAULT_OVERFETCH, icons: bool = False) -> dict[str, Any]:
     deadline = started + timeout_s
-    answer = _know.recall(query, scope=_scope_args(scope) if scope else None, limit=ask_size(limit, overfetch),
-                          granularity="passage", per_document=1, timeout_s=max(1.0, timeout_s))
+    scope_options = (
+        {"options": {"scope_mode": ALL_SCOPE}} if scope == ALL_SCOPE else {"scope": _scope_args(scope) if scope else None}
+    )
+    answer = _know.recall(query, limit=ask_size(limit, overfetch), granularity="passage", per_document=1,
+                          timeout_s=max(1.0, timeout_s), **scope_options)
     if not answer.get("ok"):
         return _failure(_reason(answer.get("kind")), started)
     result = answer.get("result")
@@ -491,8 +500,8 @@ def related(*, uri: Optional[str] = None, title: Optional[str] = None, text: Opt
 
     ``uri``: the item's URI in the memory, when it has one (it is left out of the answer and keys the cache).
     ``title`` and ``text``: what the question is built from (only the title and a few words of the text are sent).
-    ``scope``: a dict ``{sphere, project, world}``, a JSON string of one or a sphere name; None asks in the memory's
-    default scope. ``exclude_app``: an app id or a list of them (default: this app). ``limit``: 1-20 items.
+    ``scope``: a dict ``{sphere, project, world}``, a JSON string of one or a sphere name. None uses the default scope.
+    ALL_SCOPE (or "todos") searches across scopes. ``exclude_app``: an app id or a list of them (default: this app). ``limit``: 1-20 items.
     ``icons``: add each app's ``icon`` URL (on the hub's origin; off by default). ``overfetch`` (1-4, default 2):
     passages asked per item shown, see :func:`ask_size`. With :data:`MAX_INFLIGHT` questions already running the
     answer is ``{ok: False, reason: "busy"}`` at once (not kept)."""
