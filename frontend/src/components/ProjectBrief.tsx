@@ -1,16 +1,21 @@
 import { useEffect, useState } from "react";
-import { Clapperboard, Copy, Download, Share2 } from "lucide-react";
+import { Clapperboard, Copy, Download, FolderPlus, Share2 } from "lucide-react";
 import type { Project } from "../api";
 import { useT } from "../i18n";
 import { FamilyText } from "./family";
 import { Modal, useApp } from "./ui";
 
 type Brief = {
+  brief: string | null;
   markdown: string;
   cuts: { id: string; name: string; aspect: string; fps: number }[];
 };
 
-export function ProjectBrief({ project, onClose }: { project: Project; onClose: () => void }) {
+export function ProjectBrief({ project, onClose, onReuse }: {
+  project: Project;
+  onClose: () => void;
+  onReuse: (brief: string) => void;
+}) {
   const { t, lang } = useT();
   const app = useApp();
   const [publishing, setPublishing] = useState(false);
@@ -122,6 +127,11 @@ export function ProjectBrief({ project, onClose }: { project: Project; onClose: 
       ) : brief ? (
         <div className="stack">
           <div className="project-brief-text"><FamilyText text={brief.markdown} /></div>
+          {brief.brief && <div>
+            <button type="button" className="btn" onClick={() => onReuse(brief.brief || "")}>
+              <FolderPlus size={15} /> {t("projectReuseBrief")}
+            </button>
+          </div>}
           {brief.cuts.length > 0 && (
             <section aria-label={t("projectBriefCuts")}>
               <h3>{t("projectBriefCuts")}</h3>

@@ -178,7 +178,14 @@ export function ProjectsView({ projects, loadState, reload }: {
           </div>
         </div>
       )}
-      {showingBrief && <ProjectBrief project={showingBrief} onClose={() => setShowingBrief(null)} />}
+      {showingBrief && <ProjectBrief project={showingBrief} onClose={() => setShowingBrief(null)}
+        onReuse={(content) => {
+          setName(t("projectReuseName", { name: showingBrief.name }));
+          setBrief(content);
+          setReference(null);
+          setShowingBrief(null);
+          setCreating(true);
+        }} />}
       {deleting && <DeleteProjectModal project={deleting} onClose={() => setDeleting(null)}
         onDeleted={() => { if (app.projectId === deleting.id) app.setProject(null); setDeleting(null); reload(); loadTrash(); }} />}
     </>
