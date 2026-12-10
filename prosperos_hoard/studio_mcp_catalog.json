@@ -694,6 +694,41 @@
       }
     },
     {
+      "name": "studio_project_publish",
+      "description": "Publish a project's title, address and counts in central memory.\n\nKeywords: publish project, central memory, compartir proyecto, memoria central\n",
+      "inputSchema": {
+        "properties": {
+          "project": {
+            "title": "Project",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Why you are making this change, in one sentence (3-300 characters). The app requires it for every change an agent makes: it is kept in the history so the person can review and undo what you did.",
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "project"
+        ],
+        "title": "studio_project_publishArguments",
+        "type": "object"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
       "name": "studio_project_brief",
       "description": "Get a portable Markdown brief with the project's cast, boards and cuts.\n\nKeywords: project brief, production handoff, ficha de proyecto, encargo, traspaso de produccion\n",
       "inputSchema": {

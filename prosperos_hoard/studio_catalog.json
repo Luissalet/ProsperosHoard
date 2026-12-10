@@ -3626,6 +3626,32 @@
       }
     },
     {
+      "name": "studio_project_publish",
+      "description": "Publish a project's title, address and counts in central memory.\n\nKeywords: publish project, central memory, compartir proyecto, memoria central",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "title": "Project",
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 300,
+            "description": "Required. Why you are making this change, in one sentence the person can read in the history (3-300 characters)."
+          }
+        },
+        "required": [
+          "project",
+          "reason"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": false
+      }
+    },
+    {
       "name": "studio_project_brief",
       "description": "Get a portable Markdown brief with the project's cast, boards and cuts.\n\nKeywords: project brief, production handoff, ficha de proyecto, encargo, traspaso de produccion",
       "inputSchema": {

@@ -440,6 +440,15 @@ def studio_project_from_reference(name: str, source_uri: str, brief: str = "") -
                  json={"name": name, "source_uri": source_uri, "brief": brief})
 
 
+@tool(_ro(destructiveHint=False, idempotentHint=True))
+def studio_project_publish(project: str) -> dict[str, Any]:
+    """Publish a project's title, address and counts in central memory.
+
+    Keywords: publish project, central memory, compartir proyecto, memoria central
+    """
+    return _call("POST", "/api/agent/studio_project_publish", json={"project": project})
+
+
 @tool(_ro(readOnlyHint=True))
 def studio_project_brief(project: str, lang: str = "en") -> dict[str, Any]:
     """Get a portable Markdown brief with the project's cast, boards and cuts.

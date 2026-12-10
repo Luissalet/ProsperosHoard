@@ -94,6 +94,10 @@ class StoryboardBody(BaseModel):
     song_asset_id: Optional[str] = Field(None, description="An existing song for the cut; without one the draft waits for it.")
 
 
+class PublishProjectBody(BaseModel):
+    project: str
+
+
 class ReferenceProjectBody(BaseModel):
     name: str
     source_uri: str
@@ -338,6 +342,10 @@ def install(app: FastAPI, ctx: Context, app_id: str = "prospero") -> None:
     def agent_project_from_reference(body: ReferenceProjectBody):
         return ctx.agent("studio_project_from_reference", "", lambda: project_family.create(
             store, body.name, body.brief, body.source_uri))
+
+    @app.post(PREFIX + "studio_project_publish")
+    def agent_project_publish(body: PublishProjectBody):
+        return ctx.agent("studio_project_publish", body.project, lambda: project_family.publish(store, body.project))
 
     # ----- settings
     @app.get("/api/family/settings")
