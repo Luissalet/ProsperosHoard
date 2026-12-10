@@ -10,7 +10,7 @@ from prosperos_hoard.family_items import generation_item
 from prosperos_hoard.hoard_link import fam_know, fam_open, fam_related
 from prosperos_hoard.studio import create_app
 
-HOST = "http://127.0.0.1:18015"
+HOST = "http://localhost:18015"
 
 
 def test_family_navigation_is_available_with_engines_off(data_dir, monkeypatch):
