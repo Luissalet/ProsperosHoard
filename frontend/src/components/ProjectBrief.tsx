@@ -138,7 +138,7 @@ export function ProjectBrief({ project, onClose, onReuse }: {
               <ul className="stack project-reference-results">
                 {brief.cuts.map((cut) => (
                   <li className="row wrap" key={cut.id}>
-                    <span className="grow">{cut.name} <span className="muted">{cut.aspect} ? {cut.fps} fps</span></span>
+                    <span className="grow">{cut.name} <span className="muted">{cut.aspect} · {cut.fps} fps</span></span>
                     <button className="btn sm" type="button" onClick={() => openCut(cut)} disabled={sendingCut !== null}>
                       <Clapperboard size={15} /> {sendingCut === cut.id ? t("projectCutSending") : t("projectCutOpen")}
                     </button>

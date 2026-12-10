@@ -19,7 +19,7 @@ def build(store: Store, project_id: str, lang: str = "en") -> dict:
         sections.append(f"## {levels[0]}\n\n{project['brief']}")
     if cast:
         lines = [f"- {member['name']}"
-                 + (f" ? {member['bio']}" if member.get("bio") else "") for member in cast]
+                 + (f" — {member['bio']}" if member.get("bio") else "") for member in cast]
         sections.append(f"## {levels[1]}\n\n" + "\n".join(lines))
     if boards:
         sections.append(f"## {levels[2]}")
