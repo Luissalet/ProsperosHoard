@@ -100,7 +100,12 @@ export function ProjectsView({ projects, loadState, reload }: {
             <button className="btn primary" onClick={create} disabled={!name.trim() || creatingProject}>
               {creatingProject ? t("loading") : t("create")}
             </button>
-            <button className="btn ghost" onClick={() => setCreating(false)}>{t("cancel")}</button>
+            <button className="btn ghost" disabled={creatingProject} onClick={() => {
+              setCreating(false);
+              setName("");
+              setBrief("");
+              setReference(null);
+            }}>{t("cancel")}</button>
           </div>
         </div>
       )}
