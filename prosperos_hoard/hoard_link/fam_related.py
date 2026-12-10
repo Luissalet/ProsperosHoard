@@ -563,10 +563,19 @@ def related(*, uri: Optional[str] = None, title: Optional[str] = None, text: Opt
         return _failure("error", started, error=f"{type(exc).__name__}: {exc}"[:300])
 
 
-def open_target(uri: Any, locator: Any = None, *, timeout_s: float = 1.5) -> dict[str, Any]:
-    """Where to open ``uri`` (at ``locator`` when given): ``{ok, url, app, state, exact, via}``. The shared «family
-    links» resolver, :func:`hoard_link.fam_open.open_target`, kept here under its old name. Never raises."""
+def open_target(uri: Any, locator: Any = None, *, timeout_s: float = 1.5, full: bool = False) -> dict[str, Any]:
+    """Where to open ``uri`` (at ``locator`` when given): ``{ok, url, app, state, exact, via}``; ``full`` adds the
+    Hub's ``action`` (``open`` | ``start`` | ``unavailable``), ``app_name`` and ``note``. The shared «family links»
+    resolver, :func:`hoard_link.fam_open.open_target`, kept here under its old name. Never raises."""
+    if full:
+        return _fam_open.open_target(uri, locator, timeout_s=timeout_s, full=True, fetch=_fetch)
     return _fam_open.open_target(uri, locator, timeout_s=timeout_s, fetch=_fetch)
+
+
+def open_in_app(uri: Any, locator: Any = None, *, start: bool = False, mode: str = "window") -> dict[str, Any]:
+    """Open ``uri`` the way the Hub's Buscar and palette do: the Hub's ``POST /api/open`` (its own window, the app's
+    bridge, a start only with ``start=True``), relayed with this app's token (:func:`hoard_link.fam_open.open_in_app`)."""
+    return _fam_open.open_in_app(uri, locator, start=start, mode=mode)
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -580,7 +589,10 @@ def install_fastapi(app: Any, *, path: str = RELATED_PATH, scope: Any = None, ex
 
     * ``GET <path>?uri=&title=&text=&scope=&limit=`` → :func:`related` (the page's own call; same origin, behind the
       app's guard like the rest of its API),
-    * ``GET <path>/open?uri=&locator=`` → :func:`open_target` (the hub's ``/api/open`` relayed with the app's token),
+    * ``GET <path>/open?uri=&locator=`` → :func:`open_target` (the hub's ``/api/open`` relayed with the app's token,
+      with the Hub's ``action``),
+    * ``POST <path>/open {uri, locator?, start?, mode?}`` → :func:`open_in_app` (the Hub opens it: its window, the
+      app's bridge, a stopped app started only with ``start: true``),
     * ``GET /api/family/related.js`` → the ``<hoard-related>`` element (``script=False`` leaves it out).
 
     ``scope``: a fixed scope, or ``scope(request)`` returning one, which wins over the page's ``scope`` parameter (an
@@ -624,8 +636,22 @@ def install_fastapi(app: Any, *, path: str = RELATED_PATH, scope: Any = None, ex
 
     async def open_route(request: Any) -> Any:
         q = request.query_params
-        body = await asyncio.to_thread(open_target, q.get("uri"), q.get("locator") or None, timeout_s=timeout_s)
+        body = await asyncio.to_thread(open_target, q.get("uri"), q.get("locator") or None, timeout_s=timeout_s,
+                                       full=True)
         return JSONResponse(body, status_code=200, headers={"Cache-Control": "no-store"})
+
+    async def open_post_route(request: Any) -> Any:
+        try:
+            payload = await request.json()
+        except Exception:  # noqa: BLE001
+            payload = None
+        if not isinstance(payload, dict):
+            return JSONResponse({"ok": False, "reason": "bad_request"}, status_code=400,
+                                headers={"Cache-Control": "no-store"})
+        body = await asyncio.to_thread(open_in_app, payload.get("uri"), payload.get("locator"),
+                                       start=payload.get("start") is True,
+                                       mode="browser" if payload.get("mode") == "browser" else "window")
+        return JSONResponse(body, status_code=int(body.get("status") or 200), headers={"Cache-Control": "no-store"})
 
     async def script_route(request: Any) -> Any:
         return Response(RELATED_JS, media_type="application/javascript", headers={"Cache-Control": "no-cache"})
@@ -634,6 +660,7 @@ def install_fastapi(app: Any, *, path: str = RELATED_PATH, scope: Any = None, ex
     before = len(routes) if isinstance(routes, list) else 0
     app.add_route(path, related_route, methods=["GET"], include_in_schema=False)
     app.add_route(path + OPEN_SUFFIX, open_route, methods=["GET"], include_in_schema=False)
+    app.add_route(path + OPEN_SUFFIX, open_post_route, methods=["POST"], include_in_schema=False)
     if script:
         app.add_route(SCRIPT_PATH, script_route, methods=["GET"], include_in_schema=False)
     if isinstance(routes, list) and len(routes) > before:
@@ -645,5 +672,5 @@ def install_fastapi(app: Any, *, path: str = RELATED_PATH, scope: Any = None, ex
 
 __all__ = ["RELATED_PATH", "OPEN_SUFFIX", "SCRIPT_PATH", "RELATED_PUBLIC_PATHS", "DEFAULT_LIMIT", "MAX_QUERY_CHARS",
            "STOPWORDS", "fold", "distinctive_terms", "query_for", "normalize_scope", "app_of", "per_app_cap", "select",
-           "related", "open_target", "forget", "install_fastapi", "ask_size", "MAX_INFLIGHT", "DEFAULT_OVERFETCH",
+           "related", "open_target", "open_in_app", "forget", "install_fastapi", "ask_size", "MAX_INFLIGHT", "DEFAULT_OVERFETCH",
            "DECLINE", "Declined", "declined"]

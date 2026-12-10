@@ -25,8 +25,10 @@ RELATED_JS = r"""// related.js — <hoard-related>: «Related across the family�
 // the element is out of the document: it asks again once it is back), and never asks when the page, an ancestor or the
 // element carries data-private (watched: adding or removing it later is followed without remounting the element).
 // Public method: refresh() asks again now (when on screen), re-reading data-private.
-// Each entry opens the exact place through <endpoint>/open (the app relays the hub's /api/open); the cancelable
-// event "hoard-related-open" (detail: {url, exact, item}) lets a page open it its own way. "hoard-related-state"
+// Each entry opens through the Hub, like its Buscar and palette: GET <endpoint>/open says where and what must happen
+// first (the app relays the hub's /api/open), the cancelable event "hoard-related-open" (detail: {url, exact, action,
+// item}) lets a page open it its own way, a stopped app is started only after an inline confirmation, and POST
+// <endpoint>/open has the Hub open it (the app's window or bridge); a browser tab only when an older app's route cannot. "hoard-related-state"
 // (detail: {state}) reports loading | ready | empty | unavailable | private | declined | idle. declined: the app's
 // route refused this item on purpose ({ok: false, reason: "declined"}, or HTTP 403 / 404 / 409 / 410 / 451); the
 // element then draws nothing (or the private-label when the page set one) and offers no retry. An app's icon is drawn
@@ -66,6 +68,9 @@ const TEXT = {
     openFailed: 'No se pudo abrir ese elemento.', notExact: 'Abierto en su aplicación (no en el sitio exacto).',
     scopes: { work: 'Trabajo', personal: 'Personal', freelance: 'Por cuenta propia' },
     opening: 'Abriendo…', show: 'Mostrar', hide: 'Ocultar', from: (app) => `En ${app}`,
+    startQ: (app) => `${app || 'La aplicación'} está parada. ¿Arrancarla y abrir el elemento?`, startYes: 'Arrancar y abrir',
+    cancel: 'Cancelar', starting: (app) => `Arrancando ${app || 'la aplicación'}…`,
+    unavailableApp: (app) => `${app || 'La aplicación'} está parada y no se puede arrancar desde aquí.`,
   },
   en: {
     heading: 'Related across the family', loading: 'Looking in the other apps…',
@@ -74,6 +79,9 @@ const TEXT = {
     openFailed: 'That item could not be opened.', notExact: 'Opened in its app (not at the exact place).',
     scopes: { work: 'Work', personal: 'Personal', freelance: 'Freelance' },
     opening: 'Opening…', show: 'Show', hide: 'Hide', from: (app) => `In ${app}`,
+    startQ: (app) => `${app || 'The app'} is stopped. Start it and open the item?`, startYes: 'Start and open',
+    cancel: 'Cancel', starting: (app) => `Starting ${app || 'the app'}…`,
+    unavailableApp: (app) => `${app || 'The app'} is stopped and cannot be started from here.`,
   },
 };
 
@@ -129,6 +137,11 @@ a[aria-busy="true"] { opacity: .65; }
 .live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .status { margin: 0; padding: 4px 12px 6px; color: var(--_dim); font-size: 12px; }
 .status:empty { display: none; }
+.ask { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; color: var(--_text); }
+.ask button { font: inherit; padding: 2px 10px; border-radius: 6px; border: 1px solid var(--_line, currentColor);
+  background: transparent; color: inherit; cursor: pointer; }
+.ask .ask-yes { background: var(--_soft); }
+.ask button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 `;
 
 let sheet = null;
@@ -536,29 +549,96 @@ class HoardRelated extends HTMLElement {
     if (status) status.textContent = text;
   }
 
+  // Opening goes through the Hub, as Buscar and the palette do: GET <endpoint>/open says where and what must happen
+  // first (action: open | start | unavailable), the page may take over ("hoard-related-open", cancelable), a stopped
+  // app is started only after the person confirms, and POST <endpoint>/open has the Hub open it (its window, the
+  // app's bridge). A plain browser tab is only the last resort, for a destination that runs, when the app's route
+  // cannot ask the Hub (an older app).
   async _open(item, link) {
     const t = this._t();
+    const headers = { Accept: 'application/json', 'X-Hoard-Request': '1' };
     link.setAttribute('aria-busy', 'true');
     this._say(t.opening);
     let target = null;
     try {
       const params = new URLSearchParams({ uri: item.uri });
       if (item.locator) params.set('locator', item.locator);
-      const res = await fetch(`${this._endpoint()}/open?${params}`, {
-        credentials: 'same-origin', headers: { Accept: 'application/json', 'X-Hoard-Request': '1' } });
+      const res = await fetch(`${this._endpoint()}/open?${params}`, { credentials: 'same-origin', headers });
       const body = res.ok ? await res.json() : null;
-      if (body && body.ok && /^https?:\/\//i.test(String(body.url || ''))) target = { url: body.url, exact: !!body.exact };
+      if (body && body.ok && /^https?:\/\//i.test(String(body.url || ''))) {
+        const action = ['open', 'start', 'unavailable'].includes(body.action) ? body.action : 'open';
+        target = { url: body.url, exact: !!body.exact, action, appName: body.app_name || body.app || '', resolved: true };
+      }
     } catch { target = null; }
     if (!target) {
       const href = link.getAttribute('href');
-      if (href && href !== '#') target = { url: link.href, exact: false };
+      if (href && href !== '#') target = { url: link.href, exact: false, action: 'open', appName: '', resolved: false };
     }
     link.removeAttribute('aria-busy');
     if (!target) { this._say(t.openFailed); return; }
-    this._say(target.exact ? '' : t.notExact);
     const event = new CustomEvent('hoard-related-open', {
-      detail: { url: target.url, exact: target.exact, item }, bubbles: true, composed: true, cancelable: true });
-    if (this.dispatchEvent(event)) window.open(target.url, '_blank', 'noopener');
+      detail: { url: target.url, exact: target.exact, action: target.action, item }, bubbles: true, composed: true,
+      cancelable: true });
+    if (!this.dispatchEvent(event)) { this._say(target.exact ? '' : t.notExact); return; }
+    const name = target.appName || item.app || '';
+    if (target.action === 'unavailable') { this._say(t.unavailableApp(name)); return; }
+    let start = false;
+    if (target.action === 'start') {
+      if (!(await this._confirm(t.startQ(name), t.startYes, link))) { this._say(''); return; }
+      start = true;
+      this._say(t.starting(name));
+    }
+    link.setAttribute('aria-busy', 'true');
+    let done = await this._post(item, start, headers);
+    if (done && done.code === 'not_running' && !start) {
+      link.removeAttribute('aria-busy');
+      if (!(await this._confirm(t.startQ(name), t.startYes, link))) { this._say(''); return; }
+      link.setAttribute('aria-busy', 'true');
+      this._say(t.starting(name));
+      done = await this._post(item, true, headers);
+    }
+    link.removeAttribute('aria-busy');
+    if (done && done.ok && done.opened) { this._say(done.exact === false || !target.exact ? t.notExact : ''); return; }
+    if (done && done.code === 'unavailable') { this._say(t.unavailableApp(name)); return; }
+    if ((!done || done.missing) && target.action === 'open') {
+      window.open(target.url, '_blank', 'noopener');               // an older app: its route cannot ask the Hub
+      this._say(target.exact ? '' : t.notExact);
+      return;
+    }
+    this._say(t.openFailed);
+  }
+
+  async _post(item, start, headers) {
+    try {
+      const body = { uri: item.uri, start };
+      if (item.locator) body.locator = item.locator;
+      const res = await fetch(`${this._endpoint()}/open`, { method: 'POST', credentials: 'same-origin',
+        headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      if (res.status === 404 || res.status === 405) return { ok: false, missing: true };
+      return await res.json().catch(() => null);
+    } catch { return null; }
+  }
+
+  // An inline question under the panel's status line: resolves true (start) or false (cancel, Escape).
+  _confirm(question, yesLabel, link) {
+    const t = this._t();
+    const status = this._root.querySelector('.status');
+    return new Promise((resolve) => {
+      if (!status) { resolve(false); return; }
+      status.replaceChildren();
+      const box = el('span', 'ask');
+      box.setAttribute('role', 'group');
+      const yes = el('button', 'ask-yes', yesLabel);
+      const no = el('button', 'ask-no', t.cancel);
+      yes.type = 'button'; no.type = 'button';
+      box.append(el('span', '', question), yes, no);
+      status.append(box);
+      const finish = (answer) => { status.replaceChildren(); resolve(answer); if (!answer) link.focus(); };
+      yes.addEventListener('click', () => finish(true));
+      no.addEventListener('click', () => finish(false));
+      box.addEventListener('keydown', (k) => { if (k.key === 'Escape') { k.preventDefault(); finish(false); } });
+      yes.focus();
+    });
   }
 }
 
