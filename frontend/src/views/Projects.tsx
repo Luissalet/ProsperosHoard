@@ -7,7 +7,11 @@ import { useT } from "../i18n";
 import { PRODUCTION_STATUS_KEY } from "../messages";
 import { ConfirmButton, Empty, Modal, timeAgo, useApp } from "../components/ui";
 
-export function ProjectsView({ projects, reload }: { projects: Project[]; reload: () => void }) {
+export function ProjectsView({ projects, loadState, reload }: {
+  projects: Project[];
+  loadState: "loading" | "ready" | "error";
+  reload: () => void;
+}) {
   const { t, lang } = useT();
   const app = useApp();
   const [creating, setCreating] = useState(false);
@@ -18,6 +22,25 @@ export function ProjectsView({ projects, reload }: { projects: Project[]; reload
   const [deleting, setDeleting] = useState<Project | null>(null);
   const [showingBrief, setShowingBrief] = useState<Project | null>(null);
   const [trash, setTrash] = useState<TrashedProject[]>([]);
+  const [query, setQuery] = useState("");
+  const [match, setMatch] = useState<{ query: string; items: Project[] } | null>(null);
+  const [queryError, setQueryError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const term = query.trim();
+  const result = match?.query === term ? match.items : null;
+  const shown = term ? result ?? [] : projects;
+  const loading = term ? !result && queryError !== term : loadState === "loading" && !projects.length;
+  const failed = term ? queryError === term : loadState === "error";
+
+  useEffect(() => {
+    if (!term) return;
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      api.projects(term, controller.signal).then(result => setMatch({ query: term, items: result.items }))
+        .catch(() => { if (!controller.signal.aborted) setQueryError(term); });
+    }, 180);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [term, attempt, projects]);
   const loadTrash = () => api.projectTrash().then((r) => setTrash(r.items)).catch(() => undefined);
   useEffect(() => { loadTrash(); }, [projects]);
   const restore = async (p: TrashedProject) => {
@@ -44,7 +67,7 @@ export function ProjectsView({ projects, reload }: { projects: Project[]; reload
       setBrief("");
       setReference(null);
       reload();
-      app.setProject(p.id);
+      window.location.hash = "#/p/" + encodeURIComponent(p.id);
     } catch (e) {
       app.toast((e as Error).message || t("projectFamilyCreateError"), "bad");
     } finally { setCreatingProject(false); }
@@ -81,19 +104,44 @@ export function ProjectsView({ projects, reload }: { projects: Project[]; reload
           </div>
         </div>
       )}
-      {projects.length === 0 && !creating ? (
+      {(projects.length > 0 || term) && (
+        <form className="row wrap project-search" role="search" onSubmit={(event) => {
+          event.preventDefault();
+          if (term && result?.length === 1) window.location.hash = "#/p/" + encodeURIComponent(result[0].id);
+        }}>
+          <input type="search" aria-label={t("projectFilter")} placeholder={t("projectFilter")}
+            value={query} onChange={(event) => {
+              if (event.target.value.trim() !== term) {
+                setQueryError(null);
+                setMatch(null);
+              }
+              setQuery(event.target.value);
+            }} />
+        </form>
+      )}
+      {failed && (
+        <p role="alert" className="row wrap">{t("projectListError")}
+          <button type="button" className="btn sm" onClick={() => {
+            if (term) { setQueryError(null); setAttempt(value => value + 1); }
+            else reload();
+          }}>{t("retry")}</button>
+        </p>
+      )}
+      {loading && <p role="status">{t("loading")}</p>}
+      {!loading && !failed && term && shown.length === 0 && <p role="status">{t("projectFilterEmpty")}</p>}
+      {!term && !loading && !failed && projects.length === 0 && !creating ? (
         <Empty icon={<Sparkles size={34} />} text={t("noProjects")}>
           <button className="btn primary" onClick={() => setCreating(true)}><FolderPlus size={16} /> {t("newProject")}</button>
         </Empty>
       ) : (
         <div className="project-cards">
-          {projects.map((p) => (
+          {shown.map((p) => (
             <div key={p.id} className="project-card-wrap">
             <button className="project-card-del btn sm icon ghost" title={t("projDelete")} aria-label={t("projDelete")}
               onClick={() => setDeleting(p)}><Trash2 size={14} /></button>
-            <button className="project-card" onClick={() => app.setProject(p.id)}>
+            <a className="project-card" href={"#/p/" + encodeURIComponent(p.id)}>
               <div className="cover">
-                {(p.cover_asset_id || p.auto_cover_asset_id) && <img src={thumbUrl({ id: (p.cover_asset_id || p.auto_cover_asset_id)!, thumb_path: "x", kind: "image" })} alt="" />}
+                {(p.cover_asset_id || p.auto_cover_asset_id) && <img src={thumbUrl({ id: (p.cover_asset_id || p.auto_cover_asset_id)!, thumb_path: "x", kind: "image" })} alt="" loading="lazy" decoding="async" />}
               </div>
               <div className="info">
                 <strong style={{ fontSize: 16 }}>{p.name}</strong>
@@ -105,7 +153,7 @@ export function ProjectsView({ projects, reload }: { projects: Project[]; reload
                   <span className="muted" style={{ marginLeft: "auto" }}>{timeAgo(p.updated_at, lang)}</span>
                 </div>
               </div>
-            </button>
+            </a>
             <button type="button" className="btn ghost project-brief-button" onClick={() => setShowingBrief(p)}>
               <FileText size={15} /> {t("projectBriefTitle")}
             </button>

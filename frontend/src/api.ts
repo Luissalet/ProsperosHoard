@@ -1466,7 +1466,8 @@ export const api = {
   qrVerify: (asset_id: string) => request<{ job: Job }>("POST", "/generation/api/qr/verify", { asset_id }),
   qrReport: (job_id: string) => request<QrReport>("GET", `/generation/api/agent/studio_qr_report?job_id=${encodeURIComponent(job_id)}&limit=0`),
   health: () => request<{ service: string; version: string; demo: boolean; active_jobs: number }>("GET", "/generation/api/health"),
-  projects: () => request<Paged<Project>>("GET", "/generation/api/projects"),
+  projects: (query?: string, signal?: AbortSignal) =>
+    request<Paged<Project>>("GET", "/generation/api/projects" + (query ? "?" + new URLSearchParams({ query }) : ""), undefined, signal),
   createProject: (name: string, brief?: string) => request<Project>("POST", "/generation/api/projects", { name, brief }),
   project: (id: string) => request<Project>("GET", `/generation/api/projects/${encodeURIComponent(id)}`),
   projectDeletePreview: (id: string) => request<{ id: string; name: string; counts: Record<string, number>;

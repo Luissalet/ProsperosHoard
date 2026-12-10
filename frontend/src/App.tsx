@@ -151,14 +151,29 @@ export default function App() {
   const projectId = route.projectId || lastProject;
   useEffect(() => { if (route.projectId) { setLastProject(route.projectId); writeStore("prospero.project", route.projectId); } }, [route.projectId]);
 
+  const [projectLoad, setProjectLoad] = useState<"loading" | "ready" | "error">("loading");
+  const [projectsComplete, setProjectsComplete] = useState(false);
+  const projectRequest = useRef<AbortController | null>(null);
   const loadProjects = useCallback(() => {
-    api.projects().then((r) => setProjects(r.items)).catch(() => undefined);
+    projectRequest.current?.abort();
+    const controller = new AbortController();
+    projectRequest.current = controller;
+    setProjectLoad("loading");
+    api.projects(undefined, controller.signal).then((result) => {
+      if (controller.signal.aborted) return;
+      setProjects(result.items);
+      setProjectsComplete(!result.has_more);
+      setProjectLoad("ready");
+    }).catch(() => { if (!controller.signal.aborted) setProjectLoad("error"); });
   }, []);
-  useEffect(loadProjects, [loadProjects, dataVersion]);
-  // forget a remembered project that no longer exists
   useEffect(() => {
-    if (lastProject && projects.length && !projects.some((p) => p.id === lastProject)) setLastProject(null);
-  }, [projects, lastProject]);
+    loadProjects();
+    return () => projectRequest.current?.abort();
+  }, [loadProjects, dataVersion]);
+  // A remembered project can be older than the first page.
+  useEffect(() => {
+    if (lastProject && projectsComplete && !projects.some((p) => p.id === lastProject)) setLastProject(null);
+  }, [projects, projectsComplete, lastProject]);
   useEffect(() => { api.health().then((h) => setDemo(h.demo)).catch(() => undefined); }, []);
 
   // Jobs: every active job (paged), the most recent ones, and any job a view
@@ -295,7 +310,7 @@ export default function App() {
   if (section === "missing") view = <MissingFamilyItem back={() => go("projects")} />;
   else if (section === "asset") view = null;
   else if (section === "create") view = <VideoWorkspaceView />;
-  else if (needsProject && !projectId) view = <ProjectsView projects={projects} reload={loadProjects} />;
+  else if (needsProject && !projectId) view = <ProjectsView projects={projects} loadState={projectLoad} reload={loadProjects} />;
   else if (section === "overview") view = <OverviewView key={projectId} />;
   else if (section === "video") view = <ProductionsView key={`${projectId}/${route.arg || ""}`} projectId={projectId!} />;
   else if (section === "spaces") view = <Suspense fallback={null}><SpacesView key={projectId} /></Suspense>;
@@ -318,7 +333,7 @@ export default function App() {
   else if (section === "backends") view = <BackendsView />;
   else if (section === "activity") view = <ActivityView />;
   else if (section === "settings") view = <SettingsView />;
-  else view = <ProjectsView projects={projects} reload={loadProjects} />;
+  else view = <ProjectsView projects={projects} loadState={projectLoad} reload={loadProjects} />;
 
   return (
     <I18nContext.Provider value={i18n}>
