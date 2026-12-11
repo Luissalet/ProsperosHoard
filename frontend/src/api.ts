@@ -1117,8 +1117,17 @@ export interface AnimaticPlan {
   note?: string;
 }
 
+export interface ReferenceImpact {
+  targets: string[];
+  preserved_shots: string[];
+  affected: {
+    key: string; locked: boolean; continue_from: string | null; clip_ids: string[]; revision_id: string;
+    match: { reference_key: string; start_s: number; end_s: number; production_start_s?: number; production_end_s?: number } | null;
+  }[];
+}
+
 export interface ProductionState {
-  style_profile?: { id: string; name: string; target_duration_s: number };
+  style_profile?: { id: string; name: string; target_duration_s: number; applied_at: string; reference?: { duration_s: number } };
   kind?: "short" | "scene";
   slug: string;
   name: string;
@@ -1778,6 +1787,8 @@ export const api = {
   applyStyleProfile: (slug: string, body: { profile_id?: string; profile?: Partial<StyleProfile>; target_duration_s?: number }) =>
     request<{ slug: string; style_profile_id: string; shot_count: number; target_duration_s: number; production: ProductionView }>(
       "POST", `/generation/api/productions/${slug}/apply-style-profile`, body),
+  referenceImpact: (slug: string, start: number, end: number) =>
+    request<ReferenceImpact>("GET", `/generation/api/productions/${slug}/reference-impact?start_s=${start}&end_s=${end}`),
   shotComments: (slug: string, shotKey?: string) =>
     request<{ slug: string; comments: ShotComment[] }>("GET", `/generation/api/productions/${slug}/shot-comments${shotKey ? `?shot_key=${shotKey}` : ""}`),
   addShotComment: (slug: string, body: { shot_key: string; time_s: number; content: string; author?: string; kind?: string }) =>

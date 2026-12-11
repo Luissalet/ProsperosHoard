@@ -34,6 +34,28 @@ versión anterior. Resolverlo conserva su origen. **Regenerar plano y dependient
 rehace el plano y sus continuaciones, manteniendo los independientes y sus tomas.
 Los aprobados requieren su desbloqueo explícito en el editor antes de corregirlos.
 
+## Del vídeo de referencia al montaje
+
+Después de aplicar un perfil con cortes medidos, en **Localizar en el montaje**
+escribe dos tiempos del vídeo original y pulsa **Ver planos afectados**.
+El comienzo se incluye y el final se excluye. Si un corte empieza justo al
+final de la selección, queda fuera. Cada coincidencia muestra el tramo de
+origen y su proyección proporcional en el plano actual. Un corte puede aparecer
+varias veces si el montaje repite el patrón. Los planos ya aprobados al aplicar
+el perfil no adoptan sus cortes.
+
+El conjunto incluye las continuaciones de todos los planos seleccionados.
+Puedes abrir las tomas actuales y pulsar **Comentar en** para llevar el plano
+y el instante al formulario de revisión. Una retoma desde un comentario afecta
+solo a ese plano y su cadena. Un aprobado en esa cadena impide la retoma.
+Consultar el tramo no modifica las tomas ni inicia trabajos.
+
+El vínculo sigue al plano por su clave y conserva los cortes del perfil aplicado
+aunque se edite o borre la plantilla. Un plano sin tiempo asignado sigue
+identificado, sin proyección. Las producciones anteriores sin vínculos guardados
+mantienen la revisión manual. La proyección indica tiempos del guion gráfico,
+no detecta palabras ni asegura sincronía con el audio del render.
+
 ## API y MCP
 
 Las operaciones de interfaz y agente utilizan la misma implementación local:
@@ -45,6 +67,7 @@ Las operaciones de interfaz y agente utilizan la misma implementación local:
 | Editar | PUT `/api/style-profiles/{id}` | `studio_style_profile_update` |
 | Borrar plantilla | DELETE `/api/style-profiles/{id}` | `studio_style_profile_delete` |
 | Aplicar | POST `/api/productions/{slug}/apply-style-profile` | `studio_production_apply_style_profile` |
+| Prever un tramo | GET `/api/productions/{slug}/reference-impact?start_s=10.5&end_s=12` | `studio_production_reference_impact` |
 | Comentar/listar | POST/GET `/api/productions/{slug}/shot-comments` | `studio_production_shot_comment`, `studio_production_shot_comments` |
 | Resolver | POST `/api/productions/{slug}/shot-comments/{id}/resolve` | `studio_production_shot_comment_resolve` |
 | Corregir dependientes | POST `/api/productions/{slug}/regenerate-dependent` | `studio_production_regenerate_dependent` |

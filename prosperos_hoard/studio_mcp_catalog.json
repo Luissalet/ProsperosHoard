@@ -6820,6 +6820,39 @@
       }
     },
     {
+      "name": "studio_production_reference_impact",
+      "description": "Preview a reference video interval [start_s, end_s) after applying a measured style profile.\nReturns affected shots, projected times, clip ids, locked shots and continuations. Use the\nproduction_start_s of a match with studio_production_shot_comment. Does not queue a render.\n\nKeywords: reference video, shot range, tramo de referencia, tomas afectadas\n",
+      "inputSchema": {
+        "properties": {
+          "production": {
+            "title": "Production",
+            "type": "string"
+          },
+          "start_s": {
+            "title": "Start S",
+            "type": "number"
+          },
+          "end_s": {
+            "title": "End S",
+            "type": "number"
+          }
+        },
+        "required": [
+          "production",
+          "start_s",
+          "end_s"
+        ],
+        "title": "studio_production_reference_impactArguments",
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
       "name": "studio_production_shot_comments",
       "description": "List review comments for a production, showing timestamp, shot revision, and staleness.\n\nKeywords: shot comments, review feedback, comentarios de plano, revision\n",
       "inputSchema": {

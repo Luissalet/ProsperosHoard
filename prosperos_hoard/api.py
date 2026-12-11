@@ -1594,7 +1594,8 @@ def create_app(data_dir: Path, static_dir: Optional[Path] = None, port: int = 88
     # Registered per class (not for bare Exception, which Starlette routes to
     # its server-error middleware and re-raises): every failure a handler can
     # hit becomes {"error", "message"} JSON.
-    for exc_type in (HoardLinkError, ValueError, LookupError, RuntimeError, OSError, TypeError, AttributeError,
+    for exc_type in (shot_review_mod.ShotReviewError, style_profiles_mod.StyleProfileError,
+                     HoardLinkError, ValueError, LookupError, RuntimeError, OSError, TypeError, AttributeError,
                      ArithmeticError, AssertionError, sqlite3.Error, subprocess.SubprocessError):
         app.add_exception_handler(exc_type, _any_error)
 
@@ -5442,6 +5443,18 @@ def create_app(data_dir: Path, static_dir: Optional[Path] = None, port: int = 88
         return agent("studio_production_apply_style_profile", production, lambda: op_production_apply_style_profile(production, body))
 
     # --------------------------------------------- Shot Review & Timecoded Comments
+    @app.get("/api/productions/{slug}/reference-impact")
+    def api_production_reference_impact(slug: str, start_s: float, end_s: float):
+        return shot_review_mod.reference_impact(store.data_dir, slug, start_s, end_s)
+
+    @app.get("/api/agent/studio_production_reference_impact")
+    def agent_production_reference_impact(production: str, start_s: float, end_s: float):
+        """Map a reference time range to shots, current clips, continuations and locks before a retake.
+
+        Keywords: reference video, shot range, tramo de referencia, tomas afectadas.
+        """
+        return api_production_reference_impact(production, start_s, end_s)
+
     @app.get("/api/productions/{slug}/shot-comments")
     def api_production_shot_comments(slug: str, shot_key: Optional[str] = None):
         return {"slug": slug, "comments": shot_review_mod.list_shot_comments(store.data_dir, slug, shot_key=shot_key)}

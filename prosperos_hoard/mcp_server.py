@@ -1889,6 +1889,18 @@ def studio_production_apply_style_profile(production: str, profile_id: Optional[
 
 
 @tool(ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False))
+def studio_production_reference_impact(production: str, start_s: float, end_s: float) -> dict[str, Any]:
+    """Preview a reference video interval [start_s, end_s) after applying a measured style profile.
+    Returns affected shots, projected times, clip ids, locked shots and continuations. Use the
+    production_start_s of a match with studio_production_shot_comment. Does not queue a render.
+
+    Keywords: reference video, shot range, tramo de referencia, tomas afectadas
+    """
+    return _call("GET", "/api/agent/studio_production_reference_impact",
+                 params={"production": production, "start_s": start_s, "end_s": end_s})
+
+
+@tool(ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False))
 def studio_production_shot_comments(production: str, shot_key: Optional[str] = None) -> dict[str, Any]:
     """List review comments for a production, showing timestamp, shot revision, and staleness.
 

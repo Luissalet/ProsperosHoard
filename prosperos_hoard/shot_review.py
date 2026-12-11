@@ -178,6 +178,65 @@ def resolve_shot_comment(data_dir: Path, slug: str, comment_id: str, note: str =
         return found
 
 
+def _dependent_keys(shots: list[dict[str, Any]], targets: set[str]) -> set[str]:
+    downstream: dict[str, list[str]] = {}
+    for shot in shots:
+        if parent := shot.get("continue_from"):
+            downstream.setdefault(str(parent), []).append(shot["key"])
+    pending, seen = list(targets), set()
+    while pending:
+        key = pending.pop()
+        if key not in seen:
+            seen.add(key)
+            pending.extend(downstream.get(key, []))
+    return seen
+
+
+def reference_impact(data_dir: Path, slug: str, start_s: float, end_s: float) -> dict[str, Any]:
+    """Project a half-open source interval onto current shot spans without editing takes."""
+    from . import productions as prod
+    state = prod.load_state(data_dir, slug)
+    profile = state.get("style_profile") or {}
+    reference = profile.get("reference")
+    if not reference:
+        raise ShotReviewError("no_reference", "No measured reference cuts were saved for this production")
+    if not 0 <= start_s < end_s <= reference["duration_s"]:
+        raise ShotReviewError("bad_interval", "Select an increasing interval inside the reference video")
+    shots = state["spec"]["shots"]
+    hits = {}
+    for shot in shots:
+        key = shot["key"]
+        source = reference["links"].get(key)
+        if not source:
+            continue
+        a, b = source["start_s"], source["end_s"]
+        left, right = max(a, start_s), min(b, end_s)
+        if left >= right:
+            continue
+        hits[key] = {"reference_key": source["key"], "start_s": left, "end_s": right}
+        if span := prod.shot_span(shot):
+            scale = (span[1] - span[0]) / (b - a)
+            hits[key]["production_start_s"] = round(span[0] + (left - a) * scale, 3)
+            hits[key]["production_end_s"] = round(span[0] + (right - a) * scale, 3)
+
+    affected = _dependent_keys(shots, set(hits))
+    clips = ((state.get("done") or {}).get("clips") or {}).get("items") or {}
+    by_shot: dict[str, list[str]] = {}
+    for clip, asset in clips.items():
+        by_shot.setdefault(prod.split_key(clip)[0], []).append(asset)
+    rows, preserved = [], []
+    for shot in shots:
+        key = shot["key"]
+        if key not in affected:
+            preserved.append(key)
+            continue
+        rows.append({"key": key, "locked": bool(shot.get("locked")),
+                     "continue_from": shot.get("continue_from"), "match": hits.get(key),
+                     "clip_ids": by_shot.get(key, []), "revision_id": revision_id(state, key)})
+    return {"slug": slug, "profile_id": profile.get("id"), "applied_at": profile["applied_at"],
+            "targets": list(hits), "affected": rows, "preserved_shots": preserved}
+
+
 def regenerate_dependent_shots(
     data_dir: Path,
     slug: str,
@@ -212,23 +271,7 @@ def regenerate_dependent_shots(
         if unknown:
             raise ShotReviewError("unknown_shots", f"Unknown shot keys: {', '.join(unknown)}")
 
-        # Build continuation dependency graph: parent -> list of downstream shots
-        downstream: dict[str, list[str]] = {}
-        for s in shots:
-            parent = s.get("continue_from")
-            if parent:
-                downstream.setdefault(str(parent), []).append(s["key"])
-
-        # Expand dependencies transitively
-        dependent_keys: set[str] = set()
-        queue = list(target_set)
-        while queue:
-            curr = queue.pop(0)
-            if curr not in dependent_keys:
-                dependent_keys.add(curr)
-                for child in downstream.get(curr, []):
-                    if child not in dependent_keys:
-                        queue.append(child)
+        dependent_keys = _dependent_keys(shots, target_set)
 
         # Check locked status
         for k in dependent_keys:
@@ -281,8 +324,8 @@ def regenerate_dependent_shots(
 
             regenerated_list.append(key)
 
-        # Clean stale chain records
-        chained_dropped = prod.drop_stale_chains(state)
+        # The entire downstream closure was evicted above. A global stale-chain
+        # sweep would also discard unrelated takes listed as preserved.
 
         # Requeue dependent render stages
         msg = reason.strip() or f"Regenerated dependent shot(s) {', '.join(sorted(regenerated_list))}"
@@ -295,7 +338,7 @@ def regenerate_dependent_shots(
             targets=list(target_set),
             regenerated=regenerated_list,
             preserved=preserved_list,
-            chained=chained_dropped,
+            chained=[],
         )
 
         prod.save_state(data_dir, state)
@@ -307,7 +350,7 @@ def regenerate_dependent_shots(
             "targets": sorted(target_set),
             "regenerated_shots": sorted(regenerated_list),
             "preserved_shots": sorted(preserved_list),
-            "chained_dropped": chained_dropped,
+            "chained_dropped": [],
             "shot_revisions": {k: revs[k] for k in sorted(revs.keys())},
             "status": state["status"],
         }

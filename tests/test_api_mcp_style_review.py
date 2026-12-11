@@ -154,3 +154,65 @@ def test_api_and_agent_shot_review_and_regeneration_parity(client, mini_video: P
     apply_resp = c.post("/api/productions/target-prod/apply-style-profile", json={"profile_id": profile_id})
     assert apply_resp.status_code == 200
     assert apply_resp.json()["style_profile_id"] == profile_id
+    preview = "/api/productions/target-prod/reference-impact?start_s=0.1&end_s=0.5"
+    projected = c.get(preview).json()
+    assert projected["targets"] == ["1"]
+    assert c.delete(f"/api/style-profiles/{profile_id}").status_code == 200
+    assert c.get(preview).json() == projected
+
+
+def test_reference_impact_tracks_retiming_and_matches_real_retake(client, data_dir: Path):
+    from prosperos_hoard import productions as prod
+    c, _, _ = client
+    slug = "reference-cut"
+    spec = {
+        "title": "Cut", "lead": {"name": "Guide", "look": "Blue"},
+        "shots": [
+            {"key": "1", "prompt": "Opening", "locked": True, "start_s": 0.0, "end_s": 3.0},
+            {"key": "2", "prompt": "Middle"},
+            {"key": "3", "prompt": "Continuation", "continue_from": "2"},
+            {"key": "4", "prompt": "Final"},
+        ],
+    }
+    prod.create_production(data_dir, "Cut", spec, slug=slug)
+    url = f"/api/productions/{slug}/reference-impact"
+    interval = {"start_s": 10, "end_s": 11.5}
+    assert c.get(url, params=interval).status_code >= 400
+    measured = [{"key": str(i + 1), "start_s": i * 10, "end_s": (i+1) * 10} for i in range(3)]
+    profile = {"id": "test", "name": "Test", "measured_facts": {"shots": measured, "duration_s": 30},
+               "shots": [{"key": str(i + 1), "relative_duration": 1} for i in range(3)]}
+    res = c.post(f"/api/productions/{slug}/apply-style-profile", json={"profile": profile, "target_duration_s": 21})
+    assert res.status_code == 200, res.text
+    state = prod.load_state(data_dir, slug)
+    state["done"]["clips"]["items"] = {"1": "a", "2": "b", "2v2": "c", "3": "d", "4": "e"}
+    # A previous edit left a stale continuation flag on an unrelated take.
+    state["done"]["clips"]["chained"] = {"4": {"from": "other"}}
+    state["spec"]["shots"][2]["locked"] = True
+    prod.save_state(data_dir, state)
+    before = prod.load_state(data_dir, slug)
+    impact = c.get(url, params=interval).json()
+    assert c.get("/api/agent/studio_production_reference_impact",
+                 params={"production": slug, **interval}).json() == impact
+    assert impact["targets"] == ["2"]
+    assert impact["preserved_shots"] == ["1", "4"]
+    direct, child = impact["affected"]
+    assert direct["match"] == {"reference_key": "2", "start_s": 10, "end_s": 11.5,
+                               "production_start_s": 3, "production_end_s": 3.9}
+    assert direct["clip_ids"] == ["b", "c"]
+    assert child["locked"] and child["match"] is None and child["continue_from"] == "2"
+    assert c.get(url, params={"start_s": 0, "end_s": 10}).json()["targets"] == ["4"]
+    assert c.get(url, params={"start_s": 19, "end_s": 21}).json()["targets"] == ["2", "3"]
+    for start, end in [(-1, 2), (0, 0), (3, 1), (12, 31), ("nan", 1), (0, "inf")]:
+        assert 400 <= c.get(url, params={"start_s": start, "end_s": end}).status_code < 500
+    assert prod.load_state(data_dir, slug) == before
+
+    # Preview and retake must agree about locks and which existing takes change.
+    retake = f"/api/productions/{slug}/regenerate-dependent"
+    body = {"keys": impact["targets"], "stage": "clips", "run": False}
+    assert c.post(retake, json=body).status_code >= 400
+    state["spec"]["shots"][2]["locked"] = False
+    prod.save_state(data_dir, state)
+    result = c.post(retake, json=body).json()
+    assert result["regenerated_shots"] == [r["key"] for r in impact["affected"]]
+    assert result["preserved_shots"] == impact["preserved_shots"]
+    assert prod.load_state(data_dir, slug)["done"]["clips"]["items"] == {"1": "a", "4": "e"}

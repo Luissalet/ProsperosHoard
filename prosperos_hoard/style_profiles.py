@@ -445,6 +445,30 @@ def apply_timeline_transitions(store, state: dict[str, Any], timeline_id: str) -
         engine.update_timeline(store, timeline_id, {"clip_updates": updates})
 
 
+def _reference_map(profile: dict[str, Any], shots: list[dict[str, Any]]) -> dict[str, Any]:
+    """Freeze measured cuts by key, independent of later edits to the template."""
+    facts = profile.get("measured_facts") or {}
+    if not isinstance(facts, dict) or not isinstance(facts.get("shots"), list):
+        return {}
+    measured = {str(s["key"]): s for s in facts["shots"] if isinstance(s, dict) and s.get("key")}
+    templates = profile["shots"]
+    links = {}
+    for i, shot in enumerate(shots):
+        source = measured.get(str(templates[i % len(templates)].get("key")))
+        if shot.get("locked") or not source:
+            continue
+        a, b = source.get("start_s"), source.get("end_s")
+        if all(isinstance(t, (int, float)) and math.isfinite(t) for t in (a, b)) and 0 <= a < b:
+            links[shot["key"]] = {"key": source["key"], "start_s": a, "end_s": b}
+    if not links:
+        return {}
+    end = max(item["end_s"] for item in links.values())
+    duration = facts.get("duration_s")
+    if isinstance(duration, (int, float)) and math.isfinite(duration):
+        end = max(end, duration)
+    return {"reference": {"duration_s": end, "links": links}}
+
+
 def apply_style_profile_to_production(data_dir: Path, slug: str, profile_or_id: str | dict[str, Any],
                                       options: Optional[dict[str, Any]] = None) -> dict[str, Any]:
     from . import productions as prod
@@ -531,7 +555,8 @@ def apply_style_profile_to_production(data_dir: Path, slug: str, profile_or_id: 
                 (clips.get("quality") or {}).pop(ck, None)
                 (clips.get("chained") or {}).pop(ck, None)
         state["style_profile"] = {"id": profile.get("id"), "name": profile.get("name"), "applied_at": now_iso(),
-                                  "target_duration_s": duration, "shot_count": len(shots)}
+                                  "target_duration_s": duration, "shot_count": len(shots),
+                                  **_reference_map(profile, shots)}
         if changed or timeline_changed:
             prod._requeue(state, f"Applied style profile to {len(changed)} shots")
         prod.log(state, "style_profile", "applied", profile_id=profile.get("id"), keys=changed)

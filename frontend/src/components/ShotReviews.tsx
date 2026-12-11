@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { api, type Asset, type ProductionState, type ShotComment, type StyleProfile } from "../api";
+import { useEffect, useRef, useState } from "react";
+import { api, fileUrl, type ReferenceImpact, type Asset, type ProductionState, type ShotComment, type StyleProfile } from "../api";
 import { useApp, useAsync } from "./ui";
 import { useT } from "../i18n";
 
@@ -15,7 +15,8 @@ export function ShotReviewsCard({ state, onChanged }: { state: ProductionState; 
   const [video, setVideo] = useState("");
   const [targetDuration, setTargetDuration] = useState(state.style_profile?.target_duration_s || 15);
   const [shot, setShot] = useState(state.spec.shots?.[0]?.key || "");
-  const [time, setTime] = useState(0);
+  const [time, setTime] = useState(state.spec.shots?.[0]?.start_s || 0);
+  const comment = useRef<HTMLTextAreaElement>(null);
   const [content, setContent] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -26,6 +27,7 @@ export function ShotReviewsCard({ state, onChanged }: { state: ProductionState; 
     setSelected(state.style_profile?.id || "");
     setTargetDuration(state.style_profile?.target_duration_s || 15);
     setShot(state.spec.shots?.[0]?.key || "");
+    setTime(state.spec.shots?.[0]?.start_s || 0);
   }, [state.slug]);
 
   useEffect(() => {
@@ -34,10 +36,6 @@ export function ShotReviewsCard({ state, onChanged }: { state: ProductionState; 
     if (selected) api.styleProfile(selected).then(p => { if (alive) setProfile(p); }).catch(e => { if (alive) setError(e.message); });
     return () => { alive = false; };
   }, [selected]);
-  useEffect(() => {
-    const item = shots.find(s => s.key === shot);
-    setTime(item?.start_s || 0);
-  }, [shot, state.slug]);
 
   async function act(fn: () => Promise<void>) {
     setBusy(true); setError(""); setNotice("");
@@ -114,13 +112,22 @@ export function ShotReviewsCard({ state, onChanged }: { state: ProductionState; 
       </>}
     </section>
     <section className="card stack">
+      {state.style_profile?.reference && <ReferenceRange key={`${state.slug}:${state.style_profile.applied_at}:${state.lineage.length}`}
+        slug={state.slug} name={state.style_profile.name} duration={state.style_profile.reference.duration_s} disabled={busy}
+        onPick={(key, instant) => {
+          setShot(key); setTime(instant);
+          comment.current?.focus();
+        }} />}
       <h2>{label("Revisión por plano", "Shot review")}</h2>
       <p className="small muted">{label("Cada comentario conserva el instante y la identidad de la toma. Una corrección puede regenerar el plano y sus continuaciones; las tomas anteriores siguen disponibles.", "Comments retain their timestamp and take identity. A correction can regenerate a shot and its continuations; previous takes remain available.")}</p>
       <div className="row wrap">
-        <label className="field">{label("Plano", "Shot")}<select value={shot} disabled={busy} onChange={e => setShot(e.target.value)}>{shots.map(s => <option key={s.key} value={s.key}>{s.key}{s.locked ? label(" · aprobado", " · approved") : ""}</option>)}</select></label>
-        <label className="field">{label("Instante en la producción (s)", "Production timestamp (s)")}<input type="number" min="0" step="0.1" value={time} disabled={busy} onChange={e => setTime(Number(e.target.value))} /></label>
+        <label className="field">{label("Plano", "Shot")}<select value={shot} disabled={busy} onChange={e => {
+          setShot(e.target.value);
+          setTime(shots.find(s => s.key === e.target.value)?.start_s || 0);
+        }}>{shots.map(s => <option key={s.key} value={s.key}>{s.key}{s.locked ? label(" · aprobado", " · approved") : ""}</option>)}</select></label>
+        <label className="field">{label("Instante en la producción (s)", "Production timestamp (s)")}<input type="number" min="0" step="0.001" value={time} disabled={busy} onChange={e => setTime(Number(e.target.value))} /></label>
       </div>
-      <label className="field">{label("Comentario", "Comment")}<textarea value={content} disabled={busy} onChange={e => setContent(e.target.value)} /></label>
+      <label className="field">{label("Comentario", "Comment")}<textarea ref={comment} value={content} disabled={busy} onChange={e => setContent(e.target.value)} /></label>
       <button className="btn" disabled={busy || !shot || !content.trim() || !Number.isFinite(time)} onClick={() => act(async () => { await api.addShotComment(state.slug, { shot_key: shot, time_s: time, content }); setContent(""); comments.reload(); })}>{label("Guardar comentario", "Save comment")}</button>
       {comments.loading && <p role="status">{label("Cargando comentarios…", "Loading comments…")}</p>}
       {comments.error && <p role="alert">{comments.error}</p>}
@@ -134,5 +141,51 @@ export function ShotReviewsCard({ state, onChanged }: { state: ProductionState; 
         </div>
       </article>)}
     </section>
+  </div>;
+}
+
+function ReferenceRange({ slug, name, duration, disabled, onPick }: {
+  slug: string; name: string; duration: number; disabled: boolean; onPick: (key: string, instant: number) => void;
+}) {
+  const { lang } = useT();
+  const label = (es: string, en: string) => lang === "es" ? es : en;
+  const [start, setStart] = useState("0");
+  const [end, setEnd] = useState(String(duration));
+  const [impact, setImpact] = useState<ReferenceImpact>();
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+  const valid = start !== "" && end !== "" && +start >= 0 && +start < +end && +end <= duration;
+  async function preview() {
+    setLoading(true); setError(""); setImpact(undefined);
+    try { setImpact(await api.referenceImpact(slug, +start, +end)); }
+    catch (e) { setError((e as Error).message); }
+    finally { setLoading(false); }
+  }
+  return <div className="stack">
+    <h2>{label("Localizar en el montaje", "Locate in cut")}</h2>
+    <p className="small muted">{name} · {duration} s · {label("Marca un tramo de la referencia para ver qué tomas cambiarían al repetir esos planos.", "Select a reference interval to see the takes affected by a retake.")}</p>
+    <div className="row wrap">
+      <label className="field">{label("Desde (s)", "From (s)")}<input type="number" step="0.001" min="0" max={duration} disabled={loading} value={start}
+        onChange={e => { setStart(e.target.value); setImpact(undefined); }} /></label>
+      <label className="field">{label("Hasta (s)", "Until (s)")}<input type="number" step="0.001" min="0" max={duration} disabled={loading} value={end}
+        onChange={e => { setEnd(e.target.value); setImpact(undefined); }} /></label>
+      <button className="btn" disabled={disabled || loading || !valid} onClick={preview}>{label("Ver planos afectados", "Show affected shots")}</button>
+    </div>
+    {!valid && <p className="small bad">{label("Elige un inicio anterior al final dentro del vídeo.", "Choose an increasing interval within the video.")}</p>}
+    {error && <p role="alert" className="small bad">{error}</p>}
+    {impact && <div className="stack" aria-live="polite">
+      {!impact.targets.length && <p>{label("Este tramo no tiene planos vinculados.", "No shots are linked to this interval.")}</p>}
+      {impact.affected.map(({ key, locked, match, clip_ids, continue_from }) => <article className="row wrap" key={key}>
+        <strong>{label("Plano", "Shot")} {key}</strong>
+        <span className="small">{!match ? label("Continúa al plano ", "Continues shot ") + continue_from :
+          match.production_start_s == null ? label("Sin tiempo asignado", "No time assigned") :
+          `${match.start_s}–${match.end_s} s → ${match.production_start_s}–${match.production_end_s} s`}</span>
+        {locked && <span className="small">{label("Aprobado · bloquea la retoma", "Approved · blocks retake")}</span>}
+        {clip_ids.map((id, i) => <a className="btn sm ghost" key={id + i} href={fileUrl(id)} target="_blank" rel="noreferrer">{label("Toma", "Take")} {i+1}</a>)}
+        {match?.production_start_s != null && <button className="btn sm" disabled={disabled} onClick={() => onPick(key, match.production_start_s!)}>
+          {label("Comentar en", "Comment at")} {match.production_start_s} s</button>}
+      </article>)}
+      {!!impact.preserved_shots.length && <p className="small muted">{label("Se conservan los planos ", "Preserved shots ")}{impact.preserved_shots.join(", ")}</p>}
+    </div>}
   </div>;
 }
