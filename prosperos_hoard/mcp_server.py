@@ -1221,6 +1221,17 @@ def voice_retake_words(asset_id: str, first_word: int, last_word: int, text: str
 
 
 @tool(_ro(readOnlyHint=True))
+def voice_pause_cues(asset_id: str, max_seconds: int = 19) -> dict[str, Any]:
+    """Find lip-sync takes between pauses without transcription, GPU work or changing the audio.
+    Use start_s and seconds as audio_start_s and seconds on a video node. Check forced_start and
+    forced_end for cuts without a pause. Use 19 seconds for S2V, up to 90 for InfiniteTalk.
+
+    Keywords: audio, lip sync, pauses, avatar, locución, pausas, sincronía labial
+    """
+    return _call("GET", "/api/agent/voice_pause_cues", params={"asset_id": asset_id, "max_seconds": max_seconds})
+
+
+@tool(_ro(readOnlyHint=True))
 def voice_transcribe(path: Optional[str] = None, asset_id: Optional[str] = None, language: Optional[str] = None,
                      engine_id: Optional[str] = None) -> dict[str, Any]:
     """Transcribe an audio/video file (word-level timestamps when the engine supports it): give either

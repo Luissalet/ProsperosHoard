@@ -273,6 +273,8 @@ mounted take passes this review. Use the storyboard’s per-shot redo or revise 
 
 ## Existing project and shot tools
 
+Use `voice_pause_cues(asset_id, max_seconds=19)` on a library audio asset. Listen in Spaces with **By pauses**. For a video node wired to the same audio, use a cue's `start_s` and `seconds` as `audio_start_s` and `seconds` in the graph. Use up to 90 seconds only with a compatible engine. The read-only tool detects quiet gaps of at least 350 ms from the waveform. A take needs at least one second of audio. Inspect `forced_start` and `forced_end` before using a continuous passage. A pause is an acoustic estimate, not a word boundary. HTTP callers use `GET /generation/api/voice/pause-cues?asset_id=...&max_seconds=19`.
+
 After applying a measured style profile, call `studio_production_reference_impact(production, start_s, end_s)` with seconds in the **reference**. This read-only preview maps each matching cut to the current production and lists related continuation shots, active clips and locks. Use a match's `production_start_s` and shot key with `studio_production_shot_comment`. The time is a proportional projection inside the shot. A continuation with no direct match has no projected time. The joint preview covers all targets, while retaking one shot from a comment only follows its own chain.
 
 The dashboard remains available from Project. Its inline character/group editors use the existing native cast APIs; MCP keeps the same `studio_cast` contract. Clip creation uses the existing animation/generation APIs, direct job polling and actual output IDs. Native `studio_animate`, `studio_job` and `studio_video_from_plan` were exercised through stdio MCP on isolated synthetic data.

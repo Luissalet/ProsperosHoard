@@ -45,6 +45,7 @@ Usos típicos:
 **Vídeo**
 - Imagen a vídeo con Wan 2.2 (TI2V 5B, I2V 14B), SVD y LTX 2.3 (con refinado 2x opcional y control de estructura); transferencia de movimiento, sincronía labial (voz y canto largo) y clips de primer a último fotograma.
 - Rehacer un tramo de un clip (Wan VACE), editar un clip entero desde una instrucción, suavizar clips a más fps y revisar el movimiento con comprobaciones técnicas y un modelo de visión opcional.
+- Con audio conectado a un nodo de vídeo, **Por pausas** busca tramos en el equipo. Escucha uno y aplica su inicio y duración a la sincronía labial. Un asterisco indica cortes fuera de una pausa.
 - Lienzos de nodos (Spaces) con conexiones tipadas y coloreadas para imágenes, clips, canciones, reparto, capas y asistentes, con deshacer y biblioteca de nodos acoplada. Marca entradas y salidas para ejecutar un grafo como formulario o expórtalo como técnica reutilizable.
 - Planos gráficos dibujados por código (rótulo de título, letra cinética, tercio inferior, cierre), escenas Manim, animaciones HTML exportadas a H.264 con sonido generado, películas QR, vídeos promocionales de una página web y grabaciones de recorrido de un sitio.
 - Vídeos explicativos con escenas, narración y diagramas importados; composición de imagen con cajas de objetos y texto.

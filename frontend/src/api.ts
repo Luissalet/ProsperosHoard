@@ -1633,6 +1633,9 @@ export const api = {
     request<{ engine_id: string | null; words_from: string; retake: RetakeReport; asset: Asset }>("POST", "/generation/api/voice/retake_words", body),
   aukStatus: () => request<AukStatus>("GET", "/generation/api/voice/auk"),
 
+  voicePauseCues: (id: string, limit: number) =>
+    request<{ duration_s: number; cues: { start_s: number; end_s: number; seconds: number; forced_start: boolean; forced_end: boolean }[] }>(
+      "GET", `/generation/api/voice/pause-cues${q({ asset_id: id, max_seconds: limit })}`),
   transcribe: (body: { path?: string; asset_id?: string; language?: string; engine_id?: string; word_timestamps?: boolean }) =>
     request<Transcript & { text: string; language: string | null }>("POST", "/generation/api/voice/transcribe", body),
   transcribeUpload: (file: File, opts: { language?: string; engineId?: string } = {}) => {

@@ -36,6 +36,56 @@ def _ffmpeg_exe() -> str:
     return exe
 
 
+def _pause_ranges(total_ms: int, quiet: list[list[int]], limit_ms: int) -> list[dict[str, Any]]:
+    """Keep 100 ms of breath, at least one second per take, and never lose a tail."""
+    if total_ms < 1000 or quiet == [[0, total_ms]]:
+        return []
+    start = max(0, quiet[0][1] - 100) if quiet and quiet[0][0] == 0 else 0
+    end = min(total_ms, quiet[-1][0] + 100) if quiet and quiet[-1][1] == total_ms else total_ms
+    if end - start < 1000:
+        start = min(start, total_ms - 1000)
+        end = max(end, start + 1000)
+
+    cues = []
+    def append(stop: int) -> None:
+        nonlocal start
+        # A continuous passage may exceed the engine limit. Flag both sides of the cut.
+        forced_start = False
+        while start < stop:
+            forced_end = stop - start > limit_ms
+            cut = min(start + limit_ms, stop - 1000) if forced_end else stop
+            cues.append({"start_s": start / 1000, "end_s": cut / 1000, "seconds": (cut - start) / 1000,
+                         "forced_start": forced_start, "forced_end": forced_end})
+            start, forced_start = cut, forced_end
+
+    for left, right in quiet:
+        if left == 0 or right == total_ms:
+            continue
+        # Share the pause if either phrase needs padding to fit the one-second minimum.
+        if end - start >= 2000 and right >= start + 1000 and end - left >= 1000:
+            stop = min(end - 1000, max(left + 100, start + 1000))
+            append(stop)
+            start = max(stop, min(right - 100, end - 1000))
+    append(end)
+    return cues
+
+
+def voice_pause_cues(path: Path, max_seconds: int = 19) -> dict[str, Any]:
+    """Suggest lip-sync intervals directly from the audio, without speech recognition."""
+    from .editing import ffmpeg
+    from .editing.analysis.audio import envelope, silences
+
+    if not 2 <= max_seconds <= 90:
+        raise ValueError("Choose a clip limit between 2 and 90 seconds")
+    _, rms = envelope(ffmpeg.discover(), path)
+    if not rms.size:
+        raise ValueError("The audio could not be decoded")
+    quiet, _ = silences(rms, min_silence_ms=350, margin_ms=0, min_sound_ms=10)
+    total_ms = len(rms) * 10
+    return {"duration_s": total_ms / 1000, "max_seconds": max_seconds,
+            "cues": _pause_ranges(total_ms, quiet, max_seconds * 1000)}
+
+
 def decode_to_mono(path: Path, sr: int = SAMPLE_RATE, max_duration_s: float = 1200.0) -> np.ndarray:
     """Decode any ffmpeg-readable audio file to mono float32 PCM at `sr`
     (at most `max_duration_s`, 20 minutes, to bound memory)."""

@@ -3223,6 +3223,18 @@ def create_app(data_dir: Path, static_dir: Optional[Path] = None, port: int = 88
             raise engine.EngineError("source_required", "give asset_id or path")
         return _run_transcribe(path, body.language, body.engine_id, body.word_timestamps)
 
+    @app.get("/api/voice/pause-cues")
+    @app.get("/api/agent/voice_pause_cues")
+    def voice_pause_cues(asset_id: str, max_seconds: int = 19):
+        """Find lip-sync takes between pauses, flagging forced cuts through continuous audio.
+
+        Keywords: audio, lip sync, pauses, avatar, locución, pausas, sincronía labial.
+        """
+        asset = store.get_asset(asset_id)
+        if asset.get("kind") != "audio":
+            raise engine.EngineError("not_audio", "choose an audio asset for lip sync")
+        return {"asset_id": asset_id, **audio_mod.voice_pause_cues(_asset_path(store, asset["file_path"]), max_seconds)}
+
     @app.post("/api/agent/voice_transcribe")
     def agent_voice_transcribe(body: VoiceTranscribeBody):
         def run():

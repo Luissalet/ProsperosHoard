@@ -45,6 +45,7 @@ Typical uses:
 **Video**
 - Image-to-video with Wan 2.2 (TI2V 5B, I2V 14B), SVD and LTX 2.3 (with optional 2x refinement and structure control); motion transfer, lip sync (speech and long singing), first-last-frame clips.
 - Retake a stretch of a clip (Wan VACE), edit a whole clip from an instruction, smooth clips to a higher frame rate, review motion with technical checks and an optional vision model.
+- With audio connected to a video node, **By pauses** finds takes locally. Listen to a take and set its start and duration for lip sync. An asterisk marks cuts outside a pause.
 - Node canvases (Spaces) with typed, coloured connections for pictures, clips, songs, cast, layers and assistants, undo and a docked node library. Mark inputs and outputs to run a graph as a form, or export the graph as a reusable technique.
 - Graphic shots drawn by code (title card, kinetic lyrics, lower third, outro card), Manim scenes, HTML animations exported to H.264 with generated sound, QR films, promo videos from a web page, and website walkthrough recordings.
 - Explanatory videos with scenes, narration and imported diagrams; image composition with object and text boxes.

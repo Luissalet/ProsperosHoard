@@ -3973,6 +3973,33 @@
       }
     },
     {
+      "name": "voice_pause_cues",
+      "description": "Find lip-sync takes between pauses without transcription, GPU work or changing the audio.\nUse start_s and seconds as audio_start_s and seconds on a video node. Check forced_start and\nforced_end for cuts without a pause. Use 19 seconds for S2V, up to 90 for InfiniteTalk.\n\nKeywords: audio, lip sync, pauses, avatar, locución, pausas, sincronía labial\n",
+      "inputSchema": {
+        "properties": {
+          "asset_id": {
+            "title": "Asset Id",
+            "type": "string"
+          },
+          "max_seconds": {
+            "default": 19,
+            "title": "Max Seconds",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "asset_id"
+        ],
+        "title": "voice_pause_cuesArguments",
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
       "name": "voice_transcribe",
       "description": "Transcribe an audio/video file (word-level timestamps when the engine supports it): give either\npath (an absolute path - see studio_import for allowed folders) or asset_id (an existing library\nasset). language (\"es\", \"Spanish\"...) auto-detects when omitted or \"auto\". engine_id picks faster-whisper or whisper (see\nvoice_engines); fails clearly if neither is installed.\n\nKeywords: transcribe, speech to text, stt, subtitles, transcribir, voz a texto, subtitulos\n",
       "inputSchema": {

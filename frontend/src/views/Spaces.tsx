@@ -20,7 +20,8 @@ import {
   type SpaceNodeType, type SpaceSummary,
 } from "../api";
 import { useT, type MessageKey } from "../i18n";
-import { AssetPicker, ConfirmButton, Empty, timeAgo, useApp, useAsync } from "../components/ui";
+import { createPortal } from "react-dom";
+import { AssetPicker, ConfirmButton, Modal, Empty, timeAgo, useApp, useAsync } from "../components/ui";
 import { useCinemaGuide, useSlashMenu } from "../components/Slash";
 import { Enhance } from "../components/Enhance";
 import { EditHistory, SaveQueue, freeNodePosition } from "../spaceEditing";
@@ -360,9 +361,61 @@ function PromptBox({ value, onChange, kind, placeholder, rows = 3, label }: {
   );
 }
 
+/** Pick an existing source range without cutting or reimporting the recording. */
+function PausePicker({ audio, limit, onPick }: {
+  audio: string; limit: number; onPick: (start: number, seconds: number) => void;
+}) {
+  const { lang } = useT();
+  const words = (es: string, en: string) => lang === "es" ? es : en;
+  const [open, setOpen] = useState(false);
+  const [selected, setSelected] = useState(0);
+  const { data, error, loading } = useAsync(() => open ? api.voicePauseCues(audio, limit) : Promise.resolve(null), [audio, limit, open]);
+  const cue = data?.cues[selected];
+  const player = useRef<HTMLAudioElement>(null);
+  const app = useApp();
+  const listen = async () => {
+    const element = player.current;
+    if (!element || !cue) return;
+    element.currentTime = cue.start_s;
+    try { await element.play(); }
+    catch (e) { if ((e as Error).name !== "AbortError") app.toast((e as Error).message, "bad"); }
+  };
+  return <>
+    <button className="btn xs ghost nodrag" onClick={() => { setSelected(0); setOpen(true); }}>
+      <AudioLines size={12} />{words("Por pausas", "By pauses")}
+    </button>
+    {open && createPortal(<Modal title={words("Tramos de voz", "Voice takes")} onClose={() => setOpen(false)}>
+      <div className="stack nodrag nowheel">
+        {loading && <p role="status">{words("Buscando pausas…", "Finding pauses…")}</p>}
+        {error && <p role="alert" className="bad">{error}</p>}
+        {data && !cue && <p>{words("No hay sonido con un segundo disponible para la toma.", "No sound with a full second available for a take.")}</p>}
+        {cue && data && <>
+          <p className="small muted">{words("Elige un tramo del audio original. Límite por toma", "Choose part of the original audio. Limit per take")} · {limit} s</p>
+          <label className="field">{words("Tramo", "Take")}
+            <select value={selected} onChange={e => setSelected(Number(e.target.value))}>
+              {data.cues.map((c, i) => <option key={i} value={i}>
+                {i + 1} · {c.start_s}–{c.end_s} s · {c.seconds} s{c.forced_start || c.forced_end ? " *" : ""}
+              </option>)}
+            </select>
+          </label>
+          {(cue.forced_start || cue.forced_end) && <p className="small" role="status">{words("* No hay pausa en uno de los cortes. Escucha el tramo antes de usarlo.", "* A cut falls outside a pause. Listen before using this take.")}</p>}
+          <audio key={selected} ref={player} src={fileUrl(audio) + `#t=${cue.start_s},${cue.end_s}`} controls preload="metadata" style={{ width: "100%" }}
+            onTimeUpdate={e => { if (e.currentTarget.currentTime >= cue.end_s) e.currentTarget.pause(); }}
+            onPlay={e => { const a = e.currentTarget; if (a.currentTime < cue.start_s || a.currentTime >= cue.end_s) a.currentTime = cue.start_s; }} />
+          <div className="row wrap">
+            <button className="btn" onClick={listen}><Play size={14} />{words("Escuchar tramo", "Listen to take")}</button>
+            <button className="btn primary" onClick={() => { onPick(cue.start_s, cue.seconds); setOpen(false); }}>
+              {words("Usar tramo", "Use take")}</button>
+          </div>
+        </>}
+      </div>
+    </Modal>, document.body)}
+  </>;
+}
+
 /** The sung lines of the song wired into a clip's audio (speech to text),
  * to start the lip sync on one line and last as long as it. */
-function LinePicker({ nodeId, onPick }: { nodeId: string; onPick: (start: number, seconds: number) => void }) {
+function LinePicker({ nodeId, limit, onPick }: { nodeId: string; limit: number; onPick: (start: number, seconds: number) => void }) {
   const { t } = useT();
   const app = useApp();
   const ctx = useContext(SpaceCtx);
@@ -379,6 +432,7 @@ function LinePicker({ nodeId, onPick }: { nodeId: string; onPick: (start: number
   };
   return (
     <span className="sp-lines">
+      {audio && <PausePicker key={`${audio}:${limit}`} audio={audio} limit={limit} onPick={onPick} />}
       <button className="btn xs ghost nodrag" onClick={() => (lines ? setLines(null) : load())} disabled={busy} title={t("spLinesHint")}>
         {busy ? <Loader2 size={12} className="spin" /> : <Captions size={12} />} {t("spLines")}
       </button>
@@ -386,7 +440,7 @@ function LinePicker({ nodeId, onPick }: { nodeId: string; onPick: (start: number
         <div className="sp-lines-menu nowheel nodrag">
           {lines.length === 0 && <div className="small muted" style={{ padding: 6 }}>{t("spLinesNone")}</div>}
           {lines.map((l, i) => (
-            <button key={i} onClick={() => { onPick(Math.max(0, +(l.start_s - 0.2).toFixed(2)), Math.min(19, Math.max(1, +(l.end_s - l.start_s + 0.5).toFixed(1)))); setLines(null); }}>
+            <button key={i} onClick={() => { onPick(Math.max(0, +(l.start_s - 0.2).toFixed(2)), Math.min(limit, Math.max(1, +(l.end_s - l.start_s + 0.5).toFixed(1)))); setLines(null); }}>
               <span className="mono small muted">{l.start_s.toFixed(1)}s</span> <span>{l.text}</span>
             </button>
           ))}
@@ -600,11 +654,13 @@ const SpaceNodeView = memo(function SpaceNodeView({ id, data: nd, selected }: No
           {!wired.has("audio") && <label className="sp-num">{t("spLength")}<input type="number" min={1} max={wired.has("motion") ? 5 : 20} step={0.1}
             value={data.seconds ?? (wired.has("motion") ? 3 : 5)} onChange={(e) => set({ seconds: Number(e.target.value) })} />s</label>}
           {wired.has("audio") && <>
-            <LinePicker nodeId={id} onPick={(start, secs) => set({ audio_start_s: start, seconds: secs })} />
-            <label className="sp-num" title={t("spAudioStartHint")}>{t("spFrom")}<input type="number" min={0} step={0.1} value={data.audio_start_s ?? 0}
+            <LinePicker nodeId={id}
+              limit={data.sing_engine === "infinitetalk" || (data.sing_engine !== "s2v" && ctx.videoEngines?.engines.some(e => e.id === "infinitetalk" && e.available)) ? 90 : 19}
+              onPick={(start, secs) => set({ audio_start_s: start, seconds: secs })} />
+            <label className="sp-num" title={t("spAudioStartHint")}>{t("spFrom")}<input type="number" min={0} step={0.01} value={data.audio_start_s ?? 0}
               onChange={(e) => set({ audio_start_s: Number(e.target.value) })} />s</label>
             <label className="sp-num" title={t("spSecondsHint")}>{t("spLength")}<input type="number" min={1}
-              max={data.sing_engine === "s2v" ? 19 : 90} step={0.1} value={data.seconds ?? 4.8}
+              max={data.sing_engine === "s2v" ? 19 : 90} step={0.01} value={data.seconds ?? 4.8}
               onChange={(e) => set({ seconds: Number(e.target.value) })} />s</label>
             <select value={data.sing_engine || "auto"} onChange={(e) => set({ sing_engine: e.target.value })} title={t("spSingEngineHint")}>
               <option value="auto">{t("spSingAuto")}</option>
