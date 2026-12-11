@@ -1988,6 +1988,49 @@
       }
     },
     {
+      "name": "studio_image_compare",
+      "description": "Compare two aligned images by 8-bit RGBA channels. Use the original first, then the candidate.\nOptionally give a box \"left,top,right,bottom\" (right/bottom exclusive) or mask_id of a regional\nedit of that original. Reuse the region across candidates. Preview marks changes inside in blue,\noutside in orange. Counts are exact, not a quality score.\n\nKeywords: image comparison, pixel delta, comparar imágenes, máscara, diferencias\n",
+      "inputSchema": {
+        "properties": {
+          "asset_id": {
+            "title": "Asset Id",
+            "type": "string"
+          },
+          "candidate_id": {
+            "title": "Candidate Id",
+            "type": "string"
+          },
+          "box": {
+            "default": "",
+            "title": "Box",
+            "type": "string"
+          },
+          "mask_id": {
+            "default": "",
+            "title": "Mask Id",
+            "type": "string"
+          },
+          "preview": {
+            "default": false,
+            "title": "Preview",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "asset_id",
+          "candidate_id"
+        ],
+        "title": "studio_image_compareArguments",
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
       "name": "studio_regional_edit",
       "description": "Edit only a region of an image. Pass box [left, top, right, bottom] or quad [top-left,\ntop-right, bottom-right, bottom-left] in source pixels. clip_polygon can cut the mask around\nocclusions. feather_px fades inward. Mode qwen takes prompt and optional reference_asset_ids\n(<image1> is the source); mode paste projects drawing_asset_id into the quad, with clockwise\nrotation. contrast controls pigment luminance and saturation controls its colour relative to the\ndestination paper. Both default to 1, retaining the drawing's tonal strength and colour.\nPoll with studio_job. The result has a mask URL, SHA-256 hashes and exterior pixel checks.\nUndo through the agent session or put the derived image in studio_trash. The source is retained.\n\nKeywords: regional edit, Qwen, mask, perspective, project drawing, paste ink, edición regional, máscara, perspectiva, pegar dibujo, tinta\n",
       "inputSchema": {

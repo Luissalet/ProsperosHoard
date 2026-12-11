@@ -46,6 +46,7 @@ Usos típicos:
 - Imagen a vídeo con Wan 2.2 (TI2V 5B, I2V 14B), SVD y LTX 2.3 (con refinado 2x opcional y control de estructura); transferencia de movimiento, sincronía labial (voz y canto largo) y clips de primer a último fotograma.
 - Rehacer un tramo de un clip (Wan VACE), editar un clip entero desde una instrucción, suavizar clips a más fps y revisar el movimiento con comprobaciones técnicas y un modelo de visión opcional.
 - Con audio conectado a un nodo de vídeo, **Por pausas** busca tramos en el equipo. Escucha uno y aplica su inicio y duración a la sincronía labial. Un asterisco indica cortes fuera de una pausa.
+- Selecciona en la biblioteca un original y una o dos variantes. **Comparar imágenes** permite deslizar la división y localizar qué píxeles cambian dentro y fuera de la misma zona.
 - Lienzos de nodos (Spaces) con conexiones tipadas y coloreadas para imágenes, clips, canciones, reparto, capas y asistentes, con deshacer y biblioteca de nodos acoplada. Marca entradas y salidas para ejecutar un grafo como formulario o expórtalo como técnica reutilizable.
 - Planos gráficos dibujados por código (rótulo de título, letra cinética, tercio inferior, cierre), escenas Manim, animaciones HTML exportadas a H.264 con sonido generado, películas QR, vídeos promocionales de una página web y grabaciones de recorrido de un sitio.
 - Vídeos explicativos con escenas, narración y diagramas importados; composición de imagen con cajas de objetos y texto.
@@ -142,7 +143,7 @@ El catálogo se puede consultar antes de activar los módulos. Las respuestas su
 | Estado y servicios | `studio_status`, `studio_services`, `studio_service_start`, `studio_service_stop`, `studio_gpu_memory` |
 | Proyectos y reparto | `studio_projects`, `studio_create_project`, `studio_project_update`, `studio_delete_project`, `studio_cast`, `cast_import_character`, `studio_project_brief` (la ficha del proyecto en Markdown), `studio_family_references`, `studio_project_from_reference`, `studio_project_publish` |
 | Módulos y proyectos audiovisuales | `studio_modules`, `studio_module_set`, `audiovisual_objects`, `audiovisual_projects`, `studio_project_create`, `studio_project_transfer` |
-| Imágenes | `studio_generate_image`, `studio_edit_image`, `studio_regional_edit`, `studio_review_character_key`, `studio_outpaint`, `studio_reframe`, `studio_prompt_enhance`, `studio_cinema`, `workflow_preflight` |
+| Imágenes | `studio_generate_image`, `studio_edit_image`, `studio_image_compare`, `studio_regional_edit`, `studio_review_character_key`, `studio_outpaint`, `studio_reframe`, `studio_prompt_enhance`, `studio_cinema`, `workflow_preflight` |
 | Vídeo y clips | `studio_video_engines`, `studio_animate`, `studio_retake`, `studio_clip_edit`, `studio_interpolate`, `studio_review_clip`, `studio_video_frames`, `studio_spaces`, `studio_graphic_shot`, `studio_graphic_render`, `manim_*` |
 | Audio y voz | `studio_compose`, `studio_analyze_audio`, `studio_time_lyrics`, `studio_stems`, `studio_voice`, `voice_*` (motores, crear, listar, hablar, transcribir, audiolibro, doblaje, repetir palabras) |
 | Diseño | `studio_design`, `studio_photocard_set`, `studio_board`, `studio_style_cards` |

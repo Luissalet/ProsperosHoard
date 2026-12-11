@@ -3,6 +3,7 @@ import { Download, FolderInput, Images, RotateCcw, Search, Trash2, Upload } from
 import { api, type Asset, type TrashItem } from "../api";
 import { useT } from "../i18n";
 import { AssetTile, ConfirmButton, Empty, Modal, useApp, useDebounced } from "../components/ui";
+import { CompareImages } from "../components/CompareImages";
 import { useDeleteAssets } from "../components/useDeleteAssets";
 import { LinkDownload } from "../components/LinkDownload";
 import { assetName, kindName, sourceName } from "../messages";
@@ -29,6 +30,8 @@ export function LibraryView() {
   const [path, setPath] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
   const [picked, setPicked] = useState<string[] | null>(null);
+  const [comparison, setComparison] = useState<Asset[]>([]);
+  const selection = (picked || []).map(id => items.find(a => a.id === id)).filter((a): a is Asset => a?.kind === "image");
   const [showTrash, setShowTrash] = useState(false);
   const [trash, setTrash] = useState<TrashItem[]>([]);
   const del = useDeleteAssets();
@@ -116,6 +119,9 @@ export function LibraryView() {
       <div className="page-head">
         <div><h1>{t("libraryTitle")}</h1></div>
         <div className="actions">
+          {selection.length === picked?.length && [2, 3].includes(selection.length) &&
+            <button className="btn" onClick={() => setComparison(selection)}>
+              <Images size={16} />{lang === "es" ? "Comparar imágenes" : "Compare images"}</button>}
           {picked && picked.length > 0 && (
             <button className="btn danger" onClick={async () => { await del.remove(picked); setPicked([]); }}>
               <Trash2 size={16} /> {t("deleteSelected", { n: picked.length })}</button>
@@ -196,6 +202,7 @@ export function LibraryView() {
           {next !== null && <div style={{ textAlign: "center", marginTop: 16 }}><button className="btn" disabled={loading || query !== dq} onClick={more}>{t("loadMore")}</button></div>}
         </>
       )}
+      {comparison.length > 0 && <CompareImages images={comparison} onClose={() => setComparison([])} />}
       {linkOpen && (
         <Modal title={t("dlTitle")} onClose={() => setLinkOpen(false)} wide>
           <p className="small muted">{t("dlHint")}</p>

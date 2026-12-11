@@ -4,6 +4,12 @@ import { errorText } from "./messages";
 
 export type Kind = "image" | "video" | "audio" | "lyrics" | "font" | "layout";
 
+export interface ImageComparison {
+  width: number; height: number; changed_pixels: number; changed_box: number[] | null;
+  inside_pixels: number; inside_changed_pixels: number; outside_pixels: number; outside_changed_pixels: number;
+  _image: { data: string; mime: string };
+}
+
 export interface QrScene { payload: string; duration_s: number; caption: string }
 export interface QrReport {
   verified: boolean; checked_frames: number; expected_frames: number; undecodable_frames: number;
@@ -1575,6 +1581,10 @@ export const api = {
 
   assets: (pid: string, params: Record<string, string | number | boolean | undefined> = {}) =>
     request<Paged<Asset>>("GET", `/generation/api/projects/${pid}/assets${q(params)}`),
+  compareImages: (id: string, candidate: string, box: string, mask: string) =>
+    request<ImageComparison>("GET", `/generation/api/assets/${encodeURIComponent(id)}/image-comparison${q({
+      candidate_id: candidate, box: box || undefined, mask_id: mask || undefined, preview: true,
+    })}`),
   asset: (id: string) => request<Asset>("GET", `/generation/api/assets/${encodeURIComponent(id)}`),
   updateAsset: (id: string, patch: Partial<Pick<Asset, "tags" | "rating" | "favourite" | "notes" | "name">>) =>
     request<Asset>("PATCH", `/generation/api/assets/${id}`, patch),

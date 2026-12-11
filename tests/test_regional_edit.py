@@ -50,6 +50,12 @@ def test_regional_edit_preserves_exterior_and_has_verified_receipt(client, fake_
     mask = c.get(receipt["mask_url"])
     assert mask.status_code == 200
     alpha = np.asarray(Image.open(io.BytesIO(mask.content)))
+    args_compare = {"asset_id": source, "candidate_id": asset_id, "mask_id": asset_id}
+    compared = c.get("/api/agent/studio_image_compare", params=args_compare)
+    assert compared.status_code == 200, compared.text
+    assert compared.json()["inside_pixels"] == np.count_nonzero(alpha)
+    assert compared.json()["outside_changed_pixels"] == 0
+    assert c.get("/api/agent/studio_image_compare", params={**args_compare, "asset_id": reference}).status_code == 400
     output = np.asarray(Image.open(io.BytesIO(data)))
     original = np.asarray(base)
     assert np.array_equal(output[alpha == 0], original[alpha == 0])
@@ -90,3 +96,38 @@ def test_invalid_or_empty_geometry_is_rejected(args):
 def test_box_uses_exclusive_right_and_bottom_pixel_edges():
     region = regional_edit.Region.create((10, 10), box=(1, 2, 7, 6))
     assert region.mask((10, 10)).getbbox() == (1, 2, 7, 6)
+
+
+def test_image_compare_on_two_variants_uses_the_same_box_and_all_channels(client):
+    import base64
+
+    c, app, folder = client
+    pid = app.state.store.create_project("Variants")["id"]
+    image = Image.new("RGBA", (80, 60), (25, 30, 45, 255))
+    original = _import(c, folder, pid, "base.png", image)
+    image.putpixel((39, 29), (10, 0, 0, 255))
+    first = _import(c, folder, pid, "edit.png", image)
+    image.putpixel((40, 30), (25, 30, 45, 254))  # alpha only
+    other = _import(c, folder, pid, "outside.png", image)
+    url = f"/api/assets/{original}/image-comparison"
+    for idx, candidate in enumerate([first, other]):
+        params = {"candidate_id": candidate, "box": "20,10,40,30", "preview": True}
+        human = c.get(url, params=params)
+        assert human.status_code == 200, human.text
+        result = human.json()
+        assert c.get("/api/agent/studio_image_compare", params={"asset_id": original, **params}).json() == result
+        assert result["inside_pixels"] == 400 and result["inside_changed_pixels"] == 1
+        assert result["outside_pixels"] == 4400 and result["outside_changed_pixels"] == idx
+        assert result["changed_box"] == [39, 29, 40 + idx, 30 + idx]
+        preview = Image.open(io.BytesIO(base64.b64decode(result["_image"]["data"])))
+        assert preview.getpixel((39, 29)) == (83, 200, 244)
+        if idx:
+            assert preview.getpixel((40, 30)) == (255, 117, 78)
+    for box in ["0,1,1,1", "-1,0,2,2", "0,0,81,60", "1,2,3", "x"]:
+        assert c.get(url, params={"candidate_id": first, "box": box}).status_code == 400
+    small = _import(c, folder, pid, "small.png", image.resize((40, 30)))
+    assert c.get(url, params={"candidate_id": small}).status_code == 400
+    unchanged = c.get(url, params={"candidate_id": original}).json()
+    assert unchanged["changed_pixels"] == 0 and unchanged["changed_box"] is None
+    assert "_image" not in unchanged
+    assert c.get(f"/api/assets/{original}/file").content == _image_bytes(Image.new("RGBA", (80, 60), (25, 30, 45, 255)))

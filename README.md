@@ -29,6 +29,7 @@ Typical uses:
 
 **Projects and cast**
 - In Editing, switch between the preview, tools and inspector on narrow screens.
+- Select an original and one or two edited images in the library. **Compare images** shows a split view and a map of changes inside and outside the same selection.
 - Find projects by name or brief and open their overview. The project card opens a Markdown brief with the cast, boards and cuts. Reuse its brief in a new project or open a cut directly in Editing.
 - Receive production dossiers as drafts with the original context, approved references and details to preserve.
 - Projects, characters (look prompt, negative, palette, canonical reference, voice), places and objects, ordered groups and style presets.
@@ -142,7 +143,7 @@ Tool discovery works before either module is enabled. Results generally return I
 | Status and services | `studio_status`, `studio_services`, `studio_service_start`, `studio_service_stop`, `studio_gpu_memory` |
 | Projects and cast | `studio_projects`, `studio_create_project`, `studio_project_update`, `studio_delete_project`, `studio_cast`, `cast_import_character`, `studio_project_brief` (the project card as Markdown), `studio_family_references`, `studio_project_from_reference`, `studio_project_publish` |
 | Modules and audiovisual projects | `studio_modules`, `studio_module_set`, `audiovisual_objects`, `audiovisual_projects`, `studio_project_create`, `studio_project_transfer` |
-| Images | `studio_generate_image`, `studio_edit_image`, `studio_regional_edit`, `studio_review_character_key`, `studio_outpaint`, `studio_reframe`, `studio_prompt_enhance`, `studio_cinema`, `workflow_preflight` |
+| Images | `studio_generate_image`, `studio_edit_image`, `studio_image_compare`, `studio_regional_edit`, `studio_review_character_key`, `studio_outpaint`, `studio_reframe`, `studio_prompt_enhance`, `studio_cinema`, `workflow_preflight` |
 | Video and clips | `studio_video_engines`, `studio_animate`, `studio_retake`, `studio_clip_edit`, `studio_interpolate`, `studio_review_clip`, `studio_video_frames`, `studio_spaces`, `studio_graphic_shot`, `studio_graphic_render`, `manim_*` |
 | Audio and voice | `studio_compose`, `studio_analyze_audio`, `studio_time_lyrics`, `studio_stems`, `studio_voice`, `voice_*` (engines, create, list, speak, transcribe, audiobook, dub, retake words) |
 | Design | `studio_design`, `studio_photocard_set`, `studio_board`, `studio_style_cards` |

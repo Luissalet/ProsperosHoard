@@ -3803,6 +3803,32 @@ def create_app(data_dir: Path, static_dir: Optional[Path] = None, port: int = 88
         filename = _download_name(asset, path) if download else None
         return FileResponse(path, media_type=asset.get("mime") or mimetypes.guess_type(path.name)[0], filename=filename)
 
+    @app.get("/api/assets/{asset_id}/image-comparison")
+    @app.get("/api/agent/studio_image_compare")
+    def image_compare(asset_id: str, candidate_id: str, box: str = "", mask_id: str = "", preview: bool = False):
+        """Compare two aligned images, inside and outside a region, without creating an asset.
+
+        Keywords: image comparison, pixel delta, comparar imágenes, máscara, diferencias.
+        """
+        def source(key: str):
+            item = store.get_asset(key)
+            if item["kind"] != "image":
+                raise ValueError("Choose images / Elige imágenes")
+            return item, _asset_path(store, item["file_path"])
+
+        original = source(asset_id)[1].read_bytes()
+        candidate = source(candidate_id)[1].read_bytes()
+        mask = None
+        if mask_id:
+            item, path = source(mask_id)
+            receipt = (item.get("recipe") or {}).get("regional_edit") or {}
+            inputs = receipt.get("inputs") or []
+            if not inputs or inputs[0].get("asset_id") != asset_id or inputs[0].get("sha256") != regional_edit.sha256(original):
+                raise ValueError("Mask belongs to a different source / La máscara no pertenece a este original")
+            mask = regional_edit.extract_mask(path, receipt["mask_sha256"])
+        return {"asset_id": asset_id, "candidate_id": candidate_id, "mask_id": mask_id or None, "box": box or None,
+                **regional_edit.compare(original, candidate, box, mask, preview)}
+
     @app.get("/api/assets/{asset_id}/regional-mask")
     def asset_regional_mask(asset_id: str):
         asset = store.get_asset(asset_id)

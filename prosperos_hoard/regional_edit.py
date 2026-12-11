@@ -10,7 +10,7 @@ import math
 from dataclasses import dataclass
 
 import numpy as np
-from PIL import Image, ImageChops, PngImagePlugin
+from PIL import Image, ImageChops, ImageOps, PngImagePlugin
 from scipy.ndimage import distance_transform_edt, gaussian_filter
 
 TEMPLATE = "qwen21_edit"
@@ -155,6 +155,53 @@ def transfer_drawing(base, drawing, region, rotation, contrast, saturation):
     return Image.fromarray(np.rint(np.clip(colored, 0, 255)).astype(np.uint8))
 
 
+def compare(original: bytes, candidate: bytes, box: str = "", mask_png: bytes | None = None,
+            preview: bool = False) -> dict:
+    """Compare decoded, display-oriented 8-bit channels on the same pixel grid."""
+    base = ImageOps.exif_transpose(open_image(original)).convert("RGBA")
+    other = ImageOps.exif_transpose(open_image(candidate)).convert("RGBA")
+    if base.size != other.size:
+        raise ValueError("Choose images of the same size / Elige imágenes del mismo tamaño")
+    w, h = base.size
+    if mask_png is not None:
+        if box:
+            raise ValueError("Choose a mask or a box, not both / Elige máscara o recuadro")
+        with Image.open(io.BytesIO(mask_png)) as image:
+            mask = image.convert("L").point([0] + [255] * 255)
+        if mask.size != base.size:
+            raise ValueError("Mask dimensions do not match / La máscara no coincide")
+    elif box:
+        edges = [int(x) for x in box.split(",")]
+        if len(edges) != 4 or not (0 <= edges[0] < edges[2] <= w and 0 <= edges[1] < edges[3] <= h):
+            raise ValueError("Use left,top,right,bottom within bounds / Revisa los límites del recuadro")
+        mask = Image.new("L", base.size)
+        mask.paste(255, tuple(edges))
+    else:
+        mask = Image.new("L", base.size, 255)
+    changed = _channel_delta(base, other).point([0] + [255] * 255)
+    inside = ImageChops.multiply(changed, mask)
+    changed_count = changed.histogram()[255]
+    inside_changed = inside.histogram()[255]
+    inside_count = mask.histogram()[255]
+    result = {"width": w, "height": h, "changed_pixels": changed_count, "changed_box": changed.getbbox(),
+              "inside_pixels": inside_count, "inside_changed_pixels": inside_changed,
+              "outside_pixels": w*h - inside_count, "outside_changed_pixels": changed_count - inside_changed}
+    if preview:
+        heat = Image.new("RGB", base.size, "#12131a")
+        heat.paste("#ff754e", mask=changed)
+        heat.paste("#53c8f4", mask=inside)
+        heat.thumbnail((1200, 1200))
+        result["_image"] = {"mime": "image/png", "data": base64.b64encode(png(heat)).decode("ascii")}
+    return result
+
+
+def _channel_delta(base, result):
+    changed = Image.new("L", base.size)
+    for band in ImageChops.difference(base, result).split():
+        changed = ImageChops.lighter(changed, band)
+    return changed
+
+
 def finish(base, candidate, region, receipt):
     result = base.copy()
     patch = candidate.convert("RGB")
@@ -164,10 +211,7 @@ def finish(base, candidate, region, receipt):
     mask = region.mask(base.size)
     # Compare all decoded channels, including invisible RGB and alpha.
     outside = mask.point([255] + [0] * 255)
-    changed = Image.new("L", base.size)
-    for band in ImageChops.difference(base, result).split():
-        changed = ImageChops.lighter(changed, band)
-    count = ImageChops.multiply(changed, outside).histogram()
+    count = ImageChops.multiply(_channel_delta(base, result), outside).histogram()
     outside_count = mask.histogram()[0]
     mask_bytes = png(mask)
     info = PngImagePlugin.PngInfo()

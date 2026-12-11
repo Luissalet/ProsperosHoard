@@ -666,6 +666,25 @@ def studio_edit_image(
     return _with_preview(_call("POST", "/api/agent/studio_edit_image", json=body), include_image)
 
 
+@tool(ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False))
+def studio_image_compare(asset_id: str, candidate_id: str, box: str = "", mask_id: str = "",
+                         preview: bool = False) -> Any:
+    """Compare two aligned images by 8-bit RGBA channels. Use the original first, then the candidate.
+    Optionally give a box "left,top,right,bottom" (right/bottom exclusive) or mask_id of a regional
+    edit of that original. Reuse the region across candidates. Preview marks changes inside in blue,
+    outside in orange. Counts are exact, not a quality score.
+
+    Keywords: image comparison, pixel delta, comparar imágenes, máscara, diferencias
+    """
+    result = _call("GET", "/api/agent/studio_image_compare",
+                   params={"asset_id": asset_id, "candidate_id": candidate_id, "box": box, "mask_id": mask_id,
+                           "preview": preview})
+    picture = result.pop("_image", None)
+    if picture:
+        return [result, Image(data=base64.b64decode(picture["data"]), format="png")]
+    return result
+
+
 @tool(ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False))
 def studio_regional_edit(
     asset_id: str, mode: Literal["qwen", "paste"],
