@@ -29,6 +29,19 @@ export interface SpatialItem { id: string; kind: "object" | "text"; caption: str
 export interface SpatialDocument { format: "prospero.composition/1"; width: number; height: number; caption: string; items: SpatialItem[] }
 export interface SpatialSource { id: string; project_id: string; name: string; parent_id: string | null; document: SpatialDocument }
 
+export interface PixelEffectParams {
+  effect: "rift" | "flame" | "bloom";
+  palette: "tide" | "sunset" | "iris";
+  size: number; frames: number; fps: number; seed: number;
+}
+
+export interface PixelEffectResult {
+  _image?: { data: string };
+  asset_id?: string;
+  pack_url?: string;
+  meta: { columns: number; duration_ms: number; size: { w: number; h: number } };
+}
+
 export interface Recipe {
   operation?: string;
   backend?: string;
@@ -1581,6 +1594,8 @@ export const api = {
 
   assets: (pid: string, params: Record<string, string | number | boolean | undefined> = {}) =>
     request<Paged<Asset>>("GET", `/generation/api/projects/${pid}/assets${q(params)}`),
+  pixelEffect: (project: string, params: PixelEffectParams, save = false) =>
+    request<PixelEffectResult>("POST", "/generation/api/pixel-effects", { project, ...params, save, include_image: !save }),
   compareImages: (id: string, candidate: string, box: string, mask: string) =>
     request<ImageComparison>("GET", `/generation/api/assets/${encodeURIComponent(id)}/image-comparison${q({
       candidate_id: candidate, box: box || undefined, mask_id: mask || undefined, preview: true,

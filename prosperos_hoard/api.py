@@ -18,6 +18,7 @@ import sqlite3
 import subprocess
 import sys
 import time
+from tempfile import TemporaryDirectory
 from pathlib import Path
 from typing import Any, Callable, Literal, Optional, Union
 
@@ -30,7 +31,7 @@ from starlette.concurrency import run_in_threadpool
 
 from . import __version__
 from . import mv_planner
-from . import media_download
+from . import media_download, pixel_effects
 from . import animatic as animatic_mod
 from . import audio as audio_mod
 from . import charkit
@@ -365,6 +366,18 @@ class ComposePromptBody(BaseModel):
     style: Optional[str] = None
     engine: Optional[str] = None   # the engine the render will use: on "qwen21" places/props add their images
     references: int = 0            # how many reference images the call brings (they number first)
+
+
+class PixelEffectBody(BaseModel, extra="forbid"):
+    project: str
+    effect: Literal["rift", "flame", "bloom"] = "rift"
+    palette: Literal["tide", "sunset", "iris"] = "tide"
+    size: Literal[32, 48, 64, 96, 128] = 64
+    frames: Literal[8, 12, 16, 24, 32] = 16
+    fps: int = Field(12, ge=4, le=30, strict=True)
+    seed: int = Field(42, ge=0, le=4294967295, strict=True)
+    save: bool = Field(False, strict=True)
+    include_image: bool = False
 
 
 class GenerateImageBody(BaseModel):
@@ -3820,6 +3833,42 @@ def create_app(data_dir: Path, static_dir: Optional[Path] = None, port: int = 88
         path = _asset_path(store, asset["file_path"])
         filename = _download_name(asset, path) if download else None
         return FileResponse(path, media_type=asset.get("mime") or mimetypes.guess_type(path.name)[0], filename=filename)
+
+    @app.post("/api/pixel-effects")
+    def pixel_effect(body: PixelEffectBody):
+        store.get_project(body.project)
+        params = body.model_dump(exclude={"project", "save", "include_image"})
+        data, recipe = pixel_effects.render(params)
+        reply = {"recipe": recipe, **pixel_effects.layout(body.size, body.frames, body.fps)}
+        if body.include_image:
+            reply["_image"] = {"mime": "image/png", "data": base64.b64encode(data).decode("ascii")}
+        if body.save:
+            with TemporaryDirectory(prefix="pixel-effect-") as tmp:
+                path = Path(tmp) / f"{body.effect}-{body.palette}-{body.seed}.png"
+                path.write_bytes(data)
+                asset = engine.import_asset(store, body.project, path, recipe=recipe, source="generated",
+                                            tags=["pixel-art", body.effect])
+            reply["asset_id"] = asset["id"]
+            reply["pack_url"] = f"/generation/api/assets/{asset['id']}/pixel-pack"
+        return reply
+
+    @app.post("/api/agent/studio_pixel_effect")
+    def agent_pixel_effect(body: PixelEffectBody):
+        """Draw a pixel art loop and optionally save its transparent atlas. Efectos pixel art.
+
+        Keywords: sprites, pixel art, atlas, transparencia, animación.
+        """
+        return agent("studio_pixel_effect", f"{body.project}:{body.effect}:{body.seed}", lambda: pixel_effect(body))
+
+    @app.get("/api/assets/{asset_id}/pixel-pack")
+    def pixel_pack(asset_id: str):
+        asset = store.get_asset(asset_id)
+        recipe = asset.get("recipe") or {}
+        if recipe.get("operation") != "pixel_effect" or recipe.get("version") != 1:
+            raise ValueError("Choose a pixel effect / Elige un efecto pixel art")
+        data = _asset_path(store, asset["file_path"]).read_bytes()
+        return Response(pixel_effects.pack(data, recipe), media_type="application/zip",
+                        headers={"Content-Disposition": f'attachment; filename="sprites-{asset_id}.zip"'})
 
     @app.get("/api/assets/{asset_id}/image-comparison")
     @app.get("/api/agent/studio_image_compare")

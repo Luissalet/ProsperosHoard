@@ -666,6 +666,28 @@ def studio_edit_image(
     return _with_preview(_call("POST", "/api/agent/studio_edit_image", json=body), include_image)
 
 
+@tool(ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False))
+def studio_pixel_effect(project: str, effect: Literal["rift", "flame", "bloom"] = "rift",
+                        palette: Literal["tide", "sunset", "iris"] = "tide", size: Literal[32, 48, 64, 96, 128] = 64,
+                        frames: Literal[8, 12, 16, 24, 32] = 16, fps: int = 12, seed: int = 42,
+                        save: bool = False, include_image: bool = False) -> Any:
+    """Draw a pixel art loop and optionally save its transparent atlas. Efectos pixel art.
+
+    Use 4–30 fps and a seed from 0 to 4294967295. include_image returns a PNG atlas preview.
+    save creates a new project image and returns a ZIP link with atlas, timed JSON, APNG and individual frames.
+
+    Keywords: sprites, pixel art, atlas, transparencia, animación.
+    """
+    result = _call("POST", "/api/agent/studio_pixel_effect", json={
+        "project": project, "effect": effect, "palette": palette, "size": size, "frames": frames,
+        "fps": fps, "seed": seed, "save": save, "include_image": include_image,
+    })
+    picture = result.pop("_image", None)
+    if picture:
+        return [result, Image(data=base64.b64decode(picture["data"]), format="png")]
+    return result
+
+
 @tool(ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False))
 def studio_image_compare(asset_id: str, candidate_id: str, box: str = "", mask_id: str = "",
                          preview: bool = False) -> Any:

@@ -7240,6 +7240,100 @@
       }
     },
     {
+      "name": "studio_pixel_effect",
+      "description": "Draw a pixel art loop and optionally save its transparent atlas. Efectos pixel art.\n\nUse 4–30 fps and a seed from 0 to 4294967295. include_image returns a PNG atlas preview.\nsave creates a new project image and returns a ZIP link with atlas, timed JSON, APNG and individual frames.\n\nKeywords: sprites, pixel art, atlas, transparencia, animación.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "title": "Project",
+            "type": "string"
+          },
+          "effect": {
+            "default": "rift",
+            "enum": [
+              "rift",
+              "flame",
+              "bloom"
+            ],
+            "title": "Effect",
+            "type": "string"
+          },
+          "palette": {
+            "default": "tide",
+            "enum": [
+              "tide",
+              "sunset",
+              "iris"
+            ],
+            "title": "Palette",
+            "type": "string"
+          },
+          "size": {
+            "default": 64,
+            "enum": [
+              32,
+              48,
+              64,
+              96,
+              128
+            ],
+            "title": "Size",
+            "type": "integer"
+          },
+          "frames": {
+            "default": 16,
+            "enum": [
+              8,
+              12,
+              16,
+              24,
+              32
+            ],
+            "title": "Frames",
+            "type": "integer"
+          },
+          "fps": {
+            "default": 12,
+            "maximum": 30,
+            "minimum": 4,
+            "title": "Fps",
+            "type": "integer"
+          },
+          "seed": {
+            "default": 42,
+            "maximum": 4294967295,
+            "minimum": 0,
+            "title": "Seed",
+            "type": "integer"
+          },
+          "save": {
+            "default": false,
+            "title": "Save",
+            "type": "boolean"
+          },
+          "include_image": {
+            "default": false,
+            "title": "Include Image",
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 300,
+            "description": "Required. Why you are making this change, in one sentence the person can read in the history (3-300 characters)."
+          }
+        },
+        "required": [
+          "project",
+          "reason"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": false
+      }
+    },
+    {
       "name": "studio_image_compare",
       "description": "Compare two aligned images by 8-bit RGBA channels. Use the original first, then the candidate.\nOptionally give a box \"left,top,right,bottom\" (right/bottom exclusive) or mask_id of a regional\nedit of that original. Reuse the region across candidates. Preview marks changes inside in blue,\noutside in orange. Counts are exact, not a quality score.\n\nKeywords: image comparison, pixel delta, comparar imágenes, máscara, diferencias",
       "inputSchema": {

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { Download, FolderInput, Images, RotateCcw, Search, Trash2, Upload } from "lucide-react";
+import { Download, FolderInput, Images, Sparkles, RotateCcw, Search, Trash2, Upload } from "lucide-react";
 import { api, type Asset, type TrashItem } from "../api";
 import { useT } from "../i18n";
 import { AssetTile, ConfirmButton, Empty, Modal, useApp, useDebounced } from "../components/ui";
+import { PixelEffect } from "../components/PixelEffect";
 import { CompareImages } from "../components/CompareImages";
 import { useDeleteAssets } from "../components/useDeleteAssets";
 import { LinkDownload } from "../components/LinkDownload";
@@ -30,6 +31,7 @@ export function LibraryView() {
   const [path, setPath] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
   const [picked, setPicked] = useState<string[] | null>(null);
+  const [pixel, setPixel] = useState<{ source?: Asset } | null>(null);
   const [comparison, setComparison] = useState<Asset[]>([]);
   const selection = (picked || []).map(id => items.find(a => a.id === id)).filter((a): a is Asset => a?.kind === "image");
   const [showTrash, setShowTrash] = useState(false);
@@ -119,6 +121,11 @@ export function LibraryView() {
       <div className="page-head">
         <div><h1>{t("libraryTitle")}</h1></div>
         <div className="actions">
+          {!picked && !showTrash && <button className="btn" onClick={() => setPixel({})}>
+            <Sparkles size={16} />{lang === "es" ? "Efecto pixel art" : "Pixel art effect"}</button>}
+          {picked?.length === 1 && selection[0]?.recipe?.operation === "pixel_effect" &&
+            <button className="btn" onClick={() => setPixel({ source: selection[0] })}>
+              <Sparkles size={16} />{lang === "es" ? "Editar efecto" : "Edit effect"}</button>}
           {selection.length === picked?.length && [2, 3].includes(selection.length) &&
             <button className="btn" onClick={() => setComparison(selection)}>
               <Images size={16} />{lang === "es" ? "Comparar imágenes" : "Compare images"}</button>}
@@ -202,6 +209,7 @@ export function LibraryView() {
           {next !== null && <div style={{ textAlign: "center", marginTop: 16 }}><button className="btn" disabled={loading || query !== dq} onClick={more}>{t("loadMore")}</button></div>}
         </>
       )}
+      {pixel && <PixelEffect source={pixel.source} onClose={() => setPixel(null)} />}
       {comparison.length > 0 && <CompareImages images={comparison} onClose={() => setComparison([])} />}
       {linkOpen && (
         <Modal title={t("dlTitle")} onClose={() => setLinkOpen(false)} wide>

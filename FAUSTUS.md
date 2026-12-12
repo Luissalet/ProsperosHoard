@@ -4,6 +4,12 @@
 
 With Generation enabled, use `studio_spaces` with a video node, `start` image and `audio` edges and `data.sing_engine="flashhead"`. Set `audio_start_s`, `seconds` (1–90) and an optional seed. Inspect the returned video in the project. This [local portrait](docs/portrait.md) uses the centered face and voice only. Leave auto selected for the standard engines.
 
+## Pixel art effects / Efectos pixel art
+
+Call `studio_pixel_effect` or POST `/generation/api/pixel-effects` with `{"project":"<id>","effect":"rift","palette":"tide","size":64,"frames":16,"fps":12,"seed":42,"include_image":true}`. Use `rift`, `flame` or `bloom`, any of `tide`, `sunset`, `iris`, tile size 32/48/64/96/128, frame count 8/12/16/24/32, 4–30 fps and a 32-bit unsigned seed. The default preview writes no project asset. Add `save=true` to create a new RGBA PNG image. Read `asset_id` and GET `pack_url` for the ZIP.
+
+The ZIP contains `atlas.png`, `animation.png` (APNG), `frames/frame-NN.png` and `atlas.json`. Read `frames` in list order. Coordinates start at the top left, `frame` gives x, y, w and h in pixels, and `duration` is the frame time in milliseconds. Use nearest-neighbour scaling. Pass `recipe.params` with the project ID to repeat the effect. Each save creates a fresh asset.
+
 ## Editable reference video / Montaje por capas
 
 Call `edit_command` with `{"project":"<project-id>","command":"reference_layers","args":{"media":"<video-id>"},"preview":true}` or POST the same body without `project` to `/editing/api/projects/{id}/command`. For editable titles add either `args.srt` (the UTF-8 text, not a path) or `args.transcript=true` (existing segments). If `done=false`, wait for the requested scene analysis and repeat. Check `summary.cuts_ms` in source time and `summary.start_ms` in project time. Apply with the same inputs, `preview=false` and `args.expected` set to the preview's `summary.token`. A changed montage or cut plan requires a fresh preview. The new shots are muted and the first audio stream, when present, stays continuous on a separate track. One undo removes the insertion.

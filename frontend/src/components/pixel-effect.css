@@ -1,0 +1,47 @@
+.pxfx {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 20px;
+}
+.pxfx-stage {
+  --tile-a: #17141e;
+  --tile-b: #211d2b;
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: repeating-conic-gradient(var(--tile-a) 0% 25%, var(--tile-b) 25% 50%) 0 0 / 24px 24px;
+}
+.pxfx-stage.light { --tile-a: #eee; --tile-b: #ddd; }
+.pxfx-stage > div { image-rendering: pixelated; aspect-ratio: 1; width: 100%; }
+.pxfx-stage > button { position: absolute; bottom: 8px; right: 8px; opacity: .85; }
+.pxfx-play { margin-top: 8px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.pxfx-play input { flex: 1; min-width: 0; }
+.pxfx-play span { min-width: 46px; text-align: right; }
+.pxfx-controls { display: grid; gap: 15px; border: 0; margin: 0; padding: 0; min-width: 0; }
+.pxfx-controls .field { min-width: 0; }
+.pxfx-controls .field input, .pxfx-controls .field select { min-width: 0; width: 100%; }
+.pxfx-controls .muted { font-size: 12px; line-height: 1.45; }
+.pxfx-group { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.pxfx-group button, .pxfx-strip button {
+  display: grid; place-items: center; gap: 7px; padding: 10px 0;
+  border: 1px solid var(--border); border-radius: 8px;
+  background: var(--surface); color: var(--text); font-size: 12px; cursor: pointer;
+}
+.pxfx-group button[aria-pressed=true], .pxfx-strip button[aria-pressed=true] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.pxfx-group button:hover, .pxfx-strip button:hover { border-color: var(--text); }
+.pxfx-group button span { display: flex; border-radius: 3px; overflow: hidden; }
+.pxfx-group i { width: 14px; height: 14px; }
+.pxfx-strip { margin-top: 13px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.pxfx-strip > div + div { margin-top: 7px; display: grid; grid-template-columns: repeat(16, 1fr); gap: 3px; }
+.pxfx-strip button { aspect-ratio: 1; image-rendering: pixelated; background-color: #1d1927; border-radius: 4px; padding: 0; }
+@media (max-width: 640px) {
+  .pxfx { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .pxfx-stage { width: min(100%, 210px); margin-inline: auto; }
+  .pxfx-controls { gap: 10px; }
+  .pxfx-strip > div + div { grid-template-columns: repeat(8, 1fr); }
+}
