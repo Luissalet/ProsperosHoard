@@ -1508,6 +1508,8 @@ TOOLS: list[Tool] = [
          "args: media (video id), optionally srt (text) OR transcript=true (saved segments). Preview first and pass summary.token as args.expected to guard against changes.\n"
          "cue_take: cover a timed title with a muted image or video. Cambiar la toma de una frase. "
          "args: cue (title clip id), media, optional src_in_ms, text and audio_clip (only to replace that audio clip over the cue with the video's sound). "
+         "For a circular presenter over the original picture add corner (top_left, top_right, bottom_left or bottom_right) "
+         "and optional diameter_pct (16–48, default 30). Inspect summary.presenter for placement clear of text. "
          "Preview first, then repeat with args.expected=summary.token.\n"
          "Smart edits: remove_silences, remove_fillers, reframe, captions, beat_sync... Edición inteligente.\n"
          "Sinónimos: quitar silencios, muletillas, vertical, subtítulos, al ritmo.\nKeywords: jump cut, captions, reframe, beat sync.",

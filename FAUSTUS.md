@@ -34,7 +34,8 @@ Use `project_get` with full detail to find the timed text clip and the independe
 
 Check `summary.start_ms`, `end_ms`, `src_in_ms`, `src_out_ms`, `shots` and `audio_clip`. The selection uses the half-open interval from start up to, but excluding, end. Repeat with `preview=false` and `args.expected` set to the preview's `summary.token`. The HTTP equivalent posts the same body without `project` to `/editing/api/projects/{id}/command`. A stale token requires a fresh preview.
 
-* The new layer fills the frame and leaves the main shots in place. Omit `text` to keep the wording. A still image uses zero offset. Video requires one picture stream starting at zero with enough duration after the offset.
+* To place a circular presenter over the original picture, add `corner` with `top_left`, `top_right`, `bottom_left` or `bottom_right` and an optional integer `diameter_pct` (16–48, default 30). Inspect `summary.presenter` before applying. Its `left_px`, `top_px` and `diameter_px` bound the circle. A signed `shift_px` gives the vertical adjustment for text. A new corner, diameter or title requires another preview. See [placement and constraints](docs/TIMELINE_TEXT.md#circular-presenter).
+* Without a corner, the new layer fills the frame and leaves the main shots in place. Omit `text` to keep the wording. A still image uses zero offset. Video requires one picture stream starting at zero with enough duration after the offset.
 * Sound is preserved by default. To use the video's first and only audio stream, add `args.audio_clip` with the ID of one plain, independent sound clip that spans the cue. The new sound uses the same source interval as the picture. The selected track retains its original sound on either side. Other tracks keep playing. Choose a clip without filters, fades, time changes or links and leave at least 40 ms on each side that remains.
 * One undo restores the picture, text and sound. No media file is overwritten.
 

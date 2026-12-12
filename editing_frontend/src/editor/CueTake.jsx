@@ -13,6 +13,8 @@ export default function CueTake({ clip, onClose }) {
   const [audio, setAudio] = useState("");
   const [text, setText] = useState(clip.text);
   const [offset, setOffset] = useState("0");
+  const [corner, setCorner] = useState("");
+  const [diameter, setDiameter] = useState(30);
   const [plan, setPlan] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -38,9 +40,10 @@ export default function CueTake({ clip, onClose }) {
     try {
       const args = { cue: clip.id, media: id, src_in_ms: from, text };
       if (audio) args.audio_clip = audio;
+      if (corner) Object.assign(args, { corner, diameter_pct: diameter });
       if (plan) args.expected = plan.token;
-      const { summary } = await ed.runCommand("cue_take", args, { preview: !plan });
-      if (!plan) setPlan(summary);
+      const { summary, frame } = await ed.runCommand("cue_take", args, { preview: !plan });
+      if (!plan) setPlan({ ...summary, frame });
       else {
         ed.pb.seek(summary.start_ms);
         notify(t("take_saved"), "ok");
@@ -69,7 +72,24 @@ export default function CueTake({ clip, onClose }) {
             {options.map((m) => <option key={m.id} value={m.id}>{m.name}{m.kind === "video" && " · " + fmtMs(m.duration_ms)}</option>)}
           </select>
         </label>
-        {take && !invalid && (
+        {take && <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12 }}>
+          <label style={{ ...field, flex: "1 1 190px" }}>{t("take_framing")}
+            <select className="field" data-testid="take-corner" value={corner} disabled={busy}
+              onChange={(e) => { setCorner(e.target.value); reset(); }}>
+              <option value="">{t("take_full")}</option>
+              {["top_left", "top_right", "bottom_left", "bottom_right"].map((key) =>
+                <option key={key} value={key}>{t("take_" + key)}</option>)}
+            </select>
+          </label>
+          {corner && <label style={{ ...field, flex: "1 1 128px" }}>{t("take_diameter")} · {diameter} %
+            <input type="range" min={16} max={48} step={1} value={diameter} disabled={busy} data-testid="take-size"
+              onChange={(e) => { setDiameter(Number(e.target.value)); reset(); }} />
+          </label>}
+        </div>}
+        {plan?.frame ? (
+          <img data-testid="take-frame" src={plan.frame} alt={t("take_frame")}
+            style={{ maxWidth: "100%", maxHeight: 272, margin: "auto", borderRadius: 8 }} />
+        ) : take && !invalid && (
           <div style={{ width: "min(100%, 340px)", aspectRatio: ed.doc.canvas.width / ed.doc.canvas.height,
             maxHeight: 208, margin: "auto", background: "#111", overflow: "hidden", borderRadius: 8 }}>
             {take.kind === "image" ? <img alt={take.name} src={take.urls.file} style={picture} /> :
@@ -95,10 +115,12 @@ export default function CueTake({ clip, onClose }) {
           <textarea data-testid="take-caption" className="field" rows={2} maxLength={4000} value={text} disabled={busy}
             onChange={(e) => { setText(e.target.value); reset(); }} />
         </label>
-        <div className="muted">{t("take_help")}</div>
+        <div className="muted">{t(corner ? "take_presenter" : "take_help")}</div>
         {error && <div role="alert">{error}</div>}
         {plan && <div role="status" style={{ display: "grid", gap: 6, padding: 12, border: "1px solid var(--line)", borderRadius: 8 }}>
           <strong>{t("take_count", { n: plan.shots })}</strong>
+          {plan.presenter && <span>{t("take_frame")} · Ø {plan.presenter.diameter_px} px
+            {plan.presenter.shift_px !== 0 && " · " + t("take_shift", { n: Math.abs(plan.presenter.shift_px) })}</span>}
           {take.kind === "video" && <span>{t("take_range")} · {fmtMs(plan.src_in_ms)} – {fmtMs(plan.src_out_ms)}</span>}
           <span>{t(plan.audio_clip ? "take_audio_change" : "take_keep")}</span>
         </div>}

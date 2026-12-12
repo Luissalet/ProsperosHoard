@@ -997,7 +997,11 @@ def run(svc: "Services", project_id: str, name: str, args: dict[str, Any], *, ac
     except TypeError as error:
         raise LumiereError(f"{name}: {error}") from error
     if preview:
-        return {"project": project_id, "preview": True, "summary": summary, "duration_before": ms_to_tc(before), "duration_after": ms_to_tc(new.duration)}
+        result = {"project": project_id, "preview": True, "summary": summary, "duration_before": ms_to_tc(before), "duration_after": ms_to_tc(new.duration)}
+        if name == "cue_take" and actor == "ui" and "presenter" in summary:
+            # The UI shows the actual composition. Leave agent replies and the confirmation token compact.
+            result["frame"] = cue_take.frame(svc, project_id, new, summary)
+        return result
     label = {"remove_silences": "Quitar silencios", "remove_fillers": "Quitar muletillas", "cut_words": "Editar por texto",
              "reference_layers": "Montar por capas", "cue_take": "Cambiar toma de frase", "split_scenes": "Cortar por escenas", "reframe": "Reencuadre", "captions": "Subtítulos", "beat_sync": "Corte al ritmo",
              "match_loudness": "Igualar volumen", "script_assemble": "Montaje desde guion", "zoom_cuts": "Zoom en los cortes", "speaker_cut": "Cortar por hablante",

@@ -93,6 +93,83 @@ def test_invalid_or_stale_plans_do_not_touch_the_project(services, montage):
         commands.run(services, pid, "cue_take", {**args, "expected": token})
     assert projects.doc(services, pid).find(cue)[1].text == "Edited"
 
+
+@needs_ffmpeg
+@pytest.mark.parametrize("corner", ["bottom_left", "bottom_right", "top_left", "top_right"])
+@pytest.mark.parametrize("line", ["Landing", "Flight 25\nLanding"])
+def test_presenter_leaves_the_caption_and_original_shots_clear(services, montage, corner, line):
+    pid, before, cue, audio, video, _ = montage
+    args = {"cue": cue, "media": video, "text": line, "corner": corner, "diameter_pct": 35, "audio_clip": audio}
+
+    def run(**kwargs):
+        return commands.run(services, pid, "cue_take", args, actor="agent", **kwargs)
+
+    draft = run(preview=True)
+    assert projects.doc(services, pid).dump() == before.dump() and "frame" not in draft
+    info = draft["summary"]["presenter"]
+    w, h = before.canvas.width, before.canvas.height
+    assert (info["left_px"] < w / 2) == corner.endswith("left")
+    assert (info["shift_px"] < 0) == corner.startswith("bottom")
+    d = info["diameter_px"]
+    assert abs(d - .35 * min(w, h)) <= 1
+    style = before.find(cue)[1].style
+    assert 0 < info["top_px"] < h - style.margin - style.size * len(line.splitlines()) - d
+    args["expected"] = draft["summary"]["token"]
+    with pytest.raises(Conflict):
+        commands.run(services, pid, "cue_take", {**args, "diameter_pct": 36})
+    assert run()["summary"] == draft["summary"]
+    after = projects.doc(services, pid)
+    take = after.tracks[-2].clips[0]
+    assert not validate(after) and take.mute and take.mask.shape == "ellipse" and take.mask.feather > 0
+    assert take.transform.fit == "contain" and before.main_track() == after.main_track()
+    scale = min(w / 720, h / 1280) * take.transform.scale
+    assert 720 * scale * take.mask.w == pytest.approx(d)
+    assert 1280 * scale * take.mask.h == pytest.approx(d)
+    assert w * (take.transform.x + .5) == pytest.approx(info["left_px"] + d / 2)
+    assert h * (take.transform.y + .5) == pytest.approx(info["top_px"] + d / 2)
+    projects.undo(services, pid)
+    assert projects.doc(services, pid).dump() == before.dump()
+
+
+@needs_ffmpeg
+def test_presenter_middle_frame_is_a_draft(services, montage):
+    import base64
+
+    pid, before, cue, _, _, still = montage
+    args = {"cue": cue, "media": still, "corner": "bottom_left"}
+    draft = commands.run(services, pid, "cue_take", args, preview=True)
+    assert draft["summary"]["presenter"]["diameter_pct"] == 30
+    assert base64.b64decode(draft["frame"].split(",")[1]).startswith(b"\xff\xd8")
+    assert projects.doc(services, pid).dump() == before.dump()
+
+
+@needs_ffmpeg
+def test_invalid_presenter_does_not_change_the_project(services, montage):
+    pid, before, cue, _, video, _ = montage
+    args = {"cue": cue, "media": video}
+    for bad in [{"diameter_pct": 24}, {"corner": "wrong"}, {"corner": "top_left", "text": "line\n" * 22},
+                *({"corner": "bottom_right", "diameter_pct": v} for v in (0, True, 15, 49, 28.5, "23"))]:
+        with pytest.raises(LumiereError):
+            commands.run(services, pid, "cue_take", {**args, **bad}, preview=True)
+    assert projects.doc(services, pid).dump() == before.dump()
+
+
+@pytest.mark.parametrize("w,h", [(1080, 1920), (1080, 1080), (1920, 1080)])
+def test_presenter_respects_caption_bands_on_all_canvases(w, h):
+    from prosperos_hoard.editing.cue_take import _presenter
+    from prosperos_hoard.editing.timeline import Clip, TextStyle, Track, new_project
+
+    p = new_project(w, h, 25)
+    title = Clip(type="text", text="Title", length=1000, style=TextStyle(position="top", size=40))
+    p.tracks.append(Track(kind="text", role="titles", clips=[title]))
+    p.captions.enabled = True
+    p.captions.position = "bottom"
+    _, mask, frame = _presenter(p, {"width": 512, "height": 512}, title, None, "bottom_right", 30)
+    assert mask.w == mask.h and frame["shift_px"] < 0
+    assert frame["top_px"] + frame["diameter_px"] < h * .9
+    assert frame["top_px"] > 140
+
+
 @needs_ffmpeg
 def test_overlay_ends_on_exact_frame_when_subtitles_start_at_9_2_seconds(tmp_path):
     import subprocess

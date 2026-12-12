@@ -83,3 +83,34 @@ What the proof measured (private server, a 15 s Spanish recording with fillers a
 "eeeh", "ejm", the repeated "que" and two pauses of 2.1 and 2.3 s; accepting four of them cut 3.49 s in one step and an undo
 restored the 15 s; re-transcribing with another model made the document expire. A transcriber can miss fillers: the smaller model
 dropped the two hesitations, so what is proposed depends on what was transcribed.
+
+## Circular presenter
+
+In **Editing**, select a timed text clip. Open **Change shot for this line**,
+select a local video or image and choose a circle under **Framing**. The
+diameter is a percentage of the shorter canvas side. **Review change**
+renders the middle frame of the proposed edit with its background, title
+and mask. The saved project stays unchanged until you apply the take.
+
+The circle uses the centre of the image. A portrait with a centred face
+works best. Keep the existing audio or replace an independent audio clip
+for the exact duration of the text. The overlay itself stays muted. Use
+the inspector to move the clip or change its elliptical mask. Undo removes
+the whole edit, including a replacement audio cut.
+
+The placement starts at the selected corner. It moves vertically to
+reserve space for visible titles and enabled captions. The estimate uses
+font size, margins, line wrapping and position. Review long lines or
+unusual fonts before applying. The placement is fixed when you apply
+the change. Check it again after changing the title or canvas. If there
+is no room, reduce the diameter or shorten the text. Titles with rotation
+or animated position along the vertical axis, rotation or scale require
+manual placement. The source must have known dimensions and an aspect
+ratio between 1:4 and 4:1.
+
+Use [`cue_take`](../FAUSTUS.md#change-a-shot-for-one-line--cambiar-toma-de-frase)
+through `edit_command` or the project command endpoint. With
+`corner: "bottom_right"` and `diameter_pct: 32`, the preview reports its
+placement in `summary.presenter`. HTTP previews also return a temporary
+JPEG data URL in `frame`. Agent results keep the placement data and
+confirmation token. Omit both parameters for a full-frame shot.

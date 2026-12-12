@@ -486,9 +486,11 @@ def quality_check(svc: "Services", path: Path, expect_ms: int, W: int, H: int, *
 # ---------------------------------------------------------------- frames
 
 def render_frame(svc: "Services", project_id: str, t_ms: int, *, width: int = 0, fmt: str = "jpg",
-                 output_path: Path | None = None) -> Path:
-    """What the timeline shows at ``t_ms`` (exactly as the render would draw it), as an image."""
-    p = project_store.doc(svc, project_id)
+                 output_path: Path | None = None, draft: Project | None = None) -> Path:
+    """Render a saved timeline frame or a proposed edit to a separate destination."""
+    if draft is not None and output_path is None:
+        raise LumiereError("Use a separate output path for the draft.")
+    p = draft if draft is not None else project_store.doc(svc, project_id)
     if p.duration <= 0:
         raise LumiereError("The timeline is empty.")
     t_ms = max(0, min(int(t_ms), p.duration - 1))
