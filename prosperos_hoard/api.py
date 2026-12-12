@@ -3242,7 +3242,7 @@ def create_app(data_dir: Path, static_dir: Optional[Path] = None, port: int = 88
         stt = ve.best_installed_stt(_stt_engines(), prefer=engine_id)
         if stt is None:
             raise engine.EngineError("stt_not_installed", "no speech-to-text engine is installed; "
-                                                          "install faster-whisper (pip install faster-whisper)")
+                                                          f"install faster-whisper ({ve.FasterWhisperEngine().install_hint()})")
         language = _language_or_error(language)  # "auto"/None -> detect
         return {"engine_id": stt.id, **stt.transcribe(path, language=language, word_timestamps=word_timestamps)}
 

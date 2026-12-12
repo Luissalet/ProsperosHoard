@@ -60,7 +60,7 @@ used.
 
 | Engine | id | Notes | Install |
 | --- | --- | --- | --- |
-| faster-whisper | `faster-whisper` | primary; word-level timestamps. Asks Funes's Hoard through the hub first (one Whisper for the family); otherwise the shared transcriber runs here, on the GPU when the hub lends it, else on the CPU. Silence hallucinations are filtered | `pip install faster-whisper` (only needed without Funes) |
+| faster-whisper | `faster-whisper` | primary; word-level timestamps. Asks Funes's Hoard through the hub first (one Whisper for the family); otherwise the shared transcriber runs here, on the GPU when the hub lends it, else on the CPU. Silence hallucinations are filtered | `pip install faster-whisper==1.2.1 av==18.1.1` (only needed without Funes) |
 | OpenAI Whisper | `whisper` | heavier fallback for setups that already have it | `pip install openai-whisper` |
 
 `best_installed_tts`/`best_installed_stt` pick the first installed engine
@@ -138,6 +138,12 @@ pitch in range, language supported by the engine) **before** the job is
 queued, so a bad voice fails the request rather than the job.
 
 ## Transcription and dictation
+
+For local speech recognition, install the `editing-analysis` extra or the pair
+of packages in the engine table. The upload form and `voice_transcribe` use the
+same decoder. If the local engine runs but fails, check the reported cause
+before retrying. Model availability, audio decoding and an incompatible decoder
+have separate messages. A missing engine includes its installation command.
 
 `POST /api/voice/transcribe` (a `path` or `asset_id`) and
 `/api/voice/transcribe/upload` (a file) return the full transcript -

@@ -568,7 +568,7 @@ class FasterWhisperEngine(STTEngine):
 
     id = "faster-whisper"
     label = "faster-whisper"
-    pip_packages = ["faster-whisper"]
+    pip_packages = ["faster-whisper==1.2.1", "av==18.1.1"]
     capabilities = EngineCapabilities(
         languages=["auto", "en", "es", "fr", "de", "it", "pt", "ja", "zh", "ru", "ko", "ar", "hi"],
         streaming=False, needs_gpu=False,
@@ -584,6 +584,18 @@ class FasterWhisperEngine(STTEngine):
         language = normalize_language(language, allow_auto=True)
         done = fam_media.transcribe(str(path), language=language or "auto", model=self.model_size, word_timestamps=word_timestamps)
         if not done.get("ok"):
+            # The family bridge preserves the provider's error kind even when
+            # the installed local transcriber then tried and failed. Keep paths
+            # and transport details out of the public error.
+            if done.get("via") == "local" and done.get("hub_error") and _spec_installed("faster_whisper"):
+                reason = str(done.get("error", "")).partition("local fallback failed: ")[2]
+                if "metadata_errors" in reason:
+                    raise TranscriptionFailed(f"Incompatible audio decoder. Run {self.install_hint()}")
+                if reason.startswith(("LocalEntryNotFoundError", "IncompleteSnapshotError", "OfflineModeIsEnabled")):
+                    raise TranscriptionFailed("Check that the local Whisper model is downloaded and complete.")
+                if reason.startswith(("InvalidDataError", "EOFError", "DecoderNotFoundError")):
+                    raise TranscriptionFailed("Cannot decode this audio. Try exporting the track to WAV.")
+                raise TranscriptionFailed("The local Whisper engine could not transcribe this clip. Check its model and audio.")
             if done.get("kind") in ("hub_down", "app_down", "app_missing", "tool_missing"):
                 raise EngineNotInstalled(self.id, "Funes's Hoard is not running and faster-whisper is not installed here: "
                                                   + self.install_hint())
