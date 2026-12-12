@@ -20,6 +20,20 @@ The ZIP contains `atlas.png`, `animation.png` (APNG), `frames/frame-NN.png` and 
 
 Call `edit_command` with `{"project":"<project-id>","command":"reference_layers","args":{"media":"<video-id>"},"preview":true}` or POST the same body without `project` to `/editing/api/projects/{id}/command`. For editable titles add either `args.srt` (the UTF-8 text, not a path) or `args.transcript=true` (existing segments). If `done=false`, wait for the requested scene analysis and repeat. Check `summary.cuts_ms` in source time and `summary.start_ms` in project time. Apply with the same inputs, `preview=false` and `args.expected` set to the preview's `summary.token`. A changed montage or cut plan requires a fresh preview. The new shots are muted and the first audio stream, when present, stays continuous on a separate track. One undo removes the insertion.
 
+### Change a shot for one line / Cambiar toma de frase
+
+Use `project_get` with full detail to find the timed text clip and the independent audio clips. Import the new image or video into Editing and use its media ID. To cover the title's exact interval and update its text, preview this `edit_command` call.
+
+```json
+{"project":"<project-id>","command":"cue_take","preview":true,"args":{"cue":"<text-clip-id>","media":"<take-media-id>","text":"Una nueva frase","src_in_ms":320}}
+```
+
+Check `summary.start_ms`, `end_ms`, `src_in_ms`, `src_out_ms`, `shots` and `audio_clip`. The selection uses the half-open interval from start up to, but excluding, end. Repeat with `preview=false` and `args.expected` set to the preview's `summary.token`. The HTTP equivalent posts the same body without `project` to `/editing/api/projects/{id}/command`. A stale token requires a fresh preview.
+
+* The new layer fills the frame and leaves the main shots in place. Omit `text` to keep the wording. A still image uses zero offset. Video requires one picture stream starting at zero with enough duration after the offset.
+* Sound is preserved by default. To use the video's first and only audio stream, add `args.audio_clip` with the ID of one plain, independent sound clip that spans the cue. The new sound uses the same source interval as the picture. The selected track retains its original sound on either side. Other tracks keep playing. Choose a clip without filters, fades, time changes or links and leave at least 40 ms on each side that remains.
+* One undo restores the picture, text and sound. No media file is overwritten.
+
 ## Regional image edits / Edición regional
 
 Use `studio_image_compare(asset_id, candidate_id, box="20,30,120,150", preview=true)` to check two aligned stills. Pass the original first. To compare several results across one mask, pass `mask_id` of an edit made from the same original instead of a box. Changed pixels appear blue inside and orange outside. Counts describe decoded channels, not visual preference. The tool writes no files.

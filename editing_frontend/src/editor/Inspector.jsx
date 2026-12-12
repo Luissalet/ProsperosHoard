@@ -3,6 +3,7 @@ import { api } from "../api.js";
 import { go, useApp } from "../App.jsx";
 import { ConfirmButton, Icon, NumInput, Seg, SliderRow, Toggle } from "../components/ui.jsx";
 import { useEd } from "./EditorContext.js";
+import CueTake from "./CueTake.jsx";
 import { AUDIO_FX, FONTS, FX_RANGES } from "./fxspec.js";
 import { useTime } from "./playback.js";
 import { clamp, clipDur, fmtMs, hasRamp, kfValue, parseTc, speedAt, speedValue, srcAt, timelineAt } from "./time.js";
@@ -509,12 +510,15 @@ function TextSection({ clip }) {
   const ed = useEd();
   const st = clip.style || {};
   const [text, setText] = useState(clip.text);
+  const [take, setTake] = useState(false);
   useEffect(() => { setText(clip.text); }, [clip.id, clip.text]);
   const style = (patch) => ed.commitClipProps(clip.id, { style: patch }, t("lbl_text_style"));
   return (
     <>
       <Sec title={t("insp_text")}>
         <textarea className="field" rows={3} value={text} aria-label={t("insp_text")} onChange={(e) => { setText(e.target.value); if (e.target.value.trim()) ed.commitClipProps(clip.id, { text: e.target.value }, t("lbl_text_edit"), 450); }} />
+        <button type="button" className="btn btn-sm" onClick={() => setTake(true)}>{t("take_title")}</button>
+        {take && <CueTake clip={clip} onClose={() => setTake(false)} />}
       </Sec>
       <Sec title={t("insp_text_style")}>
         <Row label={t("font")}>

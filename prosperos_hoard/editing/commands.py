@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Any, Callable, Optional
 
 import numpy as np
 
-from . import analyze, reference_layers
+from . import analyze, cue_take, reference_layers
 from . import media as media_store
 from . import projects as project_store
 from . import speakers as speakers_mod
@@ -978,7 +978,7 @@ def _multicam_command(name: str) -> Callable[..., tuple[Project, dict[str, Any]]
 
 COMMANDS: dict[str, Callable[..., tuple[Project, dict[str, Any]]]] = {
     "remove_silences": remove_silences, "remove_fillers": remove_fillers, "cut_words": cut_words, "split_scenes": split_scenes,
-    "reference_layers": layer_reference,
+    "reference_layers": layer_reference, "cue_take": cue_take.apply,
     "reframe": reframe, "captions": captions, "beat_sync": beat_sync, "match_loudness": match_loudness, "script_assemble": script_assemble,
     "zoom_cuts": zoom_cuts, "speaker_cut": speaker_cut,
     "multicam_create": _multicam_command("multicam_create"), "multicam_resync": _multicam_command("multicam_resync"),
@@ -987,7 +987,7 @@ COMMANDS: dict[str, Callable[..., tuple[Project, dict[str, Any]]]] = {
 
 
 def run(svc: "Services", project_id: str, name: str, args: dict[str, Any], *, actor: str = "ui", preview: bool = False) -> dict[str, Any]:
-    fn = COMMANDS.get(name)
+    fn = cue_take.preview if name == "cue_take" and preview else COMMANDS.get(name)
     if fn is None:
         raise LumiereError(f"Unknown command {name!r}. Known: {', '.join(COMMANDS)}.")
     p, revision = project_store.snapshot(svc, project_id)
@@ -999,7 +999,7 @@ def run(svc: "Services", project_id: str, name: str, args: dict[str, Any], *, ac
     if preview:
         return {"project": project_id, "preview": True, "summary": summary, "duration_before": ms_to_tc(before), "duration_after": ms_to_tc(new.duration)}
     label = {"remove_silences": "Quitar silencios", "remove_fillers": "Quitar muletillas", "cut_words": "Editar por texto",
-             "reference_layers": "Montar por capas", "split_scenes": "Cortar por escenas", "reframe": "Reencuadre", "captions": "Subtítulos", "beat_sync": "Corte al ritmo",
+             "reference_layers": "Montar por capas", "cue_take": "Cambiar toma de frase", "split_scenes": "Cortar por escenas", "reframe": "Reencuadre", "captions": "Subtítulos", "beat_sync": "Corte al ritmo",
              "match_loudness": "Igualar volumen", "script_assemble": "Montaje desde guion", "zoom_cuts": "Zoom en los cortes", "speaker_cut": "Cortar por hablante",
              "multicam_create": "Crear multicámara", "multicam_resync": "Resincronizar multicámara", "multicam_auto": "Cambio automático de cámara",
              "music_add": "Música de fondo"}[name]

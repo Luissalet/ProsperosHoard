@@ -674,14 +674,15 @@ def chunk_graph(project: Project, index: int, f0: int, f1: int, out: Output, med
     n = 0
     for p in pieces_in(project, A, B, out.fps):
         m = media(p.clip.media)
-        # where the piece starts in the chunk, as a whole number of frames (a rounded decimal could land after the frame)
-        at = f"{int(round((p.t0 - A) * out.fps / 1000))}/({out.fps_expr})"
+        # The piece and canvas use the output FPS time base. Keep offsets in
+        # whole frames. Converting to seconds and back can duplicate a frame.
+        at = frame_of_ms(p.t0, out.fps) - f0
         if p.other is None:
             args, text, w, h = clip_chain(len(g.inputs), p.clip, m, p.t0, p.t1, cx, f"c{n}")
             g.inputs.append(args)
             lines.append(text)
             x, y = _position(p.clip, out, A)
-            lines.append(f"[c{n}]setpts=PTS-STARTPTS+({at})/TB[d{n}]")
+            lines.append(f"[c{n}]setpts=PTS-STARTPTS+{at}[d{n}]")
             lines.append(f"[{cur}][d{n}]overlay=x='{x}':y='{y}':eof_action=pass:repeatlast=0:format=auto[b{n + 1}]")
         else:
             # transition: both clips on their own transparent canvas, xfade, then onto the picture
@@ -701,13 +702,13 @@ def chunk_graph(project: Project, index: int, f0: int, f1: int, out: Output, med
             whole = p.other.transition_in.dur / 1000 if p.other.transition_in else tdur
             into = (p.t0 - p.other.start) / 1000
             lines.append(f"[{sides[0]}][{sides[1]}]xfade=transition={XFADE.get(p.transition or 'crossfade', 'fade')}:duration={_num(max(0.04, whole - 0.001))}:offset={_num(-into)},"
-                         f"trim=duration={_num(tdur)},setpts=PTS-STARTPTS+({at})/TB[d{n}]")
+                         f"trim=duration={_num(tdur)},setpts=PTS-STARTPTS+{at}[d{n}]")
             lines.append(f"[{cur}][d{n}]overlay=eof_action=pass:repeatlast=0:format=auto[b{n + 1}]")
         cur = f"b{n + 1}"
         n += 1
     tail = [f"trim=duration={_num(dur)}"]
     if ass_file:
-        tail += [f"setpts=PTS-STARTPTS+{_num(A / 1000)}/TB", f"ass={ass_file}", "setpts=PTS-STARTPTS"]
+        tail += [f"setpts=PTS-STARTPTS+{f0}", f"ass={ass_file}", "setpts=PTS-STARTPTS"]
     tail.append("format=yuva420p" if out.alpha else "format=yuv420p")
     lines.append(f"[{cur}]" + ",".join(tail) + f"[{g.out_label}]")
     g.graph = ";\n".join(lines) + "\n"
@@ -850,5 +851,6 @@ def audio_graph(project: Project, total_ms: int, media: Callable[[str], MediaRef
         final = [lbl for _, lbl in track_labels]
     joined = "".join(f"[{x}]" for x in final)
     pre = f"{joined}amix=inputs={len(final)}:normalize=0:dropout_transition=0," if len(final) > 1 else f"{joined}"
-    lines.append(f"{pre}{fmt},alimiter=limit=0.97:level=0,apad,atrim=duration={_num(total_s)},asetpts=PTS-STARTPTS[aout]")
+    # Compensate for the limiter's lookahead so a cut starts on its timeline sample.
+    lines.append(f"{pre}{fmt},alimiter=limit=0.97:level=0:latency=1,apad,atrim=duration={_num(total_s)},asetpts=PTS-STARTPTS[aout]")
     return AudioGraph(";\n".join(lines) + "\n", count, sorted(sources))
