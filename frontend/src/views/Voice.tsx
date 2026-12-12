@@ -413,6 +413,16 @@ function TranscribeTab() {
 function AudiobookTab() {
   const { t, lang } = useT();
   const app = useApp();
+  const es = lang === "es";
+  const stock = useAsync(() => api.voices(), []);
+  const available = (stock.data?.items || []).filter((v) => v.downloaded);
+  const [dialogue, setDialogue] = useState(false);
+  const [narrator, setNarrator] = useState("");
+  const [parts, setParts] = useState<Record<string, string>>({});
+  const [pronunciation, setPronunciation] = useState("");
+  const [baseId, setBaseId] = useState("");
+  const [reuseId, setReuseId] = useState("");
+  const [speed, setSpeed] = useState("");
   const engines = useAsync(() => api.voiceEngines(), []);
   const voices = useAsync(() => api.studioVoices(), []);
   const [title, setTitle] = useState("");
@@ -422,7 +432,35 @@ function AudiobookTab() {
   // kept for the session: switching tabs or sections does not lose a running audiobook
   const [jobId, setJobId] = useSessionState("prospero.voice.audiobookJob");
   const [busy, setBusy] = useState(false);
-  const job = useTrackedJob(jobId);
+  const tracked = useTrackedJob(jobId);
+  const job = tracked?.params.cast && tracked.project_id !== app.projectId ? null : tracked;
+  const outputs = (job?.outputs || {}) as {
+    chapters?: { index: number; title: string; duration_s: number }[]; srt_file?: string; lrc_file?: string;
+    narration?: { reused: number; synthesized: number };
+  };
+  const roles = dialogue ? Array.from(new Set(Array.from(text.matchAll(/^[ \t]*\[([^\[\]\n]{1,48})\]/gm), (m) => m[1]))) : [];
+  const editions = app.jobs.filter((item) => item.type === "audiobook" && item.state === "done" &&
+    item.project_id === app.projectId && item.outputs?.narration && item.params.text);
+  const previous = editions.find((item) => item.id === baseId) || editions[0];
+  const running = job && ["queued", "waiting_gpu", "running"].includes(job.state);
+  const ready = dialogue ? !running && app.projectId && stock.data?.piper_installed && narrator && roles.length <= 16
+    && (!speed || (Number(speed) >= 0.5 && Number(speed) <= 2))
+    && roles.every((name) => Object.hasOwn(parts, name) && parts[name]) : spec.engine_id || spec.voice_id;
+
+  const restore = () => {
+    if (!previous || text.trim()) return;
+    const voice = previous.params.voice as VoiceSpec;
+    setDialogue(true);
+    setText(String(previous.params.text || ""));
+    setTitle(String(previous.params.title || ""));
+    setFormat(previous.params.format === "m4b" ? "m4b" : "mp3");
+    setNarrator(voice.voice_ref || "");
+    setParts((previous.params.cast || {}) as Record<string, string>);
+    setPronunciation(Object.entries(voice.lexicon || {}).map(([key, value]) => `${key}=${value}`).join("\n"));
+    setSpeed(String(voice.speed ?? ""));
+    setBaseId(previous.id);
+    setReuseId(previous.id);
+  };
 
   const loadFile = (file: File) => {
     if (!/\.(txt|md)$/i.test(file.name)) { app.toast(t("audiobookFileHint"), "info"); return; }
@@ -430,10 +468,23 @@ function AudiobookTab() {
   };
 
   const submit = async () => {
-    if (!text.trim() || (!spec.engine_id && !spec.voice_id)) return;
+    if (!text.trim() || !ready) return;
     setBusy(true);
     try {
-      const r = await api.audiobook({ text: text.trim(), title: title || undefined, voice: spec, format, project: app.projectId || undefined, wait_s: 0 });
+      const lexicon = Object.create(null) as Record<string, string>;
+      if (dialogue) for (const line of pronunciation.split("\n").filter((s) => s.trim())) {
+        const pos = line.indexOf("=");
+        const term = line.slice(0, pos).trim(), spoken = line.slice(pos + 1).trim();
+        if (pos < 1 || !term || !spoken || term in lexicon)
+          throw new Error(es ? "Usa una línea por término, por ejemplo IA=inteligencia artificial." : "Use one term per line, e.g. AI=artificial intelligence.");
+        lexicon[term] = spoken;
+      }
+      const r = await api.audiobook({ text: text.trim(), title: title || undefined, format, project: app.projectId || undefined, wait_s: 0,
+        voice: dialogue ? { engine_id: "piper", voice_ref: narrator, lexicon, speed: speed ? Number(speed) : undefined } : spec,
+        cast: dialogue ? Object.fromEntries(roles.map((name) => [name, parts[name]])) : undefined,
+        reuse_job: dialogue && previous && reuseId === previous.id ? previous.id : undefined });
+      setReuseId("");
+      setBaseId("");
       setJobId(r.job.id);
       app.refreshJobs();
     } catch (e) {
@@ -443,7 +494,14 @@ function AudiobookTab() {
     }
   };
 
-  const outputs = (job?.outputs || {}) as { chapters?: { index: number; title: string; duration_s: number }[]; final_file?: string; srt_file?: string };
+  const pickVoice = (label: string, value: string, change: (id: string) => void) => (
+    <label className="field">{label}
+      <select value={value} aria-label={label} onChange={(e) => change(e.target.value)}>
+        <option value="">{t("chooseVoice")}</option>
+        {available.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
+      </select>
+    </label>
+  );
 
   return (
     <div className="card stack">
@@ -458,10 +516,50 @@ function AudiobookTab() {
           <input type="file" accept=".txt,.md" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) loadFile(f); }} />
         </label>
       </div>
+      <div className="row wrap">
+        <label className="check"><input type="checkbox" checked={dialogue} onChange={(e) => setDialogue(e.target.checked)} />
+          {es ? "Reparto y corrección por frases con Piper" : "Cast and sentence revisions with Piper"}</label>
+        {previous && editions.length > 1 && (dialogue || !text.trim()) && <label className="field">{es ? "Edición de referencia" : "Reference edition"}
+          <select value={previous.id} onChange={(e) => { setBaseId(e.target.value); setReuseId(""); }}>
+            {editions.map((item) => <option key={item.id} value={item.id}>
+              {String(item.outputs?.title || item.id)} · {new Date(item.created_at).toLocaleString(lang)} · {item.id.slice(-5)}
+            </option>)}
+          </select>
+        </label>}
+        {previous && !text.trim() && !running && <button className="btn sm" onClick={restore}>
+          {es ? "Recuperar el manuscrito" : "Restore manuscript"}</button>}
+      </div>
+      {dialogue && <div className="muted small">{es
+        ? "Escribe [Ana] al principio de cada párrafo de Ana. Las etiquetas se omiten en la lectura. Los párrafos sin etiqueta los lee el narrador."
+        : "Begin each of Ana’s paragraphs with [Ana]. Labels are silent. Unlabelled paragraphs use the narrator."}</div>}
       <textarea rows={6} placeholder={t("audiobookText")} value={text} onChange={(e) => setText(e.target.value)} />
-      <VoiceSpecPicker spec={spec} setSpec={setSpec} engines={engines.data?.tts || []} voices={voices.data?.items || []} />
+      {dialogue ? <div className="stack" data-testid="book-cast">
+        {!app.projectId && <span className="muted small">{es ? "Abre un proyecto para guardar cada edición." : "Open a project to save each edition."}</span>}
+        {stock.data && (!stock.data.piper_installed || !available.length) && <span className="muted small">
+          {es ? "Necesitas Piper y al menos una voz instalada." : "Install Piper and at least one local voice."}</span>}
+        <div className="row wrap">
+          {pickVoice(es ? "Narrador" : "Narrator", narrator, setNarrator)}
+          <label className="field">{es ? "Velocidad" : "Speed"}
+            <input type="number" min={0.5} max={2} step={0.05} value={speed} placeholder="1" style={{ maxWidth: 96 }}
+              onChange={(e) => setSpeed(e.target.value)} />
+          </label>
+          {roles.slice(0, 16).map((role) => <Fragment key={role}>
+            {pickVoice(`[${role}]`, Object.hasOwn(parts, role) ? parts[role] : "", (id) => setParts({ ...parts, [role]: id }))}
+          </Fragment>)}
+        </div>
+        {roles.length > 16 && <span>{es ? "Admite hasta 16 personajes." : "Up to 16 roles."}</span>}
+        <label className="field">{es ? "Pronunciación · una equivalencia por línea" : "Pronunciation · one mapping per line"}
+          <textarea rows={2} placeholder={es ? "IA=inteligencia artificial" : "AI=artificial intelligence"}
+            value={pronunciation} onChange={(e) => setPronunciation(e.target.value)} />
+        </label>
+        {previous && <label className="check"><input type="checkbox" checked={reuseId === previous.id} onChange={(e) => {
+            setBaseId(previous.id);
+            setReuseId(e.target.checked ? previous.id : "");
+          }} />
+          {es ? "Reutilizar frases idénticas de" : "Reuse matching sentences from"} «{String(previous.outputs?.title || previous.id)}»</label>}
+      </div> : <VoiceSpecPicker spec={spec} setSpec={setSpec} engines={engines.data?.tts || []} voices={voices.data?.items || []} />}
       <div className="row">
-        <button className="btn primary" onClick={submit} disabled={busy || !text.trim() || (!spec.engine_id && !spec.voice_id)}>
+        <button className="btn primary" onClick={submit} disabled={busy || !text.trim() || !ready}>
           {busy ? <Loader2 size={14} className="spin" /> : <BookOpen size={14} />} {t("create")}
         </button>
       </div>
@@ -477,7 +575,15 @@ function AudiobookTab() {
               <div className="row">
                 <a className="btn sm" href={api.audiobookDownloadUrl(job.id, "final")}><Download size={13} /> {t("download")}</a>
                 {outputs.srt_file && <a className="btn sm" href={api.audiobookDownloadUrl(job.id, "srt")}><Download size={13} /> SRT</a>}
+                {outputs.lrc_file && <a className="btn sm" href={api.audiobookDownloadUrl(job.id, "lrc")}><Download size={13} /> LRC</a>}
               </div>
+              {outputs.narration && <>
+                <div className="small" role="status" data-testid="book-counts">
+                  {es ? "Frases reutilizadas" : "Reused sentences"} · {outputs.narration.reused}
+                  {" · "}{es ? "Sintetizadas" : "Synthesized"} · {outputs.narration.synthesized}
+                </div>
+                <audio controls style={{ width: "100%" }} src={api.audiobookDownloadUrl(job.id, "final")} />
+              </>}
             </div>
           )}
         </div>

@@ -796,6 +796,7 @@ export interface EngineStatus {
 }
 
 export interface VoiceSpec {
+  lexicon?: Record<string, string>;
   engine_id?: string | null;
   voice_id?: string | null;
   voice_ref?: string | null;
@@ -1691,7 +1692,8 @@ export const api = {
       "POST", `/generation/api/voice/dictate${q({ language })}`, fd);
   },
 
-  audiobook: (body: { text?: string; source_path?: string; title?: string; voice: VoiceSpec; format?: "mp3" | "m4b"; project?: string; wait_s?: number }) =>
+  audiobook: (body: { text?: string; source_path?: string; title?: string; voice: VoiceSpec; format?: "mp3" | "m4b"; project?: string; wait_s?: number;
+    cast?: Record<string, string>; reuse_job?: string }) =>
     request<{ job: Job }>("POST", "/generation/api/voice/audiobook", body),
   audiobookStatus: (jobId: string) => request<Job>("GET", `/generation/api/voice/audiobook/${jobId}`),
   audiobookDownloadUrl: (jobId: string, file: "final" | "srt" | "lrc" = "final") =>

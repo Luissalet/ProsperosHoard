@@ -135,7 +135,7 @@ Compact, id-first results; every call is logged in `agent_calls`.
 | POST | `/api/agent/voice_speak` | `{text, voice: {engine_id?, voice_id?, voice_ref?, preset?, speed?, pitch?, language?, lexicon?, style?}, project?}` |
 | POST | `/api/agent/voice_transcribe` | `{path?, asset_id?, language?, engine_id?, word_limit?, word_offset?, transcript_id?}` → summary plus optional [indexed words](VOICE.md#fix-words-with-indexed-timings) |
 | POST | `/api/agent/voice_retake_words` | Same request as `/api/voice/retake_words` |
-| POST | `/api/agent/voice_audiobook` | `{text?, source_path?, title?, voice, format, project?, wait_s}` |
+| POST | `/api/agent/voice_audiobook` | `{text?, source_path?, title?, voice, format, project?, wait_s, cast?, reuse_job?}`. [Piper cast editions](VOICE.md#cast-editions-with-piper) |
 | POST | `/api/agent/voice_dub` | `{source_path?, video_asset_id?, target_language, source_language?, glossary?, voice, stt_engine_id?, plan?, qc?, qc_threshold?, translation_mode?: adapt\|direct, fit_mode?: audio\|smart, title?, project?, wait_s}` |
 | POST | `/api/agent/voice_resynthesize_segment?job_id=&index=` | `{text?, voice?, remix}` -> `{segment, remixed, asset_id?}` |
 | GET | `/api/agent/voice_dub_segments` | `?job_id&offset&limit` -> a page of a finished dub's lines |
@@ -290,7 +290,7 @@ Generation is enabled, `GET /generation/api/health` also reports its
 | POST | `/api/voice/retake_words` | `{asset_id, first_word, last_word, text, transcript_id?, words?, voice?, project?, language?, context_engine?, seeds?}` → new audio asset and cut report. Use `transcript_id` for a checked zero-based inclusive range, or `words` for manual timings |
 | POST | `/api/voice/transcribe/upload` | multipart `file` + query `language?, engine_id?` |
 | POST | `/api/voice/dictate` | multipart `file` (<=30 MB, for a short mic clip) + query `language?` -> `{text, language, engine_id}` fast, no timestamps |
-| POST | `/api/voice/audiobook` | `{text?, source_path?, title?, voice, format, project?, wait_s}` -> `{job}` |
+| POST | `/api/voice/audiobook` | `{text?, source_path?, title?, voice, format, project?, wait_s, cast?, reuse_job?}` → `{job}`. [Piper cast editions](VOICE.md#cast-editions-with-piper) add `outputs.narration` with `reused` and `synthesized` sentence counts |
 | GET | `/api/voice/audiobook/{job_id}` | the job |
 | GET | `/api/voice/audiobook/{job_id}/download?file=final\|srt\|lrc` | the file |
 | POST | `/api/voice/dub` | `{source_path?, video_asset_id?, target_language, source_language?, glossary?, voice, stt_engine_id?, plan?, qc?, qc_threshold?, translation_mode?: adapt\|direct, fit_mode?: audio\|smart, title?, project?, wait_s}` -> `{job}`. `translation_mode` (default `adapt`: literal, critique, adapted line; `direct`: one call per line) and `fit_mode` (default `audio`; `smart` also slows the picture, re-encoding the video) only enter the job params when they differ from the default |

@@ -1441,6 +1441,8 @@ class VoiceTranscribeBody(BaseModel):
 
 
 class VoiceAudiobookBody(BaseModel):
+    cast: Optional[dict[str, str]] = None
+    reuse_job: Optional[str] = Field(default=None, min_length=1, max_length=128)
     text: Optional[str] = None
     source_path: Optional[str] = None  # .txt/.md/.epub, an absolute path
     title: Optional[str] = None
@@ -3369,6 +3371,13 @@ def create_app(data_dir: Path, static_dir: Optional[Path] = None, port: int = 88
         # a bad voice fails this request, not the queued job an hour in
         voice_lab.validate_voice_spec(store, _tts_engines(), spec)
         params = {"text": text, "title": body.title, "voice": spec, "format": body.format, "project_id": body.project}
+        if body.cast is not None:
+            if len(text) > vp.MAX_TEXT_CHARS:
+                raise engine.EngineError("text_too_long", f"text exceeds {vp.MAX_TEXT_CHARS} characters")
+            params.update(cast=body.cast, reuse_job=body.reuse_job)
+            vp.audiobook_cast.plan(store, params, vp.split_into_chapters(text), vp.split_into_sentences)
+        elif body.reuse_job is not None:
+            raise engine.EngineError("cast_required", "Use cast with reuse_job, or cast={} for one local narrator.")
         job = queue.enqueue("audiobook", "cpu", params, project_id=body.project)
         return {"job": wait(job, body.wait_s)}
 
@@ -3382,7 +3391,11 @@ def create_app(data_dir: Path, static_dir: Optional[Path] = None, port: int = 88
 
     @app.get("/api/voice/audiobook/{job_id}")
     def voice_audiobook_status(job_id: str):
-        return job_result(store.get_job(job_id))
+        job = store.get_job(job_id)
+        result = job_result(job)
+        if job.get("outputs") and "narration" in job["outputs"]:
+            result["outputs"] = vp.audiobook_outputs_view(job["outputs"])
+        return result
 
     @app.get("/api/voice/audiobook/{job_id}/download")
     def voice_audiobook_download(job_id: str, file: str = "final"):

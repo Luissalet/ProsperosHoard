@@ -1303,6 +1303,7 @@ def voice_audiobook(
     engine_id: Optional[str] = None, voice_id: Optional[str] = None, voice_ref: Optional[str] = None,
     speed: Optional[float] = None, format: str = "mp3", project: Optional[str] = None, wait_s: float = 0,
     preset: Optional[str] = None, language: Optional[str] = None, lexicon: Optional[dict[str, str]] = None,
+    cast: Optional[dict[str, str]] = None, reuse_job: Optional[str] = None,
 ) -> dict[str, Any]:
     """Narrate text (or a .txt/.md/.epub file at source_path) as a long-form audiobook: splits it into
     chapters (markdown headings or short standalone "Chapter 3" / "Capítulo IV" lines) and sentences,
@@ -1313,11 +1314,15 @@ def voice_audiobook(
     the chapters already rendered. project saves the final file as an audio asset (its id in asset_ids).
     Returns the job; when done, job.outputs = {title, format, duration_s, sentence_count, chapter_count,
     chapters[{index, title, start_s, duration_s}], asset_ids} - no file paths.
+    For a revisable cast edition use project, engine_id="piper", an installed voice_ref for narration and
+    cast={"Ana":"es_ES-davefx-medium"} for paragraphs starting with [Ana]. See voice_engines for downloaded
+    voices. Use cast={} for one narrator. Use lexicon for spoken forms. Pass a finished cast reuse_job from
+    the same project to reuse matching lines. Check outputs.narration.reused and synthesized.
 
     Keywords: audiobook, narrate, long text to speech, chapters, audiolibro, narrar, texto largo a voz, capitulos
     """
     body = {"text": text, "source_path": source_path, "title": title, "format": format, "project": project,
-            "wait_s": wait_s,
+            "wait_s": wait_s, "cast": cast, "reuse_job": reuse_job,
             "voice": {"engine_id": engine_id, "voice_id": voice_id, "voice_ref": voice_ref, "speed": speed,
                       "preset": preset, "language": language, "lexicon": lexicon}}
     return _call("POST", "/api/agent/voice_audiobook", json=body)

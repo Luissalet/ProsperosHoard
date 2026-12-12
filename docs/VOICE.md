@@ -222,7 +222,7 @@ a background job:
    book): `mp3` (loudness-normalised), or `m4b` with real chapter markers
    (an ffmetadata sidecar). An aligned SRT and LRC (one entry per sentence,
    timed to where it landed) are written alongside.
-5. **Resume**: the job's work directory is keyed by a hash of its text and
+5. **Resume for single-voice books**: the job's work directory is keyed by a hash of its text and
    voice (plus the library voice's lexicon, when it has one); re-running the
    same audiobook after a crash or a cancel picks up from whichever chapters
    already rendered instead of re-synthesizing them. A chapter's transcript
@@ -233,6 +233,56 @@ a background job:
 outputs; `project` on the request also saves the final file as an audio
 asset. A text over 2,000,000 characters is rejected up front
 (`text_too_long`) rather than starting a job that cannot finish.
+
+### Cast editions with Piper
+
+Open a project, choose **Voice → Audiobook** and enable **Cast and
+sentence revisions with Piper**. Choose an installed narrator and assign a
+downloaded stock voice to each role that appears in the manuscript.
+The narrator reads unmarked paragraphs. A role label applies to its whole
+paragraph. Start the next narrator paragraph after a blank line. The
+pronunciation field accepts one `term=spoken form` per line.
+
+```text
+# At the station
+The last train waited at the platform.
+
+[Ana] Five minutes left. Are you coming?
+
+The doors closed.
+```
+
+The label `[Ana]` is silent. Its paragraph contributes two independent
+sentences. The SRT and LRC contain the manuscript spelling, without labels
+or pronunciation substitutions. A chapter heading with no body is read
+by the narrator. Up to 16 role names are supported, each 1–48 characters
+without square brackets. Role names are case-sensitive.
+
+After rendering, change a sentence and select **Reuse matching sentences**
+before creating the next edition. On returning to the tab, an empty text
+field lets you restore a recent cast manuscript for this project. Select a
+reference edition by title, date and job suffix when several are available.
+Changing the reference clears the reuse checkbox. To open another draft,
+clear the text field first. Older jobs can be selected by ID using the API.
+The finished job reports how many sentences were reused and how many were
+spoken again. Each edition has its own audio and timing files.
+
+For `voice_audiobook` use `project`, `engine_id="piper"` and a stock
+`voice_ref` for narration. Add `cast={"Ana":"es_ES-davefx-medium"}` or
+`cast={}` for a single narrator with revisions. Check `voice_engines`
+for downloaded voices. Set `lexicon` for pronunciations and optional
+`speed` from 0.5 to 2. HTTP callers put engine, voice, lexicon and speed
+inside `voice`. The cast mode uses local Piper weights without downloads or
+voice cloning. Omit `cast` for the full single-voice engine selection.
+
+To revise, resend the complete manuscript and settings with `reuse_job`
+set to a finished cast job in the same project. Matching uses the role,
+spoken text after pronunciation substitutions, voice ID, model and
+configuration hashes, speed, Piper version and sample rate. Each previous
+occurrence can be used once. The chapter manifest and stored PCM range
+are verified before reuse. A mismatch stops the revision. Render without reuse if the
+original chapters are unavailable. The final file is encoded again and
+chapter offsets, SRT and LRC are computed from the new sentence lengths.
 
 ## Dubbing (`dubbing.py`, job type `dub`)
 

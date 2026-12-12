@@ -10040,10 +10040,39 @@
     },
     {
       "name": "voice_audiobook",
-      "description": "Narrate text (or a .txt/.md/.epub file at source_path) as a long-form audiobook: splits it into\nchapters (markdown headings or short standalone \"Chapter 3\" / \"Capítulo IV\" lines) and sentences,\nsynthesizes each as a background job with progress (poll with voice_job; cancel with\nstudio_cancel_job), then assembles one file (format \"mp3\", or \"m4b\" for chapter markers) plus an\nSRT/LRC aligned transcript. The voice is checked before the job is queued. lexicon fixes\npronunciations: {\"Prospero\": \"PROS-per-oh\"}. Re-running the exact same text and voice resumes from\nthe chapters already rendered. project saves the final file as an audio asset (its id in asset_ids).\nReturns the job; when done, job.outputs = {title, format, duration_s, sentence_count, chapter_count,\nchapters[{index, title, start_s, duration_s}], asset_ids} - no file paths.\n\nKeywords: audiobook, narrate, long text to speech, chapters, audiolibro, narrar, texto largo a voz, capitulos",
+      "description": "Narrate text (or a .txt/.md/.epub file at source_path) as a long-form audiobook: splits it into\nchapters (markdown headings or short standalone \"Chapter 3\" / \"Capítulo IV\" lines) and sentences,\nsynthesizes each as a background job with progress (poll with voice_job; cancel with\nstudio_cancel_job), then assembles one file (format \"mp3\", or \"m4b\" for chapter markers) plus an\nSRT/LRC aligned transcript. The voice is checked before the job is queued. lexicon fixes\npronunciations: {\"Prospero\": \"PROS-per-oh\"}. Re-running the exact same text and voice resumes from\nthe chapters already rendered. project saves the final file as an audio asset (its id in asset_ids).\nReturns the job; when done, job.outputs = {title, format, duration_s, sentence_count, chapter_count,\nchapters[{index, title, start_s, duration_s}], asset_ids} - no file paths.\nFor a revisable cast edition use project, engine_id=\"piper\", an installed voice_ref for narration and\ncast={\"Ana\":\"es_ES-davefx-medium\"} for paragraphs starting with [Ana]. See voice_engines for downloaded\nvoices. Use cast={} for one narrator. Use lexicon for spoken forms. Pass a finished cast reuse_job from\nthe same project to reuse matching lines. Check outputs.narration.reused and synthesized.\n\nKeywords: audiobook, narrate, long text to speech, chapters, audiolibro, narrar, texto largo a voz, capitulos",
       "inputSchema": {
         "type": "object",
         "properties": {
+          "cast": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Cast"
+          },
+          "reuse_job": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Reuse Job"
+          },
           "text": {
             "anyOf": [
               {

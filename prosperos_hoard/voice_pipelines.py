@@ -9,6 +9,7 @@ Kept free of FastAPI (see AGENTS.md): the job handler takes the same
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import posixpath
@@ -26,7 +27,7 @@ import numpy as np
 
 from . import procutil
 from . import voice_engines as ve
-from . import voice_lab
+from . import voice_lab, audiobook_cast
 from .backend import Backend, ffmpeg_path
 from .ids import new_id
 from .store import Store
@@ -312,6 +313,7 @@ def render_chapter(
     pause_s: float = SENTENCE_PAUSE_S, target_sr: int = COMMON_SR,
     on_sentence: Optional[Callable[[int, str, float, float], None]] = None,
     check_cancel: Optional[Callable[[], None]] = None,
+    cast_pcm: Optional[Callable[[int, str, int], bytes]] = None,
 ) -> float:
     """Synthesize `sentences` straight into a 16-bit mono WAV at `dest`
     (streamed sentence by sentence, never the whole chapter in memory),
@@ -323,20 +325,31 @@ def render_chapter(
     pause = _to_pcm16(_silence(pause_s, target_sr)) if pause_s > 0 else b""
     pause_n = len(pause) // 2
     total = 0
+
+    def chunks():
+        if cast_pcm is not None:
+            for i, sentence in enumerate(sentences):
+                if check_cancel:
+                    check_cancel()
+                yield i, sentence, cast_pcm(i, sentence, total)
+        else:
+            for i, sentence, samples in _iter_sentence_audio(store, tts_engines, voice_spec, sentences, target_sr, check_cancel):
+                yield i, sentence, _to_pcm16(samples)
+
     try:
         with wave.open(str(part), "wb") as wf:
             wf.setnchannels(1)
             wf.setsampwidth(2)
             wf.setframerate(target_sr)
-            for i, sentence, samples in _iter_sentence_audio(store, tts_engines, voice_spec, sentences, target_sr,
-                                                             check_cancel):
+            for i, sentence, pcm in chunks():
+                frames = len(pcm) // 2
                 extra = pause_n if (pause_n and i < len(sentences) - 1) else 0
-                if total + len(samples) + extra > MAX_CHAPTER_SAMPLES:
+                if total + frames + extra > MAX_CHAPTER_SAMPLES:
                     raise AudiobookError("chapter_too_long", "a single chapter over ~24 hours of audio exceeds the WAV "
                                                              "size limit; split the text into chapters")
                 start_s = total / target_sr
-                wf.writeframes(_to_pcm16(samples))
-                total += len(samples)
+                wf.writeframes(pcm)
+                total += frames
                 if on_sentence:
                     on_sentence(i, sentence, start_s, total / target_sr)
                 if extra:
@@ -487,7 +500,13 @@ def audiobook_job(store: Store, backend: Backend, job: dict[str, Any], progress:
     work_dir = store.data_dir / "voice_studio" / "audiobooks" / _content_key(job, store)
     work_dir.mkdir(parents=True, exist_ok=True)
 
-    chapter_sentences_list = [chapter_sentences(c) for c in chapters_text]
+    reader = None
+    if params.get("cast") is not None:
+        script = audiobook_cast.plan(store, params, chapters_text, split_into_sentences)
+        reader = audiobook_cast.Reader(store, params, COMMON_SR)
+        chapter_sentences_list = [[line for _, line in chapter] for chapter in script]
+    else:
+        chapter_sentences_list = [chapter_sentences(c) for c in chapters_text]
     total_sentences = sum(len(s) for s in chapter_sentences_list)
     done_sentences = 0
     chapter_files: list[Path] = []
@@ -501,7 +520,7 @@ def audiobook_job(store: Store, backend: Backend, job: dict[str, Any], progress:
         ch_path = work_dir / f"ch{idx:03d}.wav"
         lines_path = work_dir / f"ch{idx:03d}.lines.json"
         sentences = chapter_sentences_list[idx]
-        if ch_path.is_file() and lines_path.is_file():
+        if reader is None and ch_path.is_file() and lines_path.is_file():
             # resumed from a previous run of the same book: reuse the file,
             # still advance the transcript cursor and progress counters, and
             # restore this chapter's transcript lines from the sidecar saved
@@ -528,9 +547,23 @@ def audiobook_job(store: Store, backend: Backend, job: dict[str, Any], progress:
             # only after it is complete, then the sidecar is finalised
             lines_part = lines_path.with_name(lines_path.name + ".part")
             ch_path.unlink(missing_ok=True)
+            receipts = []
+
+            def read_line(i: int, sentence: str, start: int) -> bytes:
+                def convert(data: bytes) -> bytes:
+                    samples, sr = _wav_bytes_to_float(data)
+                    return _to_pcm16(_resample(samples, sr, COMMON_SR))
+
+                pcm, receipt = reader.sentence(script[idx][i][0], sentence, start, convert)
+                receipts.append(receipt)
+                return pcm
+
             duration = render_chapter(store, tts_engines, voice_spec, sentences, work_dir / f"ch{idx:03d}.tmp.wav",
-                                      on_sentence=on_sentence, check_cancel=check_cancel)
-            lines_part.write_text(json.dumps(chapter_lines, ensure_ascii=False), encoding="utf-8")
+                                      on_sentence=on_sentence, check_cancel=check_cancel, cast_pcm=read_line if reader else None)
+            for line, receipt in zip(chapter_lines, receipts):
+                line.update(receipt)
+            manifest_data = json.dumps(chapter_lines, ensure_ascii=False).encode("utf-8")
+            lines_part.write_bytes(manifest_data)
             os.replace(lines_part, lines_path)
             os.replace(work_dir / f"ch{idx:03d}.tmp.wav", ch_path)
             for line in chapter_lines:
@@ -542,6 +575,8 @@ def audiobook_job(store: Store, backend: Backend, job: dict[str, Any], progress:
                    f"chapter {idx + 1}/{len(chapters_text)}: {chapter['title']}", force=True)
         chapter_meta.append({"index": idx, "title": chapter["title"], "start_s": round(t_cursor, 3),
                              "end_s": round(t_cursor + duration, 3), "duration_s": round(duration, 2)})
+        if reader:
+            chapter_meta[-1]["manifest_sha256"] = hashlib.sha256(manifest_data).hexdigest()
         chapter_files.append(ch_path)
         t_cursor += duration + CHAPTER_PAUSE_S
 
@@ -577,6 +612,11 @@ def audiobook_job(store: Store, backend: Backend, job: dict[str, Any], progress:
         "lrc_file": _rel(store, work_dir / "transcript.lrc"),
     }
 
+    if reader:
+        outputs["narration"] = {"cast": params["cast"], "narrator": voice_spec["voice_ref"],
+                                "reuse_job": params.get("reuse_job"), "reused": reader.used,
+                                "synthesized": len(lines) - reader.used}
+
     if project_id:
         from . import engine as engine_mod
 
@@ -588,7 +628,7 @@ def audiobook_job(store: Store, backend: Backend, job: dict[str, Any], progress:
             project_id=project_id, kind="audio", file_path=engine_mod._rel(store, dest),
             mime="audio/mp4" if ext == ".m4b" else "audio/mpeg", duration_s=duration_s, source="generated",
             recipe={"operation": "audiobook", "title": title, "chapters": len(chapter_meta), "voice": voice_spec,
-                    "created_at": now_iso()},
+                    **({"narration": outputs["narration"], "job_id": job["id"]} if reader else {}), "created_at": now_iso()},
             asset_id=asset_id, name=title[:80], tags=["audiobook"],
         )
         outputs["asset_ids"] = [asset["id"]]
@@ -606,14 +646,16 @@ def audiobook_outputs_view(outputs: dict[str, Any], max_chapters: int = 50) -> d
                       "duration_s": c.get("duration_s")} for c in chapters[:max_chapters]],
         "asset_ids": outputs.get("asset_ids") or [],
     }
+    if "narration" in outputs:
+        view["narration"] = outputs["narration"]
     if len(chapters) > max_chapters:
         view["chapters_truncated"] = True
     return view
 
 
 def _content_key(job: dict[str, Any], store: Optional[Store] = None) -> str:
-    import hashlib
-
+    if job["params"].get("cast") is not None:
+        return audiobook_cast.directory(job["id"])
     h = hashlib.sha256()
     h.update(job["params"].get("text", "").encode("utf-8", "replace"))
     voice = job["params"].get("voice")
