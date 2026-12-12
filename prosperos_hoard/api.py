@@ -57,6 +57,7 @@ from . import timeline as timeline_mod
 from . import voice_engines as ve
 from . import voice_lab
 from . import voice_retake as retake_mod
+from . import word_pages
 from . import auk_retake
 from . import voice_pipelines as vp
 from . import voices as voices_mod
@@ -1411,6 +1412,7 @@ class VoiceSpeakBody(BaseModel):
 
 class VoiceRetakeWordsBody(BaseModel):
     asset_id: str  # the voice line (an audio asset)
+    transcript_id: Optional[str] = Field(default=None, min_length=1, max_length=128)
     first_word: int  # index in the line's word timings, inclusive
     last_word: int
     text: str  # the replacement words
@@ -1433,6 +1435,9 @@ class VoiceTranscribeBody(BaseModel):
     language: Optional[str] = None
     engine_id: Optional[str] = None
     word_timestamps: bool = True
+    word_limit: int = Field(default=0, ge=0, le=100)
+    word_offset: int = Field(default=0, ge=0)
+    transcript_id: Optional[str] = Field(default=None, min_length=1, max_length=128)
 
 
 class VoiceAudiobookBody(BaseModel):
@@ -3129,7 +3134,15 @@ def create_app(data_dir: Path, static_dir: Optional[Path] = None, port: int = 88
         return Response(result["wav"], media_type="audio/wav", headers={"X-Engine": result["engine_id"]})
 
     # ----------------------------------------------------- word-level retake
-    def _line_words(asset: dict[str, Any], path: Path, body: VoiceRetakeWordsBody) -> tuple[list[dict[str, Any]], str]:
+    transcripts = word_pages.WordPages()
+
+    def _line_words(asset: dict[str, Any], path: Path, body: VoiceRetakeWordsBody,
+                    original: bytes) -> tuple[list[dict[str, Any]], str]:
+        if body.transcript_id:
+            if body.words is not None:
+                raise engine.EngineError("ambiguous_words", "Pass transcript_id or manual word timings, never both.")
+            snapshot = transcripts.get(asset["id"], path, body.transcript_id, audio=original)
+            return [dict(w) for w in snapshot.words], f"transcribed:{snapshot.info['engine_id']}"
         if body.words:
             return [dict(w) for w in body.words], "given"
         recipe = asset.get("recipe") or {}
@@ -3180,7 +3193,8 @@ def create_app(data_dir: Path, static_dir: Optional[Path] = None, port: int = 88
         if asset.get("kind") != "audio":
             raise engine.EngineError("not_audio", "a word retake redoes part of a voice line (an audio asset)")
         path = _asset_path(store, asset["file_path"])
-        data = path.read_bytes()
+        original = path.read_bytes()
+        data = original
         if path.suffix.lower() != ".wav":
             exe = engine.ffmpeg_path()
             if not exe:
@@ -3188,7 +3202,7 @@ def create_app(data_dir: Path, static_dir: Optional[Path] = None, port: int = 88
             res = procutil.run([exe, "-nostdin", "-loglevel", "error", "-i", str(path), "-f", "wav", "-acodec", "pcm_s16le", "-"],
                                timeout=300)
             data = bytes(res.stdout or b"")
-        words, words_from = _line_words(asset, path, body)
+        words, words_from = _line_words(asset, path, body, original)
         recipe = asset.get("recipe") or {}
         spec = body.voice.model_dump(exclude_none=True) if body.voice else dict(recipe.get("voice") or {})
         context = (body.context_engine or "").strip().lower() or None
@@ -3247,14 +3261,32 @@ def create_app(data_dir: Path, static_dir: Optional[Path] = None, port: int = 88
         return {"engine_id": stt.id, **stt.transcribe(path, language=language, word_timestamps=word_timestamps)}
 
     def op_voice_transcribe(body: VoiceTranscribeBody) -> dict[str, Any]:
+        is_audio_asset = False
         if body.asset_id:
             asset = store.get_asset(body.asset_id)
+            is_audio_asset = asset.get("kind") == "audio"
             path = _asset_path(store, asset["file_path"])
         elif body.path:
             path = _resolve_source_path(body.path)
         else:
             raise engine.EngineError("source_required", "give asset_id or path")
-        return _run_transcribe(path, body.language, body.engine_id, body.word_timestamps)
+        if not (body.word_limit or body.word_offset or body.transcript_id):
+            return _run_transcribe(path, body.language, body.engine_id, body.word_timestamps)
+        if not body.word_limit or not body.word_timestamps or (body.word_offset and not body.transcript_id):
+            raise engine.EngineError("bad_word_page", "Set word_limit to 1–100 with timestamps and pass transcript_id after page one.")
+        if body.asset_id and body.path:
+            raise engine.EngineError("ambiguous_source", "Use one asset_id or one path for indexed words.")
+        if body.transcript_id:
+            snapshot = transcripts.get(body.asset_id, path, body.transcript_id)
+            language = _language_or_error(body.language)
+            if ((body.engine_id and body.engine_id != snapshot.info["engine_id"])
+                    or (language and language != snapshot.info["language"])):
+                raise engine.EngineError("transcript_mismatch", "Omit engine and language when paging an existing transcript.")
+        else:
+            stamp = word_pages.file_stamp(path)
+            result = _run_transcribe(path, body.language, body.engine_id, True)
+            snapshot = transcripts.save(body.asset_id, path, stamp, result, audio=is_audio_asset)
+        return snapshot.page(body.word_offset, body.word_limit)
 
     @app.get("/api/voice/pause-cues")
     @app.get("/api/agent/voice_pause_cues")
@@ -3272,13 +3304,14 @@ def create_app(data_dir: Path, static_dir: Optional[Path] = None, port: int = 88
     def agent_voice_transcribe(body: VoiceTranscribeBody):
         def run():
             result = op_voice_transcribe(body)
-            return {"engine_id": result["engine_id"], "language": result.get("language"),
-                    "text": engine._clip(result.get("text"), 4000), "segment_count": len(result.get("segments") or [])}
+            return result if body.word_limit else word_pages.summary(result)
         return agent("voice_transcribe", body.asset_id or body.path or "", run)
 
     @app.post("/api/voice/transcribe")
     def voice_transcribe(body: VoiceTranscribeBody):
         result = op_voice_transcribe(body)
+        if body.word_limit:
+            return result
         return {**result, "srt": ve.segments_to_srt(result["segments"]), "vtt": ve.segments_to_vtt(result["segments"]),
                 "txt": ve.segments_to_txt(result["segments"])}
 

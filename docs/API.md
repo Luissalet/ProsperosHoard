@@ -125,7 +125,8 @@ Compact, id-first results; every call is logged in `agent_calls`.
 | POST | `/api/agent/voice_create` | `{name, engine_id, source_path, language?, project?}` |
 | GET | `/api/agent/voice_list` | `?project` |
 | POST | `/api/agent/voice_speak` | `{text, voice: {engine_id?, voice_id?, voice_ref?, preset?, speed?, pitch?, language?, lexicon?, style?}, project?}` |
-| POST | `/api/agent/voice_transcribe` | `{path?, asset_id?, language?, engine_id?}` |
+| POST | `/api/agent/voice_transcribe` | `{path?, asset_id?, language?, engine_id?, word_limit?, word_offset?, transcript_id?}` → summary plus optional [indexed words](VOICE.md#fix-words-with-indexed-timings) |
+| POST | `/api/agent/voice_retake_words` | Same request as `/api/voice/retake_words` |
 | POST | `/api/agent/voice_audiobook` | `{text?, source_path?, title?, voice, format, project?, wait_s}` |
 | POST | `/api/agent/voice_dub` | `{source_path?, video_asset_id?, target_language, source_language?, glossary?, voice, stt_engine_id?, plan?, qc?, qc_threshold?, translation_mode?: adapt\|direct, fit_mode?: audio\|smart, title?, project?, wait_s}` |
 | POST | `/api/agent/voice_resynthesize_segment?job_id=&index=` | `{text?, voice?, remix}` -> `{segment, remixed, asset_id?}` |
@@ -277,7 +278,8 @@ Generation is enabled, `GET /generation/api/health` also reports its
 | GET | `/api/voice/voices/{id}/sample` | the processed sample, `audio/wav` |
 | POST | `/api/voice/voices/{id}/preview` | `{text, voice}` -> `audio/wav` (does not save an asset) |
 | POST | `/api/voice/speak` | `{text, voice, project?}` -> `audio/wav`, or the asset when `project` is given |
-| POST | `/api/voice/transcribe` | `{path?, asset_id?, language?, engine_id?, word_timestamps}` -> transcript + `srt, vtt, txt` |
+| POST | `/api/voice/transcribe` | `{path?, asset_id?, language?, engine_id?, word_timestamps?, word_limit?, word_offset?, transcript_id?}` → transcript + `srt, vtt, txt` by default. With `word_limit` 1–100, returns a [page of indexed words](VOICE.md#fix-words-with-indexed-timings) and summary |
+| POST | `/api/voice/retake_words` | `{asset_id, first_word, last_word, text, transcript_id?, words?, voice?, project?, language?, context_engine?, seeds?}` → new audio asset and cut report. Use `transcript_id` for a checked zero-based inclusive range, or `words` for manual timings |
 | POST | `/api/voice/transcribe/upload` | multipart `file` + query `language?, engine_id?` |
 | POST | `/api/voice/dictate` | multipart `file` (<=30 MB, for a short mic clip) + query `language?` -> `{text, language, engine_id}` fast, no timestamps |
 | POST | `/api/voice/audiobook` | `{text?, source_path?, title?, voice, format, project?, wait_s}` -> `{job}` |

@@ -3,11 +3,10 @@ import {
   BookOpen, CheckCircle2, Download, Languages, Loader2, Mic, Mic2, Plus, RefreshCw, Save, Sparkles,
   Square, Trash2, UploadCloud, Video, Volume2, Wand2, XCircle,
 } from "lucide-react";
-import { api, fileUrl, type Asset, type DubSegment, type DubSummary, type EngineStatus, type RetakeReport, type RetakeWord, type StudioVoice, type VoiceSpec } from "../api";
+import { api, ApiError, fileUrl, type Asset, type WordPage, type DubSegment, type DubSummary, type EngineStatus, type RetakeReport, type RetakeWord, type StudioVoice, type VoiceSpec } from "../api";
 import { useT } from "../i18n";
 import { jobMessage, voiceEngineLabel, voiceEngineText, voiceWarning } from "../messages";
 import { AssetPicker, ConfirmButton, Empty, JobState, Progress, useApp, useAsync, useSessionState, useTrackedJob } from "../components/ui";
-import { flattenTranscriptWords } from "../voiceRetakeUi";
 
 type Tab = "engines" | "library" | "speak" | "transcribe" | "retake" | "audiobook" | "dub";
 
@@ -713,8 +712,10 @@ function DubTab() {
   );
 }
 
+const wordsPerPage = 24;
+
 function RetakeTab() {
-  const { t } = useT();
+  const { t, lang } = useT();
   const app = useApp();
   const engines = useAsync(() => api.voiceEngines(), []);
   const voices = useAsync(() => api.studioVoices(), []);
@@ -723,8 +724,13 @@ function RetakeTab() {
   const [picking, setPicking] = useState(false);
   const [line, setLine] = useState<Asset | null>(null);
   const [words, setWords] = useState<RetakeWord[]>([]);
-  const [wordsFrom, setWordsFrom] = useState("");
-  const [range, setRange] = useState<[number, number] | null>(null);
+  const [page, setPage] = useState<WordPage | null>(null);
+  const [recipeOffset, setRecipeOffset] = useState(0);
+  const offset = page?.word_offset ?? recipeOffset;
+  const total = page?.word_count ?? words.length;
+  const visible = page?.words ?? words.slice(offset, offset + wordsPerPage).map((w, i) => ({ ...w, index: offset + i }));
+  type IndexedWord = WordPage["words"][number];
+  const [range, setRange] = useState<[IndexedWord, IndexedWord] | null>(null);
   const [text, setText] = useState("");
   const [spec, setSpec] = useState<VoiceSpec>({});
   const [busy, setBusy] = useState(false);
@@ -735,37 +741,48 @@ function RetakeTab() {
   const inContext = (mode ?? (aukReady ? "context" : "voice")) === "context" && aukReady;
 
   const open = async (a: Asset) => {
-    setLine(a); setResult(null); setRange(null); setText(""); setWords([]); setWordsFrom("");
+    setBusy(true);
+    setLine(a); setResult(null); setRange(null); setText(""); setWords([]); setPage(null); setRecipeOffset(0);
     // list views and retake results can carry a trimmed asset: read the full one for its recipe's word timings
     let full = a;
     try { full = await api.asset(a.id); } catch { /* keep what we have */ }
     setLine(full);
     const recipeWords = (full.recipe?.words as RetakeWord[] | undefined) || [];
-    setWords(recipeWords); setWordsFrom(recipeWords.length ? "recipe" : "");
+    setWords(recipeWords); setBusy(false);
   };
 
-  const loadWords = async () => {
+  const reportError = (e: unknown) => {
+    if (e instanceof ApiError && e.code === "stale_transcript") {
+      setPage(null); setWords([]); setRecipeOffset(0); setRange(null); setText("");
+      app.toast(lang === "es" ? "Los tiempos han caducado o cambiado. Vuelve a obtenerlos y elige las palabras."
+        : "Timings expired or changed. Get word timings again and reselect the words.", "bad");
+    } else app.toast((e as Error).message, "bad");
+  };
+
+  const loadWords = async (target?: number) => {
     if (!line) return;
+    if (target !== undefined && !page) { setRecipeOffset(target); return; }
     setBusy(true);
     try {
-      const r = await api.transcribe({ asset_id: line.id, word_timestamps: true });
-      const flat = flattenTranscriptWords(r.segments || []) as RetakeWord[];
-      setWords(flat); setWordsFrom("transcription"); setRange(null);
+      const r = await api.transcribeWords({ asset_id: line.id, word_limit: wordsPerPage, word_offset: target ?? 0,
+        transcript_id: target === undefined ? undefined : page?.transcript_id });
+      setPage(r);
+      if (target === undefined) { setRange(null); setText(""); }
     } catch (e) {
-      app.toast((e as Error).message, "bad");
+      reportError(e);
     } finally {
       setBusy(false);
     }
   };
 
-  const pick = (i: number, extend: boolean) => {
-    if (range && (extend || range[0] === range[1])) {
-      const a = Math.min(range[0], i), b = Math.max(range[1], i);
-      setRange(extend || i !== range[0] ? [a, b] : [i, i]);
+  const pick = (word: IndexedWord, extend: boolean) => {
+    if (range && (extend || range[0].index === range[1].index)) {
+      const [a, b] = range;
+      setRange([word.index < a.index ? word : a, word.index > b.index ? word : b]);
     } else {
-      setRange([i, i]);
+      setRange([word, word]);
+      setText(word.word);
     }
-    if (!text && !range) setText(words[i]?.word || "");
   };
 
   const run = async () => {
@@ -773,54 +790,75 @@ function RetakeTab() {
     setBusy(true);
     try {
       const voice = !inContext && (spec.engine_id || spec.voice_id) ? spec : undefined;
-      const r = await api.retakeWords({ asset_id: line.id, first_word: range[0], last_word: range[1], text: text.trim(), words, voice,
+      const r = await api.retakeWords({ asset_id: line.id, first_word: range[0].index, last_word: range[1].index, text: text.trim(), voice,
+        ...(page ? { transcript_id: page.transcript_id } : { words }),
         context_engine: inContext ? "auk" : undefined });
       setResult(r);
       app.toast(t("saved"), "ok");
       app.bump();
     } catch (e) {
-      app.toast((e as Error).message, "bad");
+      reportError(e);
     } finally {
       setBusy(false);
     }
   };
 
   const continueOnResult = () => { if (result) open(result.asset); };
-  const selected = (i: number) => !!range && i >= range[0] && i <= range[1];
+  const selected = (i: number) => !!range && i >= range[0].index && i <= range[1].index;
 
   return (
     <div className="card stack">
       <p className="muted small">{t("retakeLead")}</p>
       <div className="row wrap">
-        <select value={projectId} onChange={(e) => setProjectId(e.target.value)} aria-label={t("noProject")}>
+        <select value={projectId} disabled={busy} onChange={(e) => {
+          setProjectId(e.target.value); setLine(null); setPage(null); setWords([]); setRange(null); setResult(null);
+        }} aria-label={t("noProject")}>
           <option value="">{t("noProject")}</option>
           {(projects.data?.items || []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
-        <button className="btn sm" onClick={() => setPicking(true)} disabled={!projectId}>
-          <Volume2 size={13} /> {line ? line.name || line.id : t("retakePickLine")}
+        <button className="btn sm" style={{ maxWidth: "100%" }} onClick={() => setPicking(true)} disabled={busy || !projectId}>
+          <Volume2 size={13} /> <span className="ellipsis">{line ? line.name || line.id : t("retakePickLine")}</span>
         </button>
         {line && (
-          <button className="btn sm" onClick={loadWords} disabled={busy}>
+          <button className="btn sm" onClick={() => loadWords()} disabled={busy}>
             {busy ? <Loader2 size={13} className="spin" /> : <Languages size={13} />} {t("retakeLoadWords")}
           </button>
         )}
       </div>
       {line && <audio src={fileUrl(line.id)} controls style={{ width: "100%" }} data-testid="retake-before-audio" />}
-      {line && !words.length && <p className="muted small">{t("retakeNoWords")}</p>}
-      {words.length > 0 && (
+      {line && !total && <p className="muted small">{t("retakeNoWords")}</p>}
+      {total > 0 && (
         <div className="stack">
-          <div className="muted small">{t("retakeWordsFrom")}: {wordsFrom} · {t("retakeSelectHint")}</div>
+          <div className="row wrap">
+            <div className="muted small grow" style={{ flexBasis: 280 }}>{t("retakeWordsFrom")}: {page ? (lang === "es" ? "transcripción" : "transcription")
+              : (lang === "es" ? "receta" : "recipe")} · {t("retakeSelectHint")}</div>
+            {total > wordsPerPage && <div className="row wrap">
+              <button className="btn sm" disabled={busy || offset === 0} onClick={() => loadWords(offset - wordsPerPage)}>{t("previous")}</button>
+              <span className="small" aria-live="polite">#{offset}–{offset + visible.length - 1} · {total} {lang === "es" ? "palabras" : "words"}</span>
+              <button className="btn sm" disabled={busy || offset + visible.length >= total}
+                onClick={() => loadWords(page?.next_offset ?? offset + wordsPerPage)}>{t("next")}</button>
+            </div>}
+          </div>
           <div className="row wrap" role="group" aria-label={t("retakeSelectHint")} data-testid="retake-words">
-            {words.map((w, i) => (
-              <button key={`${i}-${w.start_s}`} className={`btn sm${selected(i) ? " primary" : ""}`} aria-pressed={selected(i)}
+            {visible.map((w) => {
+              const i = w.index;
+              return <button key={`${i}-${w.start_s}`} disabled={busy} className={`btn sm${selected(i) ? " primary" : ""}`} aria-pressed={selected(i)}
                 title={`${w.start_s.toFixed(2)}–${w.end_s.toFixed(2)} s`}
-                aria-label={`${w.word} (${w.start_s.toFixed(2)}–${w.end_s.toFixed(2)} s)`} onClick={(e) => pick(i, e.shiftKey)}>
-                {w.word}
-              </button>
-            ))}
+                aria-label={`#${i} ${w.word} (${w.start_s.toFixed(2)}–${w.end_s.toFixed(2)} s)`} onClick={(e) => pick(w, e.shiftKey)}>
+                <small>#{i}</small> {w.word}
+              </button>;
+            })}
           </div>
           {range && (
             <div className="stack">
+              <div className="row wrap small">
+                <span aria-live="polite" data-testid="retake-selection">
+                  #{range[0].index} {range[0].word}
+                  {range[1].index !== range[0].index && ` → #${range[1].index} ${range[1].word}`}
+                  {" · "}{range[0].start_s.toFixed(2)}–{range[1].end_s.toFixed(2)} s
+                </span>
+                <button className="btn sm ghost" disabled={busy} onClick={() => { setRange(null); setText(""); }}>{t("clear")}</button>
+              </div>
               <input value={text} onChange={(e) => setText(e.target.value)} placeholder={t("retakeNewText")} aria-label={t("retakeNewText")} />
               <div className="segmented" role="group" aria-label={t("retakeModeContext")} data-testid="retake-mode">
                 <button className={!inContext ? "on" : ""} aria-pressed={!inContext} onClick={() => setMode("voice")}>{t("retakeModeVoice")}</button>
@@ -864,7 +902,7 @@ function RetakeTab() {
               ))}
             </div>
           )}
-          <button className="btn sm" style={{ width: "fit-content" }} onClick={continueOnResult}><RefreshCw size={13} /> {t("retakeUseResult")}</button>
+          <button className="btn sm" style={{ width: "fit-content" }} disabled={busy} onClick={continueOnResult}><RefreshCw size={13} /> {t("retakeUseResult")}</button>
         </div>
       )}
       {picking && projectId && (

@@ -156,6 +156,39 @@ says exactly what to `pip install`. The upload routes run the processing and
 transcription in a worker thread, so the rest of the app keeps answering
 while a long file is transcribed.
 
+### Fix words with indexed timings
+
+In **Voice → Fix words**, select a saved audio asset and choose **Get word
+timings**. Each button shows a zero-based index. Its tooltip shows the start
+and end in seconds. Click the first and last words of the phrase, navigating
+between pages as needed. Check the selection, enter the replacement and pick
+a voice if the original has no voice recipe. Compare both takes before using
+the new asset. The original remains available. A retake also saves timings
+for further edits, with estimates for the replacement.
+
+For an agent, request `voice_transcribe(asset_id=…, word_limit=24)`. The
+default `word_limit=0` keeps the summary. With a limit from 1 to 100 the
+response adds `words`, `word_offset`, `word_count`, `next_offset` and
+`transcript_id`. Each word has an absolute `index`, `word`, `start_s` and
+`end_s`. Engines without word timings return an empty list. To continue,
+repeat the same source and limit with the returned `transcript_id` and
+`word_offset=next_offset`. A null `next_offset` marks the end. Use offset
+zero with that ID to revisit the first page without repeating recognition.
+
+Pass the same audio asset and `transcript_id` to `voice_retake_words`, with
+`first_word` and `last_word` inclusive. The ID selects that complete word
+sequence even when a recipe carries older timings. Omit manual `words`
+when passing an ID. Without either, the retake uses the recipe if available
+or transcribes again. A video or an allowed file path can be indexed for
+inspection. To make a retake, use and index a saved audio asset.
+
+Each indexed revision is valid for up to 30 minutes. The server caches one
+per source in memory, up to eight sources and 100,000 words in total. Changed
+media or a different indexed revision, eviction, expiry or restart can make
+the ID invalid. On `stale_transcript` request a fresh first page without
+the ID and choose the range again. The server checks the actual audio bytes
+before using a saved selection.
+
 ## Audiobooks (`voice_pipelines.py`, job type `audiobook`)
 
 `POST /api/voice/audiobook` (`text`, or `source_path` for a `.txt`/`.md`/an

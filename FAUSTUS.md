@@ -1,5 +1,9 @@
 # Prospero video workspace
 
+## Timed word edits / Retoma por palabras
+
+Use `voice_transcribe(asset_id=…, word_limit=24)` and read each word's `index` and timestamps. To continue, pass the same asset, limit and `transcript_id` with `word_offset=next_offset` until `next_offset` is null. For an audio asset, pass that ID to `voice_retake_words` with `first_word`, `last_word` (zero-based and inclusive) and replacement `text`. On `stale_transcript` get a fresh first page and reselect. Compare the derived take with the original. [Word editing](docs/VOICE.md#fix-words-with-indexed-timings).
+
 ## Stock voices / Locución con voces de serie
 
 For a short line, check `voice_engines` for `qwen_tts` with `installed=true` and use a listed stock speaker.

@@ -10855,13 +10855,27 @@
     },
     {
       "name": "voice_retake_words",
-      "description": "Redo words first_word..last_word (indexes from voice_transcribe) of a voice line with `text`; the rest\nkeeps its original samples. Default: `text` is synthesized with the line's voice (or engine_id/voice_id/\nvoice_ref) and spliced in. in_context=true: AuK edits the line in the speaker's own voice (no voice needed,\nworks on recordings), tries `seeds` takes (default 3), keeps the one that says the new words and splices only\nthem. Saves a new audio asset derived from the original.\n\nKeywords: retake word, fix a word, replace word in voice line, rehacer palabra, corregir palabra, retoma de voz",
+      "description": "Redo first_word..last_word (inclusive, from zero) of an audio asset with `text`. Pass the transcript_id\nfrom voice_transcribe(word_limit=40) with the same asset_id to use the exact timings shown. If stale,\nrequest page one and reselect. Without it, uses the recipe or a fresh transcription. The rest\nkeeps its original samples. Default: `text` is synthesized with the line's voice (or engine_id/voice_id/\nvoice_ref) and spliced in. in_context=true: AuK edits the line in the speaker's own voice (no voice needed,\nworks on recordings), tries `seeds` takes (default 3), keeps the one that says the new words and splices only\nthem. Saves a new audio asset derived from the original.\n\nKeywords: retake word, fix a word, replace word in voice line, rehacer palabra, corregir palabra, retoma de voz",
       "inputSchema": {
         "type": "object",
         "properties": {
           "asset_id": {
             "title": "Asset Id",
             "type": "string"
+          },
+          "transcript_id": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Transcript Id"
           },
           "first_word": {
             "title": "First Word",
@@ -11271,7 +11285,7 @@
     },
     {
       "name": "voice_transcribe",
-      "description": "Transcribe an audio/video file (word-level timestamps when the engine supports it): give either\npath (an absolute path - see studio_import for allowed folders) or asset_id (an existing library\nasset). language (\"es\", \"Spanish\"...) auto-detects when omitted or \"auto\". engine_id picks faster-whisper or whisper (see\nvoice_engines); fails clearly if neither is installed.\n\nKeywords: transcribe, speech to text, stt, subtitles, transcribir, voz a texto, subtitulos",
+      "description": "Transcribe an audio/video file (word-level timestamps when the engine supports it): give either\npath (an absolute path - see studio_import for allowed folders) or asset_id (an existing library\nasset). language (\"es\", \"Spanish\"...) auto-detects when omitted or \"auto\". engine_id picks faster-whisper or whisper (see\nvoice_engines). Defaults to a summary. For timed words set word_limit=1..100. Read words\n({index from zero, word, start_s, end_s}), word_count and next_offset (null at the end). For more\npages repeat the source and word_limit with transcript_id and word_offset=next_offset. Reuse that\ntranscript_id for voice_retake_words on the same audio asset. On stale_transcript start again.\n\nKeywords: transcribe, speech to text, stt, subtitles, transcribir, voz a texto, subtitulos",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -11327,6 +11341,33 @@
             "default": true,
             "title": "Word Timestamps",
             "type": "boolean"
+          },
+          "word_limit": {
+            "default": 0,
+            "maximum": 100,
+            "minimum": 0,
+            "title": "Word Limit",
+            "type": "integer"
+          },
+          "word_offset": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Word Offset",
+            "type": "integer"
+          },
+          "transcript_id": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Transcript Id"
           }
         }
       },

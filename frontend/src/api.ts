@@ -827,6 +827,14 @@ export interface StudioVoice {
   created_at: string;
 }
 
+export interface WordPage {
+  words: (RetakeWord & { index: number })[];
+  word_count: number;
+  word_offset: number;
+  next_offset: number | null;
+  transcript_id: string;
+}
+
 export interface TranscriptSegment {
   start_s: number;
   end_s: number;
@@ -1658,13 +1666,15 @@ export const api = {
   speak: (text: string, voice: VoiceSpec, project?: string) =>
     request<Blob | Asset>("POST", "/generation/api/voice/speak", { text, voice, project }),
 
-  retakeWords: (body: { asset_id: string; first_word: number; last_word: number; text: string; words?: RetakeWord[]; voice?: VoiceSpec; project?: string; language?: string; context_engine?: "auk"; seeds?: number }) =>
+  retakeWords: (body: { asset_id: string; first_word: number; last_word: number; text: string; words?: RetakeWord[]; transcript_id?: string; voice?: VoiceSpec; project?: string; language?: string; context_engine?: "auk"; seeds?: number }) =>
     request<{ engine_id: string | null; words_from: string; retake: RetakeReport; asset: Asset }>("POST", "/generation/api/voice/retake_words", body),
   aukStatus: () => request<AukStatus>("GET", "/generation/api/voice/auk"),
 
   voicePauseCues: (id: string, limit: number) =>
     request<{ duration_s: number; cues: { start_s: number; end_s: number; seconds: number; forced_start: boolean; forced_end: boolean }[] }>(
       "GET", `/generation/api/voice/pause-cues${q({ asset_id: id, max_seconds: limit })}`),
+  transcribeWords: (body: { asset_id: string; word_limit: number; word_offset: number; transcript_id?: string }) =>
+    request<WordPage>("POST", "/generation/api/voice/transcribe", body),
   transcribe: (body: { path?: string; asset_id?: string; language?: string; engine_id?: string; word_timestamps?: boolean }) =>
     request<Transcript & { text: string; language: string | null }>("POST", "/generation/api/voice/transcribe", body),
   transcribeUpload: (file: File, opts: { language?: string; engineId?: string } = {}) => {

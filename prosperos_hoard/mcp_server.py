@@ -1248,8 +1248,10 @@ def voice_speak(text: str, engine_id: Optional[str] = None, voice_id: Optional[s
 def voice_retake_words(asset_id: str, first_word: int, last_word: int, text: str, engine_id: Optional[str] = None,
                        voice_id: Optional[str] = None, voice_ref: Optional[str] = None, language: Optional[str] = None,
                        project: Optional[str] = None, in_context: bool = False,
-                       seeds: Optional[int] = None) -> dict[str, Any]:
-    """Redo words first_word..last_word (indexes from voice_transcribe) of a voice line with `text`; the rest
+                       seeds: Optional[int] = None, transcript_id: Optional[str] = None) -> dict[str, Any]:
+    """Redo first_word..last_word (inclusive, from zero) of an audio asset with `text`. Pass the transcript_id
+    from voice_transcribe(word_limit=40) with the same asset_id to use the exact timings shown. If stale,
+    request page one and reselect. Without it, uses the recipe or a fresh transcription. The rest
     keeps its original samples. Default: `text` is synthesized with the line's voice (or engine_id/voice_id/
     voice_ref) and spliced in. in_context=true: AuK edits the line in the speaker's own voice (no voice needed,
     works on recordings), tries `seeds` takes (default 3), keeps the one that says the new words and splices only
@@ -1260,7 +1262,7 @@ def voice_retake_words(asset_id: str, first_word: int, last_word: int, text: str
     voice = {"engine_id": engine_id, "voice_id": voice_id, "voice_ref": voice_ref, "language": language}
     body = {"asset_id": asset_id, "first_word": first_word, "last_word": last_word, "text": text,
             "language": language, "project": project, "context_engine": "auk" if in_context else None,
-            "seeds": seeds,
+            "seeds": seeds, "transcript_id": transcript_id,
             "voice": voice if any(v is not None for v in (engine_id, voice_id, voice_ref)) else None}
     return _call("POST", "/api/agent/voice_retake_words", json=body)
 
@@ -1278,16 +1280,21 @@ def voice_pause_cues(asset_id: str, max_seconds: int = 19) -> dict[str, Any]:
 
 @tool(_ro(readOnlyHint=True))
 def voice_transcribe(path: Optional[str] = None, asset_id: Optional[str] = None, language: Optional[str] = None,
-                     engine_id: Optional[str] = None) -> dict[str, Any]:
+                     engine_id: Optional[str] = None, word_limit: int = 0, word_offset: int = 0,
+                     transcript_id: Optional[str] = None) -> dict[str, Any]:
     """Transcribe an audio/video file (word-level timestamps when the engine supports it): give either
     path (an absolute path - see studio_import for allowed folders) or asset_id (an existing library
     asset). language ("es", "Spanish"...) auto-detects when omitted or "auto". engine_id picks faster-whisper or whisper (see
-    voice_engines); fails clearly if neither is installed.
+    voice_engines). Defaults to a summary. For timed words set word_limit=1..100. Read words
+    ({index from zero, word, start_s, end_s}), word_count and next_offset (null at the end). For more
+    pages repeat the source and word_limit with transcript_id and word_offset=next_offset. Reuse that
+    transcript_id for voice_retake_words on the same audio asset. On stale_transcript start again.
 
     Keywords: transcribe, speech to text, stt, subtitles, transcribir, voz a texto, subtitulos
     """
     return _call("POST", "/api/agent/voice_transcribe",
-                json={"path": path, "asset_id": asset_id, "language": language, "engine_id": engine_id})
+                json={"path": path, "asset_id": asset_id, "language": language, "engine_id": engine_id,
+                      "word_limit": word_limit, "word_offset": word_offset, "transcript_id": transcript_id})
 
 
 @tool(ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False))
