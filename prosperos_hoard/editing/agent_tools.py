@@ -393,6 +393,9 @@ class SubtitlesArgs(BaseModel):
     path: str = Field("", max_length=2000, description="Write to this file (in a folder the user named); empty = return the text.")
     language: str = Field("", max_length=40, description="Export the translation into this language (subtitles_translate first); empty = the original.")
     dual: bool = Field(False, description="With language: two lines, the original and its translation.")
+    title_track: Optional[str] = Field(None, min_length=1, max_length=120, description="ID of one editable text track, even hidden. "
+                                       "Uses the edited titles and timeline timings. Omit language and dual.")
+    expected_revision: Optional[int] = Field(None, ge=0, description="Project revision from timeline_text. Reject a changed edit.")
 
 
 class SubtitlesTranslateArgs(BaseModel):
@@ -913,7 +916,8 @@ def _frame_layers(svc: Services, project: str, t: int) -> list[dict]:
 
 
 def run_subtitles(svc: Services, a: SubtitlesArgs) -> dict:
-    text, _ = runner.subtitles_export(svc, a.project, a.format, language=a.language, dual=a.dual)
+    text, _ = runner.subtitles_export(svc, a.project, a.format, language=a.language, dual=a.dual,
+                                      title_track=a.title_track, expected_revision=a.expected_revision)
     if a.path:
         dest = Path(a.path).expanduser()
         media_store._check_root(svc, dest.parent)
@@ -1546,7 +1550,7 @@ TOOLS: list[Tool] = [
          "Inspect image/receipt; this does not prove motion or audio continuity. Sinónimos: revisar cortes, hoja de contacto, storyboard.\n"
          "Keywords: contact sheet, review cuts, timeline overview, provenance, hoja de fotogramas, revisar montaje.",
          ContactSheetArgs, _ann(False, False, False), run_contact_sheet),
-    Tool("subtitles_export", "Export the captions as SRT, VTT or ASS (to a file or as text). Exportar subtítulos.\n"
+    Tool("subtitles_export", "Export captions or a title_track as SRT, VTT or ASS (file or text). Exportar subtítulos o pista de títulos.\n"
          "Keywords: srt, vtt, subtitles file.", SubtitlesArgs, _ann(False, False, True), run_subtitles),
     Tool("subtitles_translate", "Translate the project's subtitles with the local model (keeps the timing). Traducir subtítulos.\n"
          "Background job; stored per language. Sinónimos: subtítulos en inglés, traducción, doblar subtítulos, subtítulos bilingües.\n"

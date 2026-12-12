@@ -15,6 +15,45 @@ const STYLES = {
   minimal: { color: "#fff", fontWeight: 400, fontSize: 12, textShadow: "0 1px 3px #000" },
 };
 
+function TitleDownloads() {
+  const { t, fail } = useApp();
+  const ed = useEd();
+  const tracks = ed.doc.tracks.filter((track) => track.kind === "text" && track.clips.some((c) => c.type === "text" && c.text?.trim()));
+  const [picked, setPicked] = useState("");
+  const [busy, setBusy] = useState(false);
+  if (!tracks.length) return null;
+  const selected = tracks.find((track) => track.id === picked) || tracks[0];
+
+  const download = async (fmt) => {
+    setBusy(true);
+    try {
+      const file = await api.titleSubtitles(ed.projectId, fmt, selected.id, ed.view.rev);
+      const link = document.createElement("a");
+      link.download = `${(selected.name || selected.id).replace(/[\\/:*?"<>|]/g, "_")}.${fmt}`;
+      link.href = URL.createObjectURL(file);
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+    } catch (e) { fail(e); } finally { setBusy(false); }
+  };
+
+  return (
+    <div className="tile" data-testid="title-subtitles" style={{ display: "grid", gap: 8, marginBottom: 14 }}>
+      <label className="label" htmlFor="subtitle-track">{t("cap_title_track")}</label>
+      <select className="field" id="subtitle-track" value={selected.id} disabled={busy} onChange={(e) => setPicked(e.target.value)}>
+        {tracks.map((track) => <option key={track.id} value={track.id}>
+          {track.name || track.id}{track.hidden ? ` · ${t("cap_track_hidden")}` : ""}
+        </option>)}
+      </select>
+      <div className="muted" style={{ fontSize: 12 }}>{t("cap_track_hint")}</div>
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+        {["srt", "vtt", "ass"].map((fmt) =>
+          <button key={fmt} type="button" className="btn btn-sm" disabled={busy}
+            onClick={() => download(fmt)}><Icon name="download" size={13} />{fmt.toUpperCase()}</button>)}
+      </div>
+    </div>
+  );
+}
+
 export default function CaptionsPanel() {
   const { t, fail, notify, jobs } = useApp();
   const ed = useEd();
@@ -49,6 +88,7 @@ export default function CaptionsPanel() {
     <div className="ed-panel">
       <PanelHead title={t("tab_captions")}>{busy ? <Spinner /> : null}</PanelHead>
       <div className="ed-panel-body">
+        <TitleDownloads />
         <Hint>{t("captions_help")}</Hint>
         <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
           <Toggle checked={cap.enabled} disabled={busy} onChange={(v) => enable(v)} label={cap.enabled ? t("captions_on") : t("captions_off")} />

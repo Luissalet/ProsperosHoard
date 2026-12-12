@@ -17313,7 +17313,7 @@
     },
     {
       "name": "subtitles_export",
-      "description": "Export the captions as SRT, VTT or ASS (to a file or as text). Exportar subtítulos.\nKeywords: srt, vtt, subtitles file.",
+      "description": "Export captions or a title_track as SRT, VTT or ASS (file or text). Exportar subtítulos o pista de títulos.\nKeywords: srt, vtt, subtitles file.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": false,
@@ -17358,6 +17358,35 @@
             "description": "With language: two lines, the original and its translation.",
             "title": "Dual",
             "type": "boolean"
+          },
+          "title_track": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "ID of one editable text track, even hidden. Uses the edited titles and timeline timings. Omit language and dual.",
+            "title": "Title Track"
+          },
+          "expected_revision": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Project revision from timeline_text. Reject a changed edit.",
+            "title": "Expected Revision"
           },
           "reason": {
             "type": "string",

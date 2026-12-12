@@ -281,8 +281,10 @@ def contact_sheet(request: Request, project_id: str, body: ContactSheetBody):
 
 
 @router.get("/projects/{project_id}/subtitles.{fmt}")
-def subtitles(request: Request, project_id: str, fmt: str, language: str = "", dual: bool = False):
-    text, mime = runner.subtitles_export(services(request), project_id, fmt, language=language, dual=dual)
+def subtitles(request: Request, project_id: str, fmt: str, language: str = "", dual: bool = False,
+              title_track: Optional[str] = None, expected_revision: Optional[int] = None):
+    text, mime = runner.subtitles_export(services(request), project_id, fmt, language=language, dual=dual,
+                                         title_track=title_track, expected_revision=expected_revision)
     name = f"subtitulos{'.' + subs.resolve_language(language)[0] if language else ''}.{fmt}"
     return Response(text, media_type=mime, headers={"Content-Disposition": f'attachment; filename="{name}"'})
 

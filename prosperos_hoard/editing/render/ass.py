@@ -9,6 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Callable, Optional
 
+from ..errors import LumiereError
 from ..timeline import Captions, Clip, Project, TextStyle
 from ..hoard_link.media import subs
 
@@ -237,13 +238,17 @@ def build_ass(project: Project, words_for: WordsFor, cues: Optional[CueLines] = 
             events += _text_events(c, st, name, W, H, min(c.end, end))
             counts["titles"] += 1
 
+    return _ass_document(W, H, styles, events), counts
+
+
+def _ass_document(W: int, H: int, styles: list[str], events: list[str]) -> str:
     header = ["[Script Info]", "ScriptType: v4.00+", f"PlayResX: {W}", f"PlayResY: {H}", "WrapStyle: 0", "ScaledBorderAndShadow: yes",
               "YCbCr Matrix: TV.709", "", "[V4+ Styles]",
               "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, "
               "ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
               *(styles or [_style_line("Default", "Arial", 48, "&H00FFFFFF", "&H00FFFFFF", "&H00000000", "&H80000000", False, False, 1, 2, 1, 2, 20, 20, 20)]),
               "", "[Events]", "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text", *events, ""]
-    return "\n".join(header), counts
+    return "\n".join(header)
 
 
 def _text_style(name: str, st: TextStyle) -> str:
@@ -255,7 +260,7 @@ def _text_style(name: str, st: TextStyle) -> str:
                        st.bold, st.italic, 1, st.outline_width, st.shadow, 5, 0, 0, 0)
 
 
-def _text_events(c: Clip, st: TextStyle, style: str, W: int, H: int, stop: int) -> list[str]:
+def _text_events(c: Clip, st: TextStyle, style: str, W: int, H: int, stop: int, *, min_ms: int = 40) -> list[str]:
     row = {"top": 8, "middle": 5, "bottom": 2}[st.position]
     col = {"left": 1, "center": 2, "right": 3}[st.align]
     an = {8: 6, 5: 3, 2: 0}[row] + col
@@ -269,7 +274,7 @@ def _text_events(c: Clip, st: TextStyle, style: str, W: int, H: int, stop: int) 
     fin, fout = (c.fade_in or 0), (c.fade_out or 0)
     text = _clean(c.text)
     start, length = c.start, stop - c.start
-    if length < 40:
+    if length < min_ms:
         return []
     anim = st.animation
     if anim == "typewriter":
@@ -297,6 +302,33 @@ def _text_events(c: Clip, st: TextStyle, style: str, W: int, H: int, stop: int) 
 
 
 # ---------------------------------------------------------------- SRT / VTT
+
+def title_subtitles(project: Project, track_id: str, fmt: str) -> str:
+    """An explicit sidecar is independent of visibility, automatic captions and source speech."""
+    track = project.track(track_id)
+    if track.kind != "text":
+        raise LumiereError("Select a text track for subtitle export.", code="not_text_track")
+    end = project.duration
+    clips = sorted((c for c in track.clips if c.type == "text" and c.text.strip() and c.start < min(c.end, end)),
+                   key=lambda c: c.start)
+    if not clips:
+        raise LumiereError("This track has no subtitles inside the edit.", code="no_track_subtitles")
+    if fmt in ("srt", "vtt"):
+        cues = [subs.Cue(c.start / 1000, min(c.end, end) / 1000, c.text) for c in clips]
+        return subs.to_srt(cues) if fmt == "srt" else subs.to_vtt(cues)
+    if fmt != "ass":
+        raise LumiereError("Subtitles are srt, vtt or ass.")
+    W, H = project.canvas.width, project.canvas.height
+    styles, events = [], []
+    for i, c in enumerate(clips, 1):
+        stop = min(c.end, end)
+        if _ts(c.start) == _ts(stop):
+            raise LumiereError("An interval is too short for ASS precision. Choose SRT or VTT.", code="short_ass_interval")
+        st, name = c.style or TextStyle(), f"T{i}"
+        styles.append(_text_style(name, st))
+        events += _text_events(c, st, name, W, H, stop, min_ms=1)
+    return _ass_document(W, H, styles, events)
+
 
 def _srt_ts(ms: int, sep: str = ",") -> str:
     return (subs.srt_time if sep == "," else subs.vtt_time)(ms / 1000)

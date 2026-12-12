@@ -18,14 +18,14 @@ from .. import media as media_store
 from .. import projects as project_store
 from ..analysis import audio as audio_an
 from .. import subtitles as subtitles_mod
-from ..errors import LumiereError
+from ..errors import Conflict, LumiereError
 from ..ops import delete_range
 from ..timeline import Project, clone, validate
 from ..util import clip, dumps, ms_to_tc, new_id, safe_filename
 from . import compiler as C
 from . import formats as F
 from . import sequences
-from .ass import build_ass, build_srt, build_vtt
+from .ass import build_ass, build_srt, build_vtt, title_subtitles
 
 if TYPE_CHECKING:
     from ..jobs import JobCtx
@@ -623,10 +623,18 @@ def renders_list(svc: "Services", project_id: Optional[str] = None, limit: int =
     return out
 
 
-def subtitles_export(svc: "Services", project_id: str, fmt: str, language: str = "", dual: bool = False) -> tuple[str, str]:
+def subtitles_export(svc: "Services", project_id: str, fmt: str, language: str = "", dual: bool = False, *,
+                     title_track: Optional[str] = None, expected_revision: Optional[int] = None) -> tuple[str, str]:
     """The captions as srt, vtt or ass. With ``language``: the stored translation of that language (``dual``: the original
     line and its translation under it); the timing of every cue is the original's."""
-    p = project_store.doc(svc, project_id)
+    p, revision = project_store.snapshot(svc, project_id)
+    if expected_revision is not None and revision != expected_revision:
+        raise Conflict("The edit changed. Refresh the project before exporting subtitles.")
+    if title_track is not None:
+        if language or dual:
+            raise LumiereError("Export a title track or translated captions separately.", code="mixed_subtitle_sources")
+        text = title_subtitles(p, title_track, fmt)
+        return text, {"srt": "application/x-subrip", "vtt": "text/vtt", "ass": "text/plain"}[fmt]
     rc = RenderContext(svc, p, svc.config.work_dir)
     cues = subtitles_mod.translated_cues(svc, project_id, language, dual=dual, p=p) if language else None
     if fmt == "srt":

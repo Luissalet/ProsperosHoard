@@ -40,6 +40,29 @@ Adding clips, effects, keyframes or changing the media a clip plays stays with `
 - `timeline_check` is the same with no save: whether it applies to the revision, the operations, what changes, the new duration, issues.
 - `timeline_edit` also takes `dry_run` (reports `would_be_rev` and the changes) and `expected_revision`.
 
+## Exporting one text track
+
+In Montaje, open **Captions → Export text track**. Pick a track and download
+**SRT**, **VTT** or **ASS**. This works for text clips and a timed track
+imported with **Build layers**. Review the titles, make edits or close gaps
+on the timeline before downloading. Undo restores the previous timing.
+Exporting a track leaves the source media, project and original subtitles intact.
+
+- The export follows one selected track, including a hidden track when selected.
+  It uses current timeline times and skips blank clips and titles past the
+  project end. A title crossing the end stops there. An empty result is refused.
+- SRT and WebVTT preserve case and line breaks with millisecond timing.
+  Empty lines inside a subtitle collapse to keep the cue intact.
+- ASS uses the title renderer's positioning, style and animations, at centisecond
+  resolution. If a cue would round to zero length, use SRT or WebVTT instead.
+- No speech recognition or translation is needed. Automatic captions, other
+  title tracks and caption case settings are excluded from this file.
+
+The [HTTP route](API.md#editable-subtitle-tracks) and
+[MCP tool](MCP.md#subtitle-files-from-the-edit) take `title_track` and
+`expected_revision`. With a revision check, another edit makes the export
+fail before any output file is written.
+
 ## Cut proposals
 
 `cut_proposals` finds filler words (a vocabulary per language plus drawn-out hesitations such as "eeeh", "ejm", "ehmm") and

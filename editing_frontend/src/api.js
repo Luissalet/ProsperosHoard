@@ -1,5 +1,5 @@
 // Thin fetch wrapper: JSON in/out, `{ error }` bodies become exceptions (with `status` and `code`).
-async function request(method, path, { params, body, form } = {}) {
+async function request(method, path, { params, body, form, blob = false } = {}) {
   const url = new URL(path, window.location.origin);
   for (const [key, value] of Object.entries(params || {})) {
     if (value !== undefined && value !== null && value !== "") url.searchParams.set(key, value);
@@ -19,6 +19,7 @@ async function request(method, path, { params, body, form } = {}) {
     error.code = "network";
     throw error;
   }
+  if (blob && response.ok) return response.blob();
   const text = await response.text();
   let data = null;
   try {
@@ -104,6 +105,9 @@ export const api = {
   subtitlesShow: (id, language, params) => request("GET", `/editing/api/projects/${e(id)}/subtitles/${e(language)}`, { params }),
   subtitlesFix: (id, language, changes) => request("PATCH", `/editing/api/projects/${e(id)}/subtitles/${e(language)}`, { body: { changes } }),
   subtitlesDelete: (id, language) => request("DELETE", `/editing/api/projects/${e(id)}/subtitles/${e(language)}`),
+  titleSubtitles: (id, fmt, track, rev) => request("GET", `/editing/api/projects/${e(id)}/subtitles.${fmt}`, {
+    params: { title_track: track, expected_revision: rev }, blob: true,
+  }),
   subtitlesUrl: (id, fmt, language, dual) => `/editing/api/projects/${e(id)}/subtitles.${fmt}?language=${e(language || "")}&dual=${dual ? "true" : "false"}`,
 
   // plans

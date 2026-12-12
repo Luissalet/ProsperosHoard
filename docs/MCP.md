@@ -33,6 +33,15 @@ registered tools for Generation, Editing and common studio controls. It can
 be listed while both modules are off. Enable the relevant module before
 calling its tools.
 
+## Subtitle files from the edit
+
+Read `timeline_text` and take the ID of the desired text track and the current
+revision. Use `subtitles_export(project=…, title_track=…, expected_revision=…, format="srt")`
+to get the edited titles at their current positions. Set `format="vtt"` for WebVTT or
+`format="ass"` to keep styling and placement. Omit `language` and `dual`.
+If the revision changed, read the timeline again before choosing the track.
+[Timing and format details](TIMELINE_TEXT.md#exporting-one-text-track).
+
 ## Production dossier handoff
 
 Enable the Generation module to receive production dossiers.

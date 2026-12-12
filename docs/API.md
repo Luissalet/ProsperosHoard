@@ -37,6 +37,14 @@ which all answer 400 with their own `code` the same way (e.g. `no_canonical`,
 dev origin); a cross-site request is refused unless it is a top-level navigation, and a form post is never accepted. A refused request
 answers `403 {"error": "<message>"}`. Generation serves its own client with an SPA fallback.
 
+## Editable subtitle tracks
+
+`GET /editing/api/projects/{id}/subtitles.{fmt}` accepts `srt`, `vtt` or `ass`.
+Use `title_track` with a text track ID and `expected_revision` with the current
+project revision to [export the edited titles](TIMELINE_TEXT.md#exporting-one-text-track).
+A stale revision returns 409. Omit `language` and `dual` for a title track.
+Omitting `title_track` retains the normal transcript and translation exports.
+
 ## Agent routes (what the MCP tools call)
 
 Compact, id-first results; every call is logged in `agent_calls`.
