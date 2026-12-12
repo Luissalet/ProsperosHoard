@@ -662,11 +662,11 @@ const SpaceNodeView = memo(function SpaceNodeView({ id, data: nd, selected }: No
             <label className="sp-num" title={t("spSecondsHint")}>{t("spLength")}<input type="number" min={1}
               max={data.sing_engine === "s2v" ? 19 : 90} step={0.01} value={data.seconds ?? 4.8}
               onChange={(e) => set({ seconds: Number(e.target.value) })} />s</label>
-            <select value={data.sing_engine || "auto"} onChange={(e) => set({ sing_engine: e.target.value })} title={t("spSingEngineHint")}>
+            <select aria-label={words("Motor de voz", "Speech engine")} value={data.sing_engine || "auto"} onChange={(e) => set({ sing_engine: e.target.value })} title={t("spSingEngineHint")}>
               <option value="auto">{t("spSingAuto")}</option>
               <option value="s2v">{t("spSingS2v")}</option>
               <option value="infinitetalk">{t("spSingTalk")}</option>
-              <option value="flashhead">FlashHead Lite · 512 × 512</option>
+              <option value="flashhead">FlashHead Lite · 512 × 512{ctx.videoEngines && !ctx.videoEngines.engines.some(e => e.id === "flashhead" && e.available) ? words(" · sin configurar", " · not configured") : ""}</option>
             </select>
           </>}
           {wired.has("audio") && data.sing_engine === "flashhead" && <small className="muted">
@@ -704,8 +704,8 @@ const SpaceNodeView = memo(function SpaceNodeView({ id, data: nd, selected }: No
           </div>
           <p className="hint">{words("1 es el valor de entrenamiento. Una fuerza mayor no garantiza más fidelidad; compara las tomas.", "1 is the training value. Higher strength does not guarantee better fidelity; compare the takes.")}</p>
         </>}
-        <PromptBox value={data.prompt || ""} onChange={(v) => set({ prompt: v })} kind="video" label={wired.has("motion") ? words("Personaje y escenario", "Character and setting") : words("Acción del plano", "Shot action")} placeholder={wired.has("motion")
-          ? words("Describe la apariencia y el lugar; el vídeo conectado aporta el movimiento.", "Describe the appearance and setting; the connected video supplies the movement.") : t("spVideoPh")} />
+        {!(wired.has("audio") && data.sing_engine === "flashhead") && <PromptBox value={data.prompt || ""} onChange={(v) => set({ prompt: v })} kind="video" label={wired.has("motion") ? words("Personaje y escenario", "Character and setting") : words("Acción del plano", "Shot action")} placeholder={wired.has("motion")
+          ? words("Describe la apariencia y el lugar; el vídeo conectado aporta el movimiento.", "Describe the appearance and setting; the connected video supplies the movement.") : t("spVideoPh")} />}
         {wired.has("motion") && <label className="small">{words("Movimiento de la guía", "Guide movement")}
           <textarea className="nodrag nowheel" rows={2} value={data.motion_prompt || ""}
             placeholder={words("Ej.: pasos rápidos con cambios de apoyo y giro", "E.g. quick footwork with weight shifts and a pivot")}
@@ -715,7 +715,7 @@ const SpaceNodeView = memo(function SpaceNodeView({ id, data: nd, selected }: No
         {["audio", "motion", "end"].filter((h) => wired.has(h)).length > 1 && <p className="sp-error" role="alert">{words("Conecta una sola guía: audio, movimiento o fotograma final.", "Connect one guide: audio, motion or end frame.")}</p>}
         <div className="small muted sp-mode">{wired.has("audio") ? t("spModeSing") : wired.has("motion") ? t("spModeMotion")
           : wired.has("end") ? t("spModeEnd") : t("spModeAnimate")}</div>
-        <CameraPicker value={data.camera} onChange={(c) => set({ camera: c })} clips />
+        {!(wired.has("audio") && data.sing_engine === "flashhead") && <CameraPicker value={data.camera} onChange={(c) => set({ camera: c })} clips />}
         <label className="sp-num nodrag">{words("Semilla", "Seed")}<input type="number" min={0} value={data.seed ?? ""} placeholder={words("Aleatoria", "Random")}
           onChange={(e) => set({ seed: e.target.value === "" ? null : Number(e.target.value) })} /></label>
       </>
