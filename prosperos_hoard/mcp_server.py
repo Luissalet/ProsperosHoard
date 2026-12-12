@@ -1281,7 +1281,8 @@ def voice_pause_cues(asset_id: str, max_seconds: int = 19) -> dict[str, Any]:
 @tool(_ro(readOnlyHint=True))
 def voice_transcribe(path: Optional[str] = None, asset_id: Optional[str] = None, language: Optional[str] = None,
                      engine_id: Optional[str] = None, word_limit: int = 0, word_offset: int = 0,
-                     transcript_id: Optional[str] = None) -> dict[str, Any]:
+                     transcript_id: Optional[str] = None, reference_text: Optional[str] = None,
+                     review_offset: int = 0) -> dict[str, Any]:
     """Transcribe an audio/video file (word-level timestamps when the engine supports it): give either
     path (an absolute path - see studio_import for allowed folders) or asset_id (an existing library
     asset). language ("es", "Spanish"...) auto-detects when omitted or "auto". engine_id picks faster-whisper or whisper (see
@@ -1290,11 +1291,17 @@ def voice_transcribe(path: Optional[str] = None, asset_id: Optional[str] = None,
     pages repeat the source and word_limit with transcript_id and word_offset=next_offset. Reuse that
     transcript_id for voice_retake_words on the same audio asset. On stale_transcript start again.
 
+    With word_limit, add reference_text to compare a full script (max 1200 words per side, 12000
+    characters). Listen to review.items at start_s/end_s before editing: recognition can be wrong.
+    Missing words have null indices. Page with the same script, transcript_id and review_offset set
+    to review.next_offset. Never retake from a truncated preview.
+
     Keywords: transcribe, speech to text, stt, subtitles, transcribir, voz a texto, subtitulos
     """
     return _call("POST", "/api/agent/voice_transcribe",
                 json={"path": path, "asset_id": asset_id, "language": language, "engine_id": engine_id,
-                      "word_limit": word_limit, "word_offset": word_offset, "transcript_id": transcript_id})
+                      "word_limit": word_limit, "word_offset": word_offset, "transcript_id": transcript_id,
+                      "reference_text": reference_text, "review_offset": review_offset})
 
 
 @tool(ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False))

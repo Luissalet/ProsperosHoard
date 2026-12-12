@@ -57,7 +57,7 @@ from . import timeline as timeline_mod
 from . import voice_engines as ve
 from . import voice_lab
 from . import voice_retake as retake_mod
-from . import word_pages
+from . import script_review, word_pages
 from . import auk_retake
 from . import voice_pipelines as vp
 from . import voices as voices_mod
@@ -1437,6 +1437,8 @@ class VoiceTranscribeBody(BaseModel):
     word_timestamps: bool = True
     word_limit: int = Field(default=0, ge=0, le=100)
     word_offset: int = Field(default=0, ge=0)
+    reference_text: str | None = Field(default=None, min_length=1, max_length=12000)
+    review_offset: int = Field(default=0, ge=0)
     transcript_id: Optional[str] = Field(default=None, min_length=1, max_length=128)
 
 
@@ -3290,7 +3292,9 @@ def create_app(data_dir: Path, static_dir: Optional[Path] = None, port: int = 88
             path = _resolve_source_path(body.path)
         else:
             raise engine.EngineError("source_required", "give asset_id or path")
-        if not (body.word_limit or body.word_offset or body.transcript_id):
+        if body.review_offset and (not body.reference_text or not body.transcript_id):
+            raise engine.EngineError("bad_review_offset", "Repeat the reference_text and transcript_id to page differences.")
+        if not (body.word_limit or body.word_offset or body.transcript_id or body.reference_text is not None):
             return _run_transcribe(path, body.language, body.engine_id, body.word_timestamps)
         if not body.word_limit or not body.word_timestamps or (body.word_offset and not body.transcript_id):
             raise engine.EngineError("bad_word_page", "Set word_limit to 1–100 with timestamps and pass transcript_id after page one.")
@@ -3306,7 +3310,10 @@ def create_app(data_dir: Path, static_dir: Optional[Path] = None, port: int = 88
             stamp = word_pages.file_stamp(path)
             result = _run_transcribe(path, body.language, body.engine_id, True)
             snapshot = transcripts.save(body.asset_id, path, stamp, result, audio=is_audio_asset)
-        return snapshot.page(body.word_offset, body.word_limit)
+        page = snapshot.page(body.word_offset, body.word_limit)
+        if body.reference_text is not None:
+            page["review"] = script_review.compare(snapshot.words, body.reference_text, body.review_offset)
+        return page
 
     @app.get("/api/voice/pause-cues")
     @app.get("/api/agent/voice_pause_cues")

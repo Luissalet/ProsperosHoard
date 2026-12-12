@@ -158,6 +158,21 @@ while a long file is transcribed.
 
 ### Fix words with indexed timings
 
+After getting word timings, open **Compare with script** and paste the full
+script. Listen to the differences before choosing **Prepare retake**. Only a
+complete replacement with real word indices fills the editable selection.
+Nothing is generated until you confirm the retake. A gap plays context around
+a neighboring word. Recognition may confuse names, spell out a number or
+omit words that are audible.
+
+For API and MCP include `reference_text` (up to 12,000 characters, 1,200 words
+per side) with a word page. The comparison uses the entire transcript. It ignores
+case and surrounding punctuation and keeps accents. Words are split at spaces.
+`review.items` shows up to ten spans with `expected`, `recognized`, `start_s`,
+`end_s`, `first_word` and `last_word`. A gap has null indices. When `truncated`
+is true, the text is only a preview. Repeat the script and `transcript_id` with
+`review_offset` set to `review.next_offset` until null.
+
 In **Voice → Fix words**, select a saved audio asset and choose **Get word
 timings**. Each button shows a zero-based index. Its tooltip shows the start
 and end in seconds. Click the first and last words of the phrase, navigating

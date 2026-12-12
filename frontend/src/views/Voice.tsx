@@ -831,6 +831,12 @@ function RetakeTab() {
   const [line, setLine] = useState<Asset | null>(null);
   const [words, setWords] = useState<RetakeWord[]>([]);
   const [page, setPage] = useState<WordPage | null>(null);
+  const [script, setScript] = useState("");
+  const [review, setReview] = useState<WordPage["review"]>();
+  type Difference = NonNullable<WordPage["review"]>["items"][number];
+  const audio = useRef<HTMLAudioElement>(null);
+  const stopAt = useRef<number | null>(null);
+  const editBox = useRef<HTMLInputElement>(null);
   const [recipeOffset, setRecipeOffset] = useState(0);
   const offset = page?.word_offset ?? recipeOffset;
   const total = page?.word_count ?? words.length;
@@ -848,6 +854,7 @@ function RetakeTab() {
 
   const open = async (a: Asset) => {
     setBusy(true);
+    setReview(undefined); setScript(""); stopAt.current = null;
     setLine(a); setResult(null); setRange(null); setText(""); setWords([]); setPage(null); setRecipeOffset(0);
     // list views and retake results can carry a trimmed asset: read the full one for its recipe's word timings
     let full = a;
@@ -859,7 +866,7 @@ function RetakeTab() {
 
   const reportError = (e: unknown) => {
     if (e instanceof ApiError && e.code === "stale_transcript") {
-      setPage(null); setWords([]); setRecipeOffset(0); setRange(null); setText("");
+      setReview(undefined); setPage(null); setWords([]); setRecipeOffset(0); setRange(null); setText("");
       app.toast(lang === "es" ? "Los tiempos han caducado o cambiado. Vuelve a obtenerlos y elige las palabras."
         : "Timings expired or changed. Get word timings again and reselect the words.", "bad");
     } else app.toast((e as Error).message, "bad");
@@ -873,12 +880,50 @@ function RetakeTab() {
       const r = await api.transcribeWords({ asset_id: line.id, word_limit: wordsPerPage, word_offset: target ?? 0,
         transcript_id: target === undefined ? undefined : page?.transcript_id });
       setPage(r);
-      if (target === undefined) { setRange(null); setText(""); }
+      if (target === undefined) { setReview(undefined); setRange(null); setText(""); }
     } catch (e) {
       reportError(e);
     } finally {
       setBusy(false);
     }
+  };
+
+  const compareScript = async (review_offset = 0) => {
+    if (!page || !line || !script.trim()) return;
+    setBusy(true);
+    try {
+      const r = await api.transcribeWords({ asset_id: line.id, word_limit: wordsPerPage, word_offset: offset,
+        transcript_id: page.transcript_id, reference_text: script, review_offset });
+      setReview(r.review);
+    } catch (e) {
+      reportError(e);
+    } finally { setBusy(false); }
+  };
+
+  const listen = (diff: Difference) => {
+    const player = audio.current;
+    if (!player) return;
+    player.currentTime = Math.max(0, diff.start_s - 0.65);
+    stopAt.current = diff.end_s + 0.65;
+    player.play().catch(() => { stopAt.current = null; });
+  };
+
+  const prepare = async (diff: Difference) => {
+    const { first_word: first, last_word: last } = diff;
+    if (!page || !line || first == null || last == null || !diff.expected || diff.truncated) return;
+    setBusy(true);
+    try {
+      const fetchPage = (index: number) => api.transcribeWords({ asset_id: line.id, word_limit: wordsPerPage,
+        word_offset: index - index % wordsPerPage, transcript_id: page.transcript_id });
+      const start = await fetchPage(first);
+      const end = last < start.word_offset + wordsPerPage ? start : await fetchPage(last);
+      setPage(start);
+      setRange([start.words[first - start.word_offset], end.words[last - end.word_offset]]);
+      setText(diff.expected); setResult(null);
+      requestAnimationFrame(() => { editBox.current?.focus(); });
+    } catch (e) {
+      reportError(e);
+    } finally { setBusy(false); }
   };
 
   const pick = (word: IndexedWord, extend: boolean) => {
@@ -931,7 +976,49 @@ function RetakeTab() {
           </button>
         )}
       </div>
-      {line && <audio src={fileUrl(line.id)} controls style={{ width: "100%" }} data-testid="retake-before-audio" />}
+      {line && <audio key={line.id} ref={audio} onTimeUpdate={(e) => {
+        if (stopAt.current !== null && e.currentTarget.currentTime >= stopAt.current) {
+          stopAt.current = null; e.currentTarget.pause();
+        }
+      }} onPause={() => { stopAt.current = null; }} src={fileUrl(line.id)} controls style={{ width: "100%" }} data-testid="retake-before-audio" />}
+      {page && total > 0 && <details data-testid="retake-review">
+        <summary>{lang === "es" ? "Comparar con el guion" : "Compare with script"}</summary>
+        <div className="stack">
+          <label className="stack small">
+            {lang === "es" ? "Guion completo · hasta 1200 palabras" : "Full script · up to 1200 words"}
+            <textarea rows={3} maxLength={12000} value={script} disabled={busy}
+              onChange={(e) => { setScript(e.target.value); setReview(undefined); }} />
+          </label>
+          <div className="row wrap">
+            <button className="btn sm" disabled={busy || !script.trim()} onClick={() => compareScript()}>
+              {lang === "es" ? "Comparar" : "Compare"}
+            </button>
+            {review && <span className="small" role="status">{review.total} {lang === "es" ? "diferencias" : "differences"}</span>}
+          </div>
+          {review && <span className="muted small">{lang === "es"
+            ? "Escucha antes de corregir. La transcripción puede fallar. Se omiten mayúsculas y puntuación exterior."
+            : "Listen before correcting. Recognition can be wrong. Case and surrounding punctuation are ignored."}</span>}
+          {review?.items.map((diff, i) => <div key={i} className="row wrap" data-testid="retake-difference">
+            <button className="btn sm" onClick={() => listen(diff)}><Volume2 size={13} />
+              {lang === "es" ? "Escuchar" : "Listen"} · {diff.start_s.toFixed(2)} s
+            </button>
+            <div className="small grow" style={{ flexBasis: 230, minWidth: 0, overflowWrap: "anywhere" }}>
+              <div>{lang === "es" ? "Guion" : "Script"} · <strong>{diff.expected || "—"}</strong></div>
+              <div>{lang === "es" ? "Transcripción" : "Transcript"} · {diff.recognized || "—"}</div>
+              {diff.truncated && <small>{lang === "es" ? "Texto abreviado" : "Shortened preview"}</small>}
+            </div>
+            {diff.first_word !== null && diff.expected && !diff.truncated &&
+              <button className="btn sm" disabled={busy} onClick={() => prepare(diff)}>
+                {lang === "es" ? "Preparar retoma" : "Prepare retake"}
+              </button>}
+          </div>)}
+          {review && (review.offset > 0 || review.next_offset !== null) && <div className="row wrap">
+            <button className="btn sm" disabled={busy || !review.offset} onClick={() => compareScript(Math.max(0, review.offset - 10))}>{t("previous")}</button>
+            <span className="small">{review.offset + 1}–{review.offset + review.items.length} / {review.total}</span>
+            <button className="btn sm" disabled={busy || review.next_offset === null} onClick={() => compareScript(review.next_offset ?? 0)}>{t("next")}</button>
+          </div>}
+        </div>
+      </details>}
       {line && !total && <p className="muted small">{t("retakeNoWords")}</p>}
       {total > 0 && (
         <div className="stack">
@@ -965,7 +1052,7 @@ function RetakeTab() {
                 </span>
                 <button className="btn sm ghost" disabled={busy} onClick={() => { setRange(null); setText(""); }}>{t("clear")}</button>
               </div>
-              <input value={text} onChange={(e) => setText(e.target.value)} placeholder={t("retakeNewText")} aria-label={t("retakeNewText")} />
+              <input ref={editBox} value={text} onChange={(e) => setText(e.target.value)} placeholder={t("retakeNewText")} aria-label={t("retakeNewText")} />
               <div className="segmented" role="group" aria-label={t("retakeModeContext")} data-testid="retake-mode">
                 <button className={!inContext ? "on" : ""} aria-pressed={!inContext} onClick={() => setMode("voice")}>{t("retakeModeVoice")}</button>
                 <button className={inContext ? "on" : ""} aria-pressed={inContext} disabled={!aukReady}

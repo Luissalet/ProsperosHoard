@@ -829,7 +829,18 @@ export interface StudioVoice {
   created_at: string;
 }
 
+export interface WordDifference {
+  expected: string;
+  recognized: string;
+  truncated: boolean;
+  first_word: number | null;
+  last_word: number | null;
+  start_s: number;
+  end_s: number;
+}
+
 export interface WordPage {
+  review?: { total: number; items: WordDifference[]; offset: number; next_offset: number | null };
   words: (RetakeWord & { index: number })[];
   word_count: number;
   word_offset: number;
@@ -1675,7 +1686,7 @@ export const api = {
   voicePauseCues: (id: string, limit: number) =>
     request<{ duration_s: number; cues: { start_s: number; end_s: number; seconds: number; forced_start: boolean; forced_end: boolean }[] }>(
       "GET", `/generation/api/voice/pause-cues${q({ asset_id: id, max_seconds: limit })}`),
-  transcribeWords: (body: { asset_id: string; word_limit: number; word_offset: number; transcript_id?: string }) =>
+  transcribeWords: (body: { asset_id: string; word_limit: number; word_offset: number; transcript_id?: string; reference_text?: string; review_offset?: number }) =>
     request<WordPage>("POST", "/generation/api/voice/transcribe", body),
   transcribe: (body: { path?: string; asset_id?: string; language?: string; engine_id?: string; word_timestamps?: boolean }) =>
     request<Transcript & { text: string; language: string | null }>("POST", "/generation/api/voice/transcribe", body),
