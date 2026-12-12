@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Any, Callable, Optional
 
 import numpy as np
 
-from . import analyze
+from . import analyze, reference_layers
 from . import media as media_store
 from . import projects as project_store
 from . import speakers as speakers_mod
@@ -245,6 +245,26 @@ def speaker_cut(svc: "Services", p: Project, *, speakers: list[str], media: Opti
         raise LumiereError("No transcript on the timeline has those speakers: run media_analyze with kinds=['speakers'] first, and check the names "
                            "with speakers_get.", code="no_speakers")
     return p, {"words": total, "speakers": speakers, "mode": "keep" if keep else "cut", "media": found, "before": ms_to_tc(before), "after": ms_to_tc(p.duration)}
+
+
+def layer_reference(svc: "Services", p: Project, *, media: str, srt: Optional[str] = None,
+                    transcript: bool = False, expected: Optional[str] = None) -> tuple[Project, dict[str, Any]]:
+    """Append picture cuts, a single soundtrack and optional editable text, without generating a transcript."""
+    if not isinstance(media, str) or not isinstance(transcript, bool) or (transcript and srt is not None):
+        raise LumiereError("Choose one video and at most one text source (srt or transcript).")
+    info = media_store.get(svc, media)
+    if info["kind"] != "video" or info["missing"] or not info["duration_ms"]:
+        raise LumiereError("Choose an available video with a known duration.")
+    source, cues = "none", []
+    if srt is not None:
+        source, cues = "srt", list(reference_layers.parse_srt(srt))
+    elif transcript:
+        tr = media_store.get_analysis(svc, media, "transcript") or {}
+        source, cues = "transcript", [(x["t0"], x["t1"], x["text"]) for x in tr.get("segments", [])]
+        if not cues:
+            raise LumiereError("No saved transcript segments. Supply SRT or continue without text.")
+    scenes = _need(svc, [media], "scenes", "Preparing reference layers")[media]
+    return reference_layers.build(p, info, scenes.get("cuts", []), cues, source, expected)
 
 
 # ---------------------------------------------------------------- scenes
@@ -958,6 +978,7 @@ def _multicam_command(name: str) -> Callable[..., tuple[Project, dict[str, Any]]
 
 COMMANDS: dict[str, Callable[..., tuple[Project, dict[str, Any]]]] = {
     "remove_silences": remove_silences, "remove_fillers": remove_fillers, "cut_words": cut_words, "split_scenes": split_scenes,
+    "reference_layers": layer_reference,
     "reframe": reframe, "captions": captions, "beat_sync": beat_sync, "match_loudness": match_loudness, "script_assemble": script_assemble,
     "zoom_cuts": zoom_cuts, "speaker_cut": speaker_cut,
     "multicam_create": _multicam_command("multicam_create"), "multicam_resync": _multicam_command("multicam_resync"),
@@ -969,7 +990,7 @@ def run(svc: "Services", project_id: str, name: str, args: dict[str, Any], *, ac
     fn = COMMANDS.get(name)
     if fn is None:
         raise LumiereError(f"Unknown command {name!r}. Known: {', '.join(COMMANDS)}.")
-    p = project_store.doc(svc, project_id)
+    p, revision = project_store.snapshot(svc, project_id)
     before = p.duration
     try:
         new, summary = fn(svc, p, **args)
@@ -978,9 +999,9 @@ def run(svc: "Services", project_id: str, name: str, args: dict[str, Any], *, ac
     if preview:
         return {"project": project_id, "preview": True, "summary": summary, "duration_before": ms_to_tc(before), "duration_after": ms_to_tc(new.duration)}
     label = {"remove_silences": "Quitar silencios", "remove_fillers": "Quitar muletillas", "cut_words": "Editar por texto",
-             "split_scenes": "Cortar por escenas", "reframe": "Reencuadre", "captions": "Subtítulos", "beat_sync": "Corte al ritmo",
+             "reference_layers": "Montar por capas", "split_scenes": "Cortar por escenas", "reframe": "Reencuadre", "captions": "Subtítulos", "beat_sync": "Corte al ritmo",
              "match_loudness": "Igualar volumen", "script_assemble": "Montaje desde guion", "zoom_cuts": "Zoom en los cortes", "speaker_cut": "Cortar por hablante",
              "multicam_create": "Crear multicámara", "multicam_resync": "Resincronizar multicámara", "multicam_auto": "Cambio automático de cámara",
              "music_add": "Música de fondo"}[name]
-    rev = project_store.save(svc, project_id, new, label, actor)
+    rev = project_store.save(svc, project_id, new, label, actor, base_rev=revision)
     return {"project": project_id, "rev": rev, "summary": summary, "duration": ms_to_tc(new.duration), "duration_ms": new.duration}

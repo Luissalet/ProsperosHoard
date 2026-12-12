@@ -16292,7 +16292,7 @@
     },
     {
       "name": "edit_command",
-      "description": "Smart edits: remove_silences, remove_fillers, reframe, captions, beat_sync... Edición inteligente.\nSinónimos: quitar silencios, muletillas, vertical, subtítulos, al ritmo.\nKeywords: jump cut, captions, reframe, beat sync.",
+      "description": "Smart edits including reference_layers. Edición inteligente y montaje por capas.\nAppend muted shots, continuous source audio if present and editable titles with reference_layers. args: media (video id), optionally srt (text) OR transcript=true (saved segments). Preview first and pass summary.token as args.expected to guard against changes.\nSmart edits: remove_silences, remove_fillers, reframe, captions, beat_sync... Edición inteligente.\nSinónimos: quitar silencios, muletillas, vertical, subtítulos, al ritmo.\nKeywords: jump cut, captions, reframe, beat sync.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -16311,6 +16311,7 @@
           },
           "command": {
             "enum": [
+              "reference_layers",
               "remove_silences",
               "remove_fillers",
               "cut_words",

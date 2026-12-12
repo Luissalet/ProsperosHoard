@@ -72,6 +72,7 @@ Typical uses:
 **Timeline and editing**
 - Beat-synced auto-cut into an editable timeline, ffmpeg renderer with Ken Burns moves, transitions that keep cuts on the beat, lyric captions, colour grade and finishing effects, and a Spotify Canvas loop.
 - Video enhancement of saved clips on a spare GPU (`media_enhance`, `clip_enhance`, `enhance_benchmark`): noise reduction, upscaling, sharpening, frame-rate interpolation and HDR10, with the cost per frame measured.
+- In **Editing → Media**, choose **Build layers** under a video. Pick a UTF-8 SRT file, a saved transcript or no text. **Analyse and review** shows source cuts and the destination interval. **Append to timeline** creates muted shots, a continuous track if sound is present and one text clip per cue, even across picture cuts. Change a shot without cutting the sound, or undo the entire insertion in one step. Cues must not overlap or extend past the video. Objects and burnt-in titles remain part of the picture.
 - Declarative edit plans compiled to ffmpeg steps, delivery checks and contact sheets. Export a cut as FCP7 XML and EDL or transfer it to Prospero's Editing module. Editing also provides multitrack timelines, multicam, subtitles, transcript-based cuts and revision-checked timeline text.
 - The common workspace transfers a generated cut into an editing project and records the source and destination revisions. See [docs/STUDIO.md](docs/STUDIO.md).
 

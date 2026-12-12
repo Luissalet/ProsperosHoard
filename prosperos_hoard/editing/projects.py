@@ -28,8 +28,13 @@ def _row(svc: "Services", project_id: str):
     return row
 
 
+def snapshot(svc: "Services", project_id: str) -> tuple[Project, int]:
+    row = _row(svc, project_id)
+    return load(json.loads(row["doc"])), row["rev"]
+
+
 def doc(svc: "Services", project_id: str) -> Project:
-    return load(json.loads(_row(svc, project_id)["doc"]))
+    return snapshot(svc, project_id)[0]
 
 
 def media_lookup(svc: "Services"):

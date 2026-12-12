@@ -1,5 +1,9 @@
 # Prospero video workspace
 
+## Editable reference video / Montaje por capas
+
+Call `edit_command` with `{"project":"<project-id>","command":"reference_layers","args":{"media":"<video-id>"},"preview":true}` or POST the same body without `project` to `/editing/api/projects/{id}/command`. For editable titles add either `args.srt` (the UTF-8 text, not a path) or `args.transcript=true` (existing segments). If `done=false`, wait for the requested scene analysis and repeat. Check `summary.cuts_ms` in source time and `summary.start_ms` in project time. Apply with the same inputs, `preview=false` and `args.expected` set to the preview's `summary.token`. A changed montage or cut plan requires a fresh preview. The new shots are muted and the first audio stream, when present, stays continuous on a separate track. One undo removes the insertion.
+
 ## Regional image edits / Edición regional
 
 Use `studio_image_compare(asset_id, candidate_id, box="20,30,120,150", preview=true)` to check two aligned stills. Pass the original first. To compare several results across one mask, pass `mask_id` of an edit made from the same original instead of a box. Changed pixels appear blue inside and orange outside. Counts describe decoded channels, not visual preference. The tool writes no files.

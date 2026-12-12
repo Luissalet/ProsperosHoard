@@ -5,6 +5,7 @@ import { Bar, Icon, Seg, Spinner } from "../../components/ui.jsx";
 import ImportDialog from "../../components/ImportDialog.jsx";
 import { DropUpload, MediaThumb, useMediaLibrary, useUploadPicker } from "../../components/Media.jsx";
 import { useEd } from "../EditorContext.js";
+import ReferenceLayers from "./ReferenceLayers.jsx";
 import { PanelHead } from "./Shared.jsx";
 
 // Other projects of the library, to drop onto this timeline as nested sequences (the server refuses loops).
@@ -47,6 +48,7 @@ export default function MediaPanel() {
   const { t, jobs } = useApp();
   const ed = useEd();
   const { media, refresh } = useMediaLibrary();
+  const [reference, setReference] = useState(null);
   const [importing, setImporting] = useState(false);
   const [kind, setKind] = useState("all");
   const [q, setQ] = useState("");
@@ -81,6 +83,11 @@ export default function MediaPanel() {
                       {job ? <div style={{ position: "absolute", left: 4, right: 4, bottom: 4 }}><Bar value={job.progress} /></div> : null}
                     </MediaThumb>
                     <div className="ellipsis" style={{ fontSize: 12, marginTop: 4 }} title={m.name}>{m.name}</div>
+                    {m.kind === "video" && !m.missing && (
+                      <button type="button" className="btn btn-sm" style={{ marginTop: 4 }} onClick={() => setReference(m)}>
+                        {t("layers_title")}
+                      </button>
+                    )}
                     {job ? <div className="muted" style={{ fontSize: 10.5 }}>{t("media_preparing")} {Math.round(job.progress * 100)}% {job.detail ? `· ${job.detail}` : ""}</div> : null}
                   </div>
                 );
@@ -91,6 +98,7 @@ export default function MediaPanel() {
           <ProjectsAsClips />
         </div>
       </DropUpload>
+      {reference && <ReferenceLayers media={reference} onClose={() => setReference(null)} />}
       {importing ? <ImportDialog onClose={() => setImporting(false)} onImported={refresh} /> : null}
     </div>
   );

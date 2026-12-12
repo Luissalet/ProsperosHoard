@@ -166,7 +166,7 @@
   .splitter:hover, .splitter.on { background: var(--accent-soft); }
 
   .stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 10px; position: relative; }
-  .stage-box { position: relative; background: #000; overflow: hidden; box-shadow: 0 0 0 1px var(--line), var(--hoard-shadow); container-type: size; }
+  .stage-box { position: relative; isolation: isolate; background: #000; overflow: hidden; box-shadow: 0 0 0 1px var(--line), var(--hoard-shadow); container-type: size; }
   .player-bar { height: 40px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 10px; border-top: 1px solid var(--line); background: var(--panel); }
   .tc { font-family: var(--hoard-font-mono); font-size: 12.5px; color: var(--ink); letter-spacing: 0.02em; }
 

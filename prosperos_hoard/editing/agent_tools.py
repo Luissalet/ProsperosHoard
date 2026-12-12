@@ -263,7 +263,7 @@ class HistoryArgs(BaseModel):
 
 class CommandArgs(BaseModel):
     project: str = ProjectId
-    command: Literal["remove_silences", "remove_fillers", "cut_words", "split_scenes", "reframe", "captions", "beat_sync", "match_loudness",
+    command: Literal["reference_layers", "remove_silences", "remove_fillers", "cut_words", "split_scenes", "reframe", "captions", "beat_sync", "match_loudness",
                      "script_assemble", "zoom_cuts", "speaker_cut", "multicam_create", "multicam_resync", "multicam_auto", "music_add"]
     args: dict[str, Any] = Field(default_factory=dict, description="See the command list in plan docs / presets_list.")
     preview: bool = Field(False, description="Report what would change without saving.")
@@ -1500,7 +1500,9 @@ TOOLS: list[Tool] = [
     Tool("cut_proposals", "Propose filler-word and pause cuts with confidence and reason; accept in bulk. Propuestas de corte.\nNames words by transcript id, never times. The document expires if the transcript changes. Accepting is one edit, one undo step. Keywords: fillers, muletillas, pauses, silences, cut proposals, confidence, jump cuts.", CutProposalsArgs, _ann(False, True, False), run_cut_proposals),
     Tool("timeline_history", "Undo, redo, list or restore history steps of a project. Deshacer.\n"
          "Sinónimos: deshacer, rehacer, historial, volver atrás.\nKeywords: undo, redo, history.", HistoryArgs, _ann(False, False, False), run_history),
-    Tool("edit_command", "Smart edits: remove_silences, remove_fillers, reframe, captions, beat_sync... Edición inteligente.\n"
+    Tool("edit_command", "Smart edits including reference_layers. Edición inteligente y montaje por capas.\nAppend muted shots, continuous source audio if present and editable titles with reference_layers. "
+         "args: media (video id), optionally srt (text) OR transcript=true (saved segments). Preview first and pass summary.token as args.expected to guard against changes.\n"
+         "Smart edits: remove_silences, remove_fillers, reframe, captions, beat_sync... Edición inteligente.\n"
          "Sinónimos: quitar silencios, muletillas, vertical, subtítulos, al ritmo.\nKeywords: jump cut, captions, reframe, beat sync.",
          CommandArgs, _ann(False, True, False), run_command),
     Tool("timeline_transcript", "Words heard on the timeline, in order, with ids: the text editor view. Texto del montaje.\n"
