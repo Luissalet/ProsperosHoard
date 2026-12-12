@@ -2371,7 +2371,8 @@ ENGINE_TEMPLATES = {
     "sdxl": {"txt2img": "sdxl_txt2img", "edit": "sdxl_img2img"},
 }
 TEMPLATE_TO_ENGINE = {tmpl: engine for engine, ops in ENGINE_TEMPLATES.items() for tmpl in ops.values()}
-TEMPLATE_TO_ENGINE.update({"qwen21_depth": "qwen21", character_keys.TEMPLATE: "qwen21"})
+KREA_TEMPLATE = "krea2_turbo_txt2img"
+TEMPLATE_TO_ENGINE.update({KREA_TEMPLATE: "krea2", "qwen21_depth": "qwen21", character_keys.TEMPLATE: "qwen21"})
 # Generic per-call overrides for template-specific knobs that are not part
 # of every template's shape (resolution/custom_size, QwenImage21Cache's
 # device/dtype, the separate UNet/CLIP/VAE loader filenames, Kontext's
@@ -2516,6 +2517,36 @@ def _has_text_encoder(template: str, store: Store) -> bool:
     return any(comfy_driver._is_text_encoder(str(n.get("class_type"))) for n in workflow.values())
 
 
+def krea_missing(info: dict[str, Any]) -> list[str]:
+    """Krea is an explicit preset. Older CLIPLoader versions lack the required encoder mode."""
+    graph, _ = comfy_driver.load_template(KREA_TEMPLATE)
+    missing = {n["class_type"] for n in graph.values() if n["class_type"] not in info}
+    for node in graph.values():
+        cls = node["class_type"]
+        for field in ("unet_name", "clip_name", "vae_name", "type", "sampler_name", "scheduler"):
+            if field in node["inputs"] and cls in info:
+                value = node["inputs"][field]
+                if value not in comfy_driver.combo_choices(info, cls, field):
+                    missing.add(f"{cls}.{field}={value}")
+    return sorted(missing)
+
+
+def validate_krea(params: dict[str, Any], spec: dict[str, Any]) -> None:
+    if any(params.get(k) for k in ("reference_asset_id", "reference_asset_ids", "negative_prompt", "strength",
+                                    "checkpoint", "loras", "driving_asset_id", "audio_asset_id", "end_asset_id")):
+        raise EngineError("krea_text_only", "Krea 2 Turbo takes a positive text prompt only. Remove references, "
+                                            "adapters, checkpoint and negative prompt, including style negatives.")
+    values = _generation_values(params, spec["defaults"])
+    for key in ("steps", "cfg", "sampler", "scheduler", "denoise"):
+        expected = spec["defaults"][key]
+        if isinstance(values[key], bool) or values[key] != expected:
+            raise EngineError("fixed_sampling", f"Krea 2 Turbo uses fixed {key}={expected}")
+    for key in ("width", "height"):
+        size = values[key]
+        if not isinstance(size, int) or size % 16 or not 256 <= size <= 2048:
+            raise EngineError("bad_parameter", f"Krea 2 Turbo needs {key} between 256 and 2048 in multiples of 16")
+
+
 def generate_image(store: Store, backend: Backend, job: dict[str, Any], progress, *,
                    vision_provider=None) -> dict[str, Any]:
     params = job["params"]
@@ -2530,6 +2561,8 @@ def generate_image(store: Store, backend: Backend, job: dict[str, Any], progress
     except comfy_driver.WorkflowError as exc:
         raise EngineError("unknown_template", str(exc)) from exc
     values = _generation_values(params, spec.get("defaults"))
+    if template == KREA_TEMPLATE:
+        validate_krea(params, spec)
     if template in ("ltx23_i2v", "ltx23_i2v_hq"):
         # This distilled graph samples a fixed ManualSigmas schedule. Do not
         # record caller settings which the graph cannot execute.

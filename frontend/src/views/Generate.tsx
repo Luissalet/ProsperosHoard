@@ -18,10 +18,11 @@ const ENGINE_DEFAULTS: Record<string, { steps: number; cfg: number; sampler: str
   qwen21: { steps: 25, cfg: 1, sampler: "euler", scheduler: "simple" },
   flux: { steps: 4, cfg: 1, sampler: "euler", scheduler: "simple" },
   sdxl: { steps: 30, cfg: 6.5, sampler: "dpmpp_2m", scheduler: "karras" },
+  krea2: { steps: 8, cfg: 1, sampler: "euler", scheduler: "simple" },
   sd15: { steps: 30, cfg: 6.5, sampler: "dpmpp_2m", scheduler: "karras" },
 };
-const ENGINE_LABELS: Record<string, string> = { qwen21: "Qwen-Image 2.1", flux: "FLUX.1", sdxl: "SDXL", sd15: "SD 1.5" };
-const MAX_REFS: Record<string, number> = { qwen21: 10, flux: 1, sdxl: 1, sd15: 0, custom: 1 };
+const ENGINE_LABELS: Record<string, string> = { qwen21: "Qwen-Image 2.1", flux: "FLUX.1", sdxl: "SDXL", sd15: "SD 1.5", krea2: "Krea 2 Turbo" };
+const MAX_REFS: Record<string, number> = { qwen21: 10, flux: 1, sdxl: 1, sd15: 0, krea2: 0, custom: 1 };
 function readSession(key: string): string {
   try { return sessionStorage.getItem(key) || ""; } catch { return ""; }
 }
@@ -133,7 +134,9 @@ export function GenerateView({ onAnimate }: { onAnimate?: (asset: Asset) => void
   const sel = engineSel || "auto";
   const customTemplate = sel.startsWith("tmpl:") ? sel.slice(5) : null;
   // the engine this render really gets ("custom" = an imported workflow)
-  const resolved = customTemplate ? (customTemplate === "sd15_txt2img" ? "sd15" : "custom")
+  const krea = customTemplate === "krea2_turbo_txt2img";
+  const kreaUnavailable = krea && !engines.data?.krea2?.ready;
+  const resolved = krea ? "krea2" : customTemplate ? (customTemplate === "sd15_txt2img" ? "sd15" : "custom")
     : sel === "auto" ? (engines.data?.auto_resolves_to || "qwen21") : sel;
   const sdLike = resolved === "sdxl" || resolved === "sd15" || resolved === "custom";
   const maxRefs = MAX_REFS[resolved] ?? 1;
@@ -142,9 +145,9 @@ export function GenerateView({ onAnimate }: { onAnimate?: (asset: Asset) => void
   const refSized = !sdLike && refs.length > 0;
   useEffect(() => {
     if (!dPrompt.trim()) { setComposed(null); return; }
-    api.compose(pid, dPrompt, dNegative, style || null, { engine: resolved, references: refs.length })
+    api.compose(pid, dPrompt, krea ? "" : dNegative, krea ? null : style || null, { engine: resolved, references: refs.length })
       .then(setComposed).catch(() => setComposed(null));
-  }, [dPrompt, dNegative, style, pid, resolved, refs.length]);
+  }, [dPrompt, dNegative, style, pid, resolved, refs.length, krea]);
   const autoRefs = useCharRef ? [] : composed?.added_references || [];
   // a multi-reference edit only uses the references its instruction names
   const unnamedRefs = refs.map((_, i) => `<image${i + 1}>`).filter((tag) => !effectivePrompt.includes(tag));
@@ -235,10 +238,10 @@ export function GenerateView({ onAnimate }: { onAnimate?: (asset: Asset) => void
   const customs: WorkflowSpec[] = workflows.data?.custom || [];
 
   const queue = async () => {
-    if (referencesOverflow) return;
+    if (referencesOverflow || kreaUnavailable) return;
     setBusy(true);
     const body: Record<string, unknown> = {
-      prompt: effectivePrompt, negative: negative || null, style: style || null, seed, count,
+      prompt: effectivePrompt, negative: krea ? null : negative || null, style: krea ? null : style || null, seed, count,
     };
     if (aspect !== "ref" || !refSized) {
       const [w, h] = ASPECTS[aspect] || ASPECTS["1:1"];
@@ -252,10 +255,12 @@ export function GenerateView({ onAnimate }: { onAnimate?: (asset: Asset) => void
       body.reference_asset_id = refs[0].id;
       body.reference_asset_ids = refs.map((r) => r.id);
     }
-    if (steps.trim()) body.steps = Number(steps);
-    if (cfg.trim()) body.cfg = Number(cfg);
-    if (sampler) body.sampler = sampler;
-    if (scheduler) body.scheduler = scheduler;
+    if (!krea) {
+      if (steps.trim()) body.steps = Number(steps);
+      if (cfg.trim()) body.cfg = Number(cfg);
+      if (sampler) body.sampler = sampler;
+      if (scheduler) body.scheduler = scheduler;
+    }
     if (sdLike) {
       if (checkpoint) body.checkpoint = checkpoint;
       if (refs.length || useCharRef) body.strength = strength;
@@ -263,7 +268,7 @@ export function GenerateView({ onAnimate }: { onAnimate?: (asset: Asset) => void
     } else {
       // Qwen-Image / Kontext: the character's canonical image goes in as the
       // edit's first reference and the prompt becomes the instruction
-      body.consistent = useCharRef;
+      body.consistent = !krea && useCharRef;
     }
     try {
       const r = await api.generate(pid, body);
@@ -296,7 +301,7 @@ export function GenerateView({ onAnimate }: { onAnimate?: (asset: Asset) => void
   };
   const engineLine = [
     ENGINE_LABELS[resolved] || customTemplate || resolved,
-    refs.length ? (sdLike ? t("genModeImg2img") : t("genModeEdit", { n: refs.length })) : useCharRef && !sdLike ? t("genModeConsistent") : t("genModeTxt2img"),
+    refs.length ? (sdLike ? t("genModeImg2img") : t("genModeEdit", { n: refs.length })) : useCharRef && !krea && !sdLike ? t("genModeConsistent") : t("genModeTxt2img"),
   ].join(" · ");
 
   const recentItems = recent.data?.items || [];
@@ -368,7 +373,12 @@ export function GenerateView({ onAnimate }: { onAnimate?: (asset: Asset) => void
                   {c.element === "location" ? <MapPin size={12} /> : c.element === "prop" ? <Box size={12} /> : null}@{c.name}</button>
               ))}
             </div>
-            <div className="grid-2">
+            {krea ? <p className="hint" role="status">
+              {lang === "es"
+                ? "Solo texto positivo · 8 pasos · Euler · CFG 1. Los estilos, negativos y ajustes avanzados se conservan para los demás motores."
+                : "Positive text only · 8 steps · Euler · CFG 1. Styles, negatives and advanced settings are kept for other engines."}
+              {kreaUnavailable && <span className="warn-text"> {t("notInstalled")} · {engines.data?.krea2?.missing.join(", ")}</span>}
+            </p> : <div className="grid-2">
               <label className="field">{t("style")}
                 <select value={style} onChange={(e) => setStyle(e.target.value)}>
                   <option value="">{t("noStyle")}</option>
@@ -378,7 +388,7 @@ export function GenerateView({ onAnimate }: { onAnimate?: (asset: Asset) => void
               <label className="field">{t("negative")}
                 <input value={negative} onChange={(e) => setNegative(e.target.value)} placeholder="blurry, extra fingers" />
               </label>
-            </div>
+            </div>}
             {composed && (
               <div className="stack" style={{ gap: 6 }}>
                 <div className="row small">
@@ -512,7 +522,7 @@ export function GenerateView({ onAnimate }: { onAnimate?: (asset: Asset) => void
               )}
             </div>
           )}
-          <label className="check"><input type="checkbox" checked={useCharRef} onChange={(e) => setUseCharRef(e.target.checked)} /> {sdLike ? t("useCharacterRef") : t("keepCharacter")}</label>
+          {!krea && <><label className="check"><input type="checkbox" checked={useCharRef} onChange={(e) => setUseCharRef(e.target.checked)} /> {sdLike ? t("useCharacterRef") : t("keepCharacter")}</label>
           {sdLike && (refs.length > 0 || useCharRef) && (
             <label className="field">{t("strength")} <span className="mono">{strength.toFixed(2)}</span>
               <input type="range" min={0.1} max={1} step={0.05} value={strength} onChange={(e) => setStrength(Number(e.target.value))} /></label>
@@ -540,9 +550,9 @@ export function GenerateView({ onAnimate }: { onAnimate?: (asset: Asset) => void
                   {SCHEDULERS.map((x) => <option key={x}>{x}</option>)}</select></label>
             </div>
             <span className="hint">{t("advancedHint")}</span>
-          </details>
+          </details></>}
           {referencesOverflow && <p role="alert" className="hint warn-text">{lang === "es" ? `Este motor admite ${maxRefs} referencias. Cambia de motor o quita referencias para continuar.` : `This engine supports ${maxRefs} references. Change engine or remove references to continue.`}</p>}
-          <button className="btn primary lg" onClick={queue} disabled={busy || !prompt.trim() || referencesOverflow}>
+          <button className="btn primary lg" onClick={queue} disabled={busy || !prompt.trim() || referencesOverflow || kreaUnavailable}>
             {busy ? <Loader2 size={17} className="spin" /> : <Wand2 size={17} />} {t("queue")} <span className="kbd" style={{ color: "#fff", borderColor: "#fff6" }}>Ctrl+Enter</span>
           </button>
         </aside>

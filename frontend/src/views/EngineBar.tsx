@@ -4,7 +4,7 @@ import { api, GpuMemory, ImageEngines, ServicesStatus } from "../api";
 import { useT } from "../i18n";
 import { ConfirmButton, useApp } from "../components/ui";
 
-const LABELS: Record<string, string> = { qwen21: "Qwen-Image 2.1", flux: "FLUX.1", sdxl: "SDXL", sd15: "SD 1.5" };
+const LABELS: Record<string, string> = { qwen21: "Qwen-Image 2.1", flux: "FLUX.1", sdxl: "SDXL", sd15: "SD 1.5", krea2: "Krea 2 Turbo" };
 const gb = (mb: number | null | undefined) => (mb == null ? "?" : `${(mb / 1024).toFixed(1)} GB`);
 
 // The Generate screen's model header: engine and model file, where ComfyUI
@@ -84,6 +84,8 @@ export function EngineBar({ sel, setSel, model, setModel, resolved, customs, eng
             <option value="auto">{t("engineAuto", { name: LABELS[engines?.auto_resolves_to || "qwen21"] })}</option>
             <option value="qwen21" disabled={engines ? !engines.installed.qwen21 : false}>Qwen-Image 2.1{engines && !engines.installed.qwen21 ? ` (${t("notInstalled")})` : ""}</option>
             <option value="flux" disabled={engines ? !engines.installed.flux : false}>FLUX.1 schnell / Kontext{engines && !engines.installed.flux ? ` (${t("notInstalled")})` : ""}</option>
+            <option value="tmpl:krea2_turbo_txt2img" disabled={!engines?.krea2?.ready}
+              title={engines?.krea2?.missing.join(", ")}>Krea 2 Turbo · 8 {t("steps").toLocaleLowerCase()}{engines?.krea2?.ready ? "" : ` (${t("notInstalled")})`}</option>
             <option value="sdxl">SDXL</option>
             <option value="tmpl:sd15_txt2img">SD 1.5 · txt2img (low VRAM)</option>
             {customs.map((w) => <option key={w.template} value={`tmpl:${w.template}`}>{w.name || w.template}</option>)}

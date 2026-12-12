@@ -87,6 +87,8 @@ Usos típicos:
 
 ## Modelos
 
+**Krea 2 Turbo** se elige en Clips → Imagen para crear a partir de texto positivo en ocho pasos con Euler y CFG 1. Conserva Auto y el motor predeterminado del proyecto. Para usar referencias o texto negativo, elige otro motor. Requiere un CLIPLoader de ComfyUI compatible con `krea2` y los archivos `krea2_turbo_int8_convrot.safetensors`, `qwen3vl_4b_bf16.safetensors`, `qwen_image_vae.safetensors`. La lista de motores indica qué falta. Usa dimensiones múltiplos de 16 entre 256 y 2048 píxeles por lado.
+
 No se incluye ninguno. Prospero usa lo que tengas instalado en tu ComfyUI e informa de lo que falta.
 
 | Familia | Uso |

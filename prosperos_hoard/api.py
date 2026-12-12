@@ -1678,6 +1678,16 @@ def create_app(data_dir: Path, static_dir: Optional[Path] = None, port: int = 88
 
     def op_generate(project: str, body: GenerateImageBody) -> dict[str, Any]:
         proj = store.get_project(project)
+        if body.engine == "krea2":
+            if body.template and body.template != engine.KREA_TEMPLATE:
+                raise engine.EngineError("conflicting_engine", "Choose either Krea 2 Turbo or another template.")
+            body = body.model_copy(update={"template": engine.KREA_TEMPLATE})
+        if body.template == engine.KREA_TEMPLATE:
+            if (body.consistent or body.use_character_reference or body.reference_asset_id or body.reference_asset_ids
+                    or body.strength is not None or body.negative or body.model or body.checkpoint or body.template_params
+                    or body.engine not in (None, "auto", "krea2")):
+                raise engine.EngineError("krea_text_only", "Krea 2 Turbo uses text only and fixed weights. Remove "
+                                         "references, negative prompt, model overrides and template parameters.")
         if body.template == portrait.TEMPLATE or (body.template == "auto_sing"
                 and (body.template_params or {}).get("sing_engine") == "flashhead"):
             if demo:
@@ -1890,6 +1900,12 @@ def create_app(data_dir: Path, static_dir: Optional[Path] = None, port: int = 88
                 raise engine.EngineError("bad_parameter", f"template '{template}' has no {', '.join(unknown)} "
                                                           f"(it takes {', '.join(sorted(allowed)) or 'nothing extra'})")
             params.update(body.template_params)
+        if template == engine.KREA_TEMPLATE:
+            engine_name = "krea2"
+            engine.validate_krea(params, comfy_driver.load_template(template)[1])
+            missing = engine.krea_missing(object_info or {})
+            if missing:
+                raise engine.EngineError("krea_missing", "Krea 2 Turbo requires " + ", ".join(missing))
         job = queue.enqueue("generate_image", "gpu", params, project_id=project)
         job = wait(job, body.wait_s)
         return {"job": job, "final_prompt": composed["positive_prompt"], "negative_prompt": composed["negative_prompt"],
@@ -2172,10 +2188,12 @@ def create_app(data_dir: Path, static_dir: Optional[Path] = None, port: int = 88
                      and "v1-5" not in c.lower() and "sd15" not in c.lower() and "sd_1" not in c.lower()],
         }
         est = backend.vram_estimates_mb()
-        return {"engines": list(engine.IMAGE_ENGINES), "auto_resolves_to": engine.resolve_image_engine(info or {}, "auto"),
+        krea_missing = engine.krea_missing(info or {})
+        return {"krea2": {"template": engine.KREA_TEMPLATE, "ready": not krea_missing, "missing": krea_missing},
+                "engines": list(engine.IMAGE_ENGINES), "auto_resolves_to": engine.resolve_image_engine(info or {}, "auto"),
                 "installed": installed, "project_default": default, "live": live,
                 "templates": engine.ENGINE_TEMPLATES, "models": models,
-                "vram_mb": {"qwen21": est.get("qwen21"), "flux": est.get("flux"), "sdxl": est.get("sdxl"),
+                "vram_mb": {"krea2": est.get("krea2"), "qwen21": est.get("qwen21"), "flux": est.get("flux"), "sdxl": est.get("sdxl"),
                             "sd15": est.get("sd15"), "kontext": est.get("kontext")}}
 
     @app.get("/api/backend/memory")

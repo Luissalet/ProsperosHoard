@@ -1,0 +1,28 @@
+{
+  "template": "krea2_turbo_txt2img",
+  "kind": "image",
+  "vram_class": "krea2",
+  "map": {
+    "positive_prompt": "4.text",
+    "seed": "7.seed",
+    "width": "6.width",
+    "height": "6.height",
+    "batch_size": "6.batch_size",
+    "steps": "7.steps",
+    "cfg": "7.cfg",
+    "sampler": "7.sampler_name",
+    "scheduler": "7.scheduler",
+    "denoise": "7.denoise"
+  },
+  "output_node": "9",
+  "defaults": {
+    "width": 1024,
+    "height": 1024,
+    "steps": 8,
+    "cfg": 1,
+    "sampler": "euler",
+    "scheduler": "simple",
+    "denoise": 1
+  },
+  "notes": "Krea 2 Turbo int8. Text only, no prompt expansion or negative prompt. Fixed eight-step Euler schedule. Requires krea2 support in CLIPLoader, qwen3vl_4b_bf16 and qwen_image_vae."
+}

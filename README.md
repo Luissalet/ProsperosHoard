@@ -87,6 +87,8 @@ Typical uses:
 
 ## Models
 
+**Krea 2 Turbo** is an optional text-to-image preset in Clips → Image. Choose it for an eight-step render with Euler, CFG 1 and a positive prompt. The preset leaves Auto and the project default unchanged. Select a different engine for references or negative prompts. It requires a ComfyUI CLIPLoader with `krea2` support and these files — `krea2_turbo_int8_convrot.safetensors`, `qwen3vl_4b_bf16.safetensors`, `qwen_image_vae.safetensors`. The image engine list reports missing dependencies. Use dimensions divisible by 16, between 256 and 2048 pixels per side.
+
 Nothing is bundled. Prospero uses whatever is installed in your ComfyUI and reports what is missing.
 
 | Family | Used for |

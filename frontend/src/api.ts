@@ -645,6 +645,7 @@ export interface BackendStatus {
 }
 
 export interface ImageEngines {
+  krea2?: { template: string; ready: boolean; missing: string[] };
   engines: string[];
   auto_resolves_to: string;
   installed: { qwen21: boolean; flux: boolean; sdxl: boolean };

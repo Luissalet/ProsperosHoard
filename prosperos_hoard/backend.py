@@ -39,6 +39,7 @@ DEFAULT_VRAM_ESTIMATES_MB = {
     "wan": 12000,
     "ace": 8000,
     "qwen21": 12000,
+    "krea2": 15000,
     "esrgan": 2500,
     "birefnet": 3500,
     # Wan 2.2 14B i2v: two 14 GB fp8 experts loaded one at a time (ComfyUI
@@ -875,7 +876,12 @@ class Backend:
         comfy_running = False
         for item in items:
             if item["kind"] == "comfyui":
-                port = int(item["id"].split("@", 1)[1])
+                # Named profiles (comfyui:<name>) are independent of the port pool.
+                _, separator, number = item["id"].partition("@")
+                if not separator or not number.isdecimal():
+                    item["role"] = "other"
+                    continue
+                port = int(number)
                 item["role"] = "main" if port == main else ("render_pool" if port in pool else "other")
                 if item["state"] in ("running", "starting"):
                     # A reachable or starting server is usable independently

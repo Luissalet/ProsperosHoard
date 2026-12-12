@@ -38,6 +38,13 @@ Check `summary.start_ms`, `end_ms`, `src_in_ms`, `src_out_ms`, `shots` and `audi
 * Sound is preserved by default. To use the video's first and only audio stream, add `args.audio_clip` with the ID of one plain, independent sound clip that spans the cue. The new sound uses the same source interval as the picture. The selected track retains its original sound on either side. Other tracks keep playing. Choose a clip without filters, fades, time changes or links and leave at least 40 ms on each side that remains.
 * One undo restores the picture, text and sound. No media file is overwritten.
 
+## Krea 2 Turbo
+
+Check `GET /api/image-engines` for `krea2.ready`, `krea2.missing` and `live`. Cached readiness can be stale.
+For a text-only render use `studio_generate_image(project=…, template="krea2_turbo_txt2img", prompt=…, seed=42, reason=…)`.
+The project generate endpoint accepts the same template or `engine="krea2"`. Use the positive prompt alone with the fixed eight-step sampler, without negative prompt, adapters, references, checkpoint or style negatives. Inspect the returned job and asset recipe. Auto never selects this preset.
+Para generar desde texto positivo, consulta la disponibilidad y elige la plantilla explícita. Si falta un peso o el codificador no admite Krea, revisa la lista de requisitos antes de intentarlo de nuevo.
+
 ## Regional image edits / Edición regional
 
 Use `studio_image_compare(asset_id, candidate_id, box="20,30,120,150", preview=true)` to check two aligned stills. Pass the original first. To compare several results across one mask, pass `mask_id` of an edit made from the same original instead of a box. Changed pixels appear blue inside and orange outside. Counts describe decoded channels, not visual preference. The tool writes no files.
