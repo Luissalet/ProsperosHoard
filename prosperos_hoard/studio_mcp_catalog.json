@@ -3715,7 +3715,7 @@
     },
     {
       "name": "voice_engines",
-      "description": "Which TTS/STT engines are installed right now, with capabilities (languages, voice cloning,\nstreaming, GPU need) and an install hint for anything missing. Piper is the same engine used by\nstudio_voice; the others (XTTS, F5-TTS, Kokoro, Chatterbox, faster-whisper) add cloning and dictation.\nNothing is installed automatically - the app's Voice screen has an explicit install action per engine.\npiper_voices lists the same curated presets as the Voice screen, with id, language, label and downloaded.\nA downloaded preset can be used directly by studio_voice without searching files or downloading another voice.\n\nKeywords: voice engines, tts, stt, speech to text, install engine, motores de voz, texto a voz, instalar motor\n",
+      "description": "Which TTS/STT engines are installed right now, with capabilities (languages, voice cloning,\nstreaming, GPU need) and an install hint for anything missing. Piper is the same engine used by\nstudio_voice; the others (XTTS, F5-TTS, Kokoro, Chatterbox, faster-whisper) add cloning and dictation.\nFor qwen_tts, inspect voices, default_voice, languages and style. This optional stock voice engine\nneeds manual local setup and a GPU reservation. Listing engines never installs or downloads a model.\npiper_voices lists the same curated presets as the Voice screen, with id, language, label and downloaded.\nA downloaded preset can be used directly by studio_voice without searching files or downloading another voice.\n\nKeywords: voice engines, tts, stt, speech to text, install engine, motores de voz, texto a voz, instalar motor\n",
       "inputSchema": {
         "properties": {},
         "title": "voice_enginesArguments",
@@ -3842,7 +3842,7 @@
     },
     {
       "name": "voice_speak",
-      "description": "Synthesize a line of text with any installed engine (unlike studio_voice, which is Piper-only):\nvoice_id picks a saved library voice (its own engine and sample, unless engine_id/voice_ref override\nit), voice_ref is an engine-native voice id (e.g. a Piper voice id) for a non-cloning engine, preset is\na named preset saved on that library voice. language is a code or name (\"es\", \"Spanish\"); pitch is in\nsemitones (-12..12). lexicon fixes pronunciations, whole words: {\"Prospero\": \"PROS-per-oh\"} (merged\nover the voice's own lexicon). project saves the result as a project's audio asset (recommended -\notherwise only a byte count is returned, since MCP tool results are text/JSON).\n\nKeywords: speak, text to speech, synthesize voice, tts, pronunciation, hablar, sintetizar voz, texto a voz, pronunciacion\n",
+      "description": "Synthesize a line of text with any installed engine (unlike studio_voice, which is Piper-only):\nvoice_id picks a saved library voice (its own engine and sample, unless engine_id/voice_ref override\nit), voice_ref is an engine-native voice id (e.g. a Piper voice id) for a non-cloning engine, preset is\na named preset saved on that library voice. language is a code or name (\"es\", \"Spanish\"); pitch is in\nsemitones (-12..12). lexicon fixes pronunciations, whole words: {\"Prospero\": \"PROS-per-oh\"} (merged\nover the voice's own lexicon). project saves the result as a project's audio asset (recommended -\notherwise only a byte count is returned, since MCP tool results are text/JSON).\nFor engine_id=\"qwen_tts\" use a stock voice_ref such as \"Ryan\", language=\"es\" and optional style\nlike \"Habla con calma y deja una pausa\". Up to 240 characters each for text and style. No voice_id.\n\nKeywords: speak, text to speech, synthesize voice, tts, pronunciation, hablar, sintetizar voz, texto a voz, pronunciacion\n",
       "inputSchema": {
         "properties": {
           "text": {
@@ -3959,6 +3959,18 @@
             ],
             "default": null,
             "title": "Lexicon"
+          },
+          "style": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Style"
           },
           "reason": {
             "anyOf": [

@@ -633,10 +633,12 @@ class OpenAIWhisperEngine(STTEngine):
 
 def default_tts_engines(voices_dir: Optional[Path] = None, object_info: Optional[dict[str, Any]] = None) -> list[TTSEngine]:
     from .kitten_engine import KittenTTSEngine
+    from .qwen_tts_engine import QwenTTSEngine
     from .voxcpm_engine import VoxCPMEngine
     from .yovoice_engine import YovoiceEngine
     return [PiperEngine(voices_dir), XTTSEngine(), F5TTSEngine(), KokoroEngine(), ChatterboxEngine(),
-            ComfyTTSEngine(object_info), YovoiceEngine(), KittenTTSEngine(voices_dir), VoxCPMEngine(voices_dir)]
+            ComfyTTSEngine(object_info), YovoiceEngine(), KittenTTSEngine(voices_dir), VoxCPMEngine(voices_dir),
+            QwenTTSEngine(voices_dir)]
 
 
 def default_stt_engines() -> list[STTEngine]:
@@ -656,7 +658,8 @@ def get_engine(engines: list[Any], engine_id: str) -> Any:
 
 
 def best_installed_tts(engines: list[TTSEngine], prefer: Optional[str] = None, needs_cloning: bool = False) -> Optional[TTSEngine]:
-    candidates = [e for e in engines if e.is_installed() and (not needs_cloning or e.capabilities.cloning)]
+    candidates = [e for e in engines if (not getattr(e, "explicit_only", False) or e.id == prefer)
+                  and e.is_installed() and (not needs_cloning or e.capabilities.cloning)]
     if prefer:
         preferred = next((e for e in candidates if e.id == prefer), None)
         if preferred:

@@ -817,6 +817,7 @@ export function voiceEngineLabel(label: string, lang: Lang): string {
 }
 
 const ENGINE_TEXT_RULES: Rule[] = [
+  [/^Configure the local CustomVoice model and interpreter in qwen_tts/, "Configura el modelo CustomVoice local y el intérprete en qwen_tts.json (docs/VOICE.md)"],
   [/^installed and ready$/, "instalado y listo"],
   [/^not installed - (.*)$/, (m) => `no instalado - ${voiceEngineText(m[1], "es")}`],
   [/^no installer known$/, "sin instalador conocido"],

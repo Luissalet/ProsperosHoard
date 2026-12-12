@@ -124,7 +124,7 @@ Compact, id-first results; every call is logged in `agent_calls`.
 | GET | `/api/agent/voice_engines` | - -> `{tts:[...], stt:[...]}` engine status |
 | POST | `/api/agent/voice_create` | `{name, engine_id, source_path, language?, project?}` |
 | GET | `/api/agent/voice_list` | `?project` |
-| POST | `/api/agent/voice_speak` | `{text, voice: {engine_id?, voice_id?, voice_ref?, preset?, speed?, pitch?, language?, lexicon?}, project?}` |
+| POST | `/api/agent/voice_speak` | `{text, voice: {engine_id?, voice_id?, voice_ref?, preset?, speed?, pitch?, language?, lexicon?, style?}, project?}` |
 | POST | `/api/agent/voice_transcribe` | `{path?, asset_id?, language?, engine_id?}` |
 | POST | `/api/agent/voice_audiobook` | `{text?, source_path?, title?, voice, format, project?, wait_s}` |
 | POST | `/api/agent/voice_dub` | `{source_path?, video_asset_id?, target_language, source_language?, glossary?, voice, stt_engine_id?, plan?, qc?, qc_threshold?, translation_mode?: adapt\|direct, fit_mode?: audio\|smart, title?, project?, wait_s}` |

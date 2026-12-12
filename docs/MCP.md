@@ -269,10 +269,10 @@ behind Hoard Link and fails with a clear message without one.
 
 | Tool | Read-only | Arguments (defaults) | Returns |
 | --- | --- | --- | --- |
-| `voice_engines` | yes | - | `{tts[{id, label, installed, languages, cloning, install_hint, reason}], stt[...], piper_voices[{id, lang, label, path, size_mb, downloaded}]}`; curated presets match `/api/voices`, and `downloaded` requires both local model files |
+| `voice_engines` | yes | - | `{tts[{id, label, installed, languages, cloning, install_hint, reason}], stt[...], piper_voices[{id, lang, label, path, size_mb, downloaded}]}`; [CustomVoice](VOICE.md#qwen3-tts-customvoice) adds voices and style limits, curated presets match `/api/voices`, and `downloaded` requires both local model files |
 | `voice_create` | no | `name, engine_id, source_path, language=None, project=None` | the voice (id first) with its quality report (`duration_s, snr_db, clipping_pct, warnings, ok`) |
 | `voice_list` | yes | `project=None` | `items[{id, name, engine_id, language, cloned, has_sample, quality, presets, lexicon, tags}]` |
-| `voice_speak` | no | `text, engine_id=None, voice_id=None, voice_ref=None, preset=None, speed=None, language=None, project=None, pitch=None, lexicon=None` | with `project`: an audio asset summary; without: `{engine_id, bytes}` |
+| `voice_speak` | no | `text, engine_id=None, voice_id=None, voice_ref=None, preset=None, speed=None, language=None, project=None, pitch=None, lexicon=None, style=None` | with `project`: an audio asset summary; without: `{engine_id, bytes}` |
 | `voice_transcribe` | yes | `path=None, asset_id=None, language=None, engine_id=None` | `{engine_id, language, text, segment_count}` |
 | `voice_audiobook` | no | `text=None, source_path=None, title=None, engine_id=None, voice_id=None, voice_ref=None, speed=None, format="mp3"\|"m4b", project=None, wait_s=0, language=None, lexicon=None` | `{job}`; done `job.outputs`: `{title, format, duration_s, sentence_count, chapter_count, chapters[{index, title, start_s, duration_s}], asset_ids}` |
 | `voice_dub` | no | `target_language, source_path=None, video_asset_id=None, source_language=None, glossary=None, engine_id=None, voice_id=None, voice_ref=None, title=None, project=None, wait_s=0, lexicon=None` | `{job}`; done `job.outputs`: `{title, target_language, asset_ids, segments{total, items[{index, start_s, end_s, source_text, translated_text}], next_offset}}` (first 20 lines) |

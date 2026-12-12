@@ -41,6 +41,7 @@ when asked.
 | Chatterbox | `chatterbox` | yes, English-focused, an "exaggeration" style control | en | `pip install chatterbox-tts` (GPU recommended) |
 | ComfyUI TTS node pack | `comfy-tts` | status-only: reports a TTS node pack ComfyUI already has (VibeVoice, F5-TTS, Kokoro, IndexTTS custom nodes); no built-in workflow template yet, so it cannot synthesize | - | install a TTS custom node pack in ComfyUI and restart it |
 | KittenTTS 0.8 | `kittentts` | no (eight named voices: Bella, Jasper, Luna, Bruno, Rosie, Hugo, Kiki, Leo); ONNX on the CPU only, nano 15 M / micro 40 M / mini 80 M | en | the **Install** button: builds its own environment in `data/voices/engines/kittentts` with a Python 3.10-3.12 from the PC (`PROSPERO_KITTEN_PYTHON` wins), installs the kittentts 0.8.1 wheel and downloads the default model |
+| Qwen3-TTS 1.7B CustomVoice | `qwen_tts` | no, nine stock voices | es/en/fr/it/de/pt/ru/zh/ja/ko | [Manual setup](#manual-local-setup), offline GPU worker |
 | VoxCPM2 | `voxcpm` | yes (a reference WAV, or the voice library's sample; optional transcript for a closer clone) and voice design (`voice_ref` = `(a calm older man)`) | 30 languages incl. es/en, 48 kHz, streaming | the **Install** button: its own environment in `data/voices/engines/voxcpm` (Python 3.10-3.12, CUDA 12.8 torch, `voxcpm`, ~8 GB `openbmb/VoxCPM2`, Apache-2.0); runs on the GPU in `PROSPERO_VOXCPM_GPU` (default 2) |
 
 VoxCPM2 is out of process like KittenTTS (`voxcpm_worker.py`). After each line `voice_engines` reports `last_run`
@@ -362,6 +363,58 @@ Agents see a compact view: `voice_job` shows a finished dub's first 20
 lines and their total, and `voice_dub_segments(job_id, offset, limit)`
 (`GET /api/agent/voice_dub_segments`) pages through the rest - no file
 paths either way.
+
+### Qwen3-TTS CustomVoice
+
+Choose **Voice → Speak → Qwen3-TTS** for a short performance. Pick a stock
+voice and the language of the script, then describe pace, emotion and pauses
+in the reading style field. The two buttons insert editable examples. Each
+take in a project creates a mono 24 kHz WAV with a recipe. Listen before
+using it in a video. Pronunciation, accent and timing vary with the prompt.
+The style is a suggestion, so a request for a faster read can still produce
+a longer clip. Piper remains available for quick narration.
+
+Use `voice_engines` to discover the nine `voices`, `default_voice`, ten
+`languages` and `style` limit. Call MCP `voice_speak` with
+`engine_id="qwen_tts"`, `voice_ref="Ryan"`, `language="es"`,
+`style="Habla con calma y haz una pausa."`, `text` and `project`.
+The corresponding HTTP request is `POST /generation/api/voice/speak`.
+
+```json
+{"text":"Abre la ventana. Ya sale el sol.","voice":{"engine_id":"qwen_tts","language":"es","voice_ref":"Ryan","style":"Habla con calma y haz una pausa."}}
+```
+
+Omit the project for WAV bytes over HTTP. Add `project` alongside `text` to
+save the take. Text and style each allow 240 characters. Leave `speed` unset
+and describe pacing in `style`. CustomVoice accepts stock speakers only and
+does not use a library sample. It stays out of automatic engine selection,
+audiobooks and dubbing jobs.
+
+#### Manual local setup
+
+1. Create a dedicated Python 3.11 virtual environment outside the app.
+   Install matching CUDA builds of PyTorch and torchaudio there, then
+   `qwen-tts==0.1.1`. The tested versions are Torch and torchaudio
+   `2.11.0+cu128`, Transformers `4.57.3` and Accelerate `1.12.0`.
+2. Download the [official CustomVoice snapshot](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice/tree/0c0e3051f131929182e2c023b9537f8b1c68adfe)
+   (Apache-2.0) into its own local folder. Keep the JSON files, vocabulary,
+   merges, model and complete `speech_tokenizer` folder. Verify both
+   safetensors against the hashes shown for that revision.
+3. In the app data directory create `qwen_tts.json` with absolute `python`
+   and `models` paths. Point `python` to the environment executable and
+   `models` to the folder containing the root `config.json`.
+
+```json
+{"python":"D:/runtime/qwen-tts/Scripts/python.exe","models":"D:/models/Qwen3-TTS-12Hz-1.7B-CustomVoice"}
+```
+
+The registry checks local files and both weight sizes without importing
+Torch. The model runs offline in a fresh process for each line. It needs a
+BF16-capable NVIDIA GPU and an 8192 MiB reservation from the Hub. The
+worker sees only the assigned card and stops if the reservation expires.
+The seed is 42 and the inference path uses SDPA. Repeated takes can vary
+across devices and library versions. Playback starts only when requested
+for saved project audio.
 
 ## Errors
 

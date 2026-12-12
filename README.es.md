@@ -56,7 +56,7 @@ Usos típicos:
 **Audio y voz**
 - Importación de mp3, wav, flac, ogg y m4a, forma de onda, detector de pulso propio con estimación de tiempos fuertes y secciones, letras LRC con herramientas de sincronización y separación de pistas (voz, batería, bajo, otros, instrumental).
 - Composición de canciones con ACE-Step 1.5 en ComfyUI, o con otro servidor local mediante una pequeña API HTTP.
-- Estudio de voz con registro de motores (Piper, Coqui XTTS-v2, F5-TTS, Kokoro, Chatterbox, KittenTTS, VoxCPM2, Yovoice, un flujo TTS de ComfyUI), clonado de voz desde una muestra tuya, voz a texto, audiolibros, doblaje con plan de tiempos y control de calidad, y repeticiones de palabras sueltas de una línea de voz. Ver [docs/VOICE.md](docs/VOICE.md).
+- Estudio de voz con registro de motores (Piper, Coqui XTTS-v2, F5-TTS, Kokoro, Chatterbox, KittenTTS, VoxCPM2, Qwen3-TTS CustomVoice, Yovoice, un flujo TTS de ComfyUI), clonado de voz desde una muestra tuya, voz a texto, audiolibros, doblaje con plan de tiempos y control de calidad, y repeticiones de palabras sueltas de una línea de voz. Ver [docs/VOICE.md](docs/VOICE.md).
 
 **Diseño**
 - Renderizador Pillow sin navegador: anverso y reverso de photocards, portadas (cuatro composiciones), pósters teaser, tarjetas de letra, reversos de tracklist y miniaturas, con variante nocturna, foil, degradados y texto que se ajusta; sets de photocards para un grupo entero o un solista.

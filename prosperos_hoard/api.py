@@ -3017,6 +3017,8 @@ def create_app(data_dir: Path, static_dir: Optional[Path] = None, port: int = 88
                      lambda: {"items": [voice_lab.voice_view(v) for v in store.list_studio_voices(project)]})
 
     def op_voice_create(body: VoiceCreateBody) -> dict[str, Any]:
+        if body.engine_id == "qwen_tts":
+            raise engine.EngineError("qwen_stock_only", "CustomVoice uses built-in voices only")
         src = _resolve_source_path(body.source_path)
         return voice_lab.create_voice(store, body.name, src, body.engine_id, language=body.language,
                                       project_id=body.project, stt_engine=ve.best_installed_stt(_stt_engines()),

@@ -46,7 +46,7 @@ function EngineRow({ e, onInstalled }: { e: EngineStatus; onInstalled: () => voi
         <span className="pill ok"><CheckCircle2 size={13} /> {t("installed")}</span>
       ) : jobId ? (
         <span className="pill"><Loader2 size={13} className="spin" /> {t("installing")}</span>
-      ) : e.install_hint ? (
+      ) : e.install_hint && !e.manual_setup ? (
         <button className="btn sm" onClick={install}><Download size={13} /> {t("installEngine")}</button>
       ) : null}
     </div>
@@ -71,22 +71,30 @@ function EnginesTab() {
   );
 }
 
-function VoiceSpecPicker({ spec, setSpec, engines, voices }: {
+function VoiceSpecPicker({ spec, setSpec, engines, voices, line = false }: {
+  line?: boolean;
   spec: VoiceSpec; setSpec: (s: VoiceSpec) => void; engines: EngineStatus[]; voices: StudioVoice[];
 }) {
   const { t, lang } = useT();
   const selected = engines.find((e) => e.id === spec.engine_id);
   const engineVoices = selected?.installed ? selected.voices || [] : [];
+  const es = lang.startsWith("es");
+  const names = new Intl.DisplayNames([lang], { type: "language" });
+  const reset = spec.engine_id === "qwen_tts" ? { voice_ref: null, style: null, language: null } : {};
   return (
     <div className="row wrap">
-      <select value={spec.voice_id || ""} onChange={(e) => setSpec({ ...spec, voice_id: e.target.value || null, engine_id: e.target.value ? undefined : spec.engine_id })}>
+      <select value={spec.voice_id || ""} onChange={(e) => setSpec({ ...spec, ...reset, voice_id: e.target.value || null, engine_id: e.target.value ? undefined : spec.engine_id })}>
         <option value="">{t("useEngineDirect")}</option>
         {voices.map((v) => <option key={v.id} value={v.id}>{v.name} ({v.engine_id})</option>)}
       </select>
       {!spec.voice_id && (
-        <select value={spec.engine_id || ""} onChange={(e) => setSpec({ ...spec, engine_id: e.target.value || null, voice_ref: null })}>
+        <select aria-label={es ? "Motor de voz" : "Voice engine"} value={spec.engine_id || ""} onChange={(e) => {
+          const id = e.target.value || null;
+          setSpec(id === "qwen_tts" ? { engine_id: id, language: es ? "es" : "en" }
+            : { ...spec, ...reset, engine_id: id, voice_ref: null });
+        }}>
           <option value="">{t("chooseVoice")}</option>
-          {engines.filter((e) => e.installed).map((e) => <option key={e.id} value={e.id}>{voiceEngineLabel(e.label, lang)}</option>)}
+          {engines.filter((e) => e.installed && (line || !e.short_lines_only)).map((e) => <option key={e.id} value={e.id}>{voiceEngineLabel(e.label, lang)}</option>)}
         </select>
       )}
       {!spec.voice_id && engineVoices.length > 0 && (
@@ -102,10 +110,36 @@ function VoiceSpecPicker({ spec, setSpec, engines, voices }: {
           placeholder={lang.startsWith("es") ? "(una mujer joven, voz suave) o ruta a un WAV" : "(a young woman, gentle voice) or a WAV path"}
           onChange={(e) => setSpec({ ...spec, voice_ref: e.target.value || null })} />
       )}
-      <label className="field" style={{ width: 110 }}>{t("speedLabel")}
-        <input type="number" step={0.1} min={0.5} max={2} placeholder="1.0" value={spec.speed ?? ""}
-          onChange={(e) => setSpec({ ...spec, speed: e.target.value ? Number(e.target.value) : null })} />
-      </label>
+      {selected?.id === "qwen_tts" && selected.installed ? (
+        <>
+          <select aria-label={es ? "Idioma de la frase" : "Speech language"} value={spec.language || ""}
+            onChange={(e) => setSpec({ ...spec, language: e.target.value || null })}>
+            <option value="">{es ? "Detectar idioma" : "Detect language"}</option>
+            {selected.capabilities.languages.map((code) => <option key={code} value={code}>{names.of(code)}</option>)}
+          </select>
+          <div className="stack" style={{ width: "100%" }}>
+            <label className="field">{es ? "Estilo de lectura" : "Reading style"}
+              <textarea rows={2} data-testid="voice-style" maxLength={selected.style?.max_chars} value={spec.style || ""}
+                placeholder={es ? "Describe el tono, el ritmo y las pausas" : "Describe the tone, pace and pauses"}
+                onChange={(e) => setSpec({ ...spec, style: e.target.value || null })} />
+            </label>
+            <div className="row wrap">
+              <button className="btn sm" onClick={() => setSpec({ ...spec, style: es
+                ? "Habla con voz serena y grave, despacio y con pequeñas pausas."
+                : "Speak in a low, calm voice, slowly and with short pauses." })}>{es ? "Con calma" : "Calm"}</button>
+              <button className="btn sm" onClick={() => setSpec({ ...spec, style: es
+                ? "Habla con alegría y ritmo ágil, con pausas breves."
+                : "Speak briskly with a clear, lively and cheerful voice. Short pauses only." })}>{es ? "Con energía" : "Bright"}</button>
+              <span className="muted small">{es ? "Voces de serie · Requiere una GPU libre en el Hub" : "Stock voices · Requires a free GPU in the Hub"}</span>
+            </div>
+          </div>
+        </>
+      ) : (
+        <label className="field" style={{ width: 110 }}>{t("speedLabel")}
+          <input type="number" step={0.1} min={0.5} max={2} placeholder="1.0" value={spec.speed ?? ""}
+            onChange={(e) => setSpec({ ...spec, speed: e.target.value ? Number(e.target.value) : null })} />
+        </label>
+      )}
     </div>
   );
 }
@@ -213,6 +247,8 @@ function SpeakTab() {
   const [text, setText] = useState("");
   const [spec, setSpec] = useState<VoiceSpec>({});
   const [speaking, setSpeaking] = useState(false);
+  const limit = engines.data?.tts.find((e) => e.id === spec.engine_id)?.max_text_chars;
+  const overLimit = !!limit && text.trim().length > limit;
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   // each take replaces the last one: free the old blob (and the last one on unmount)
   const urlRef = useRef<string | null>(null);
@@ -229,7 +265,11 @@ function SpeakTab() {
     try {
       const result = await api.speak(text.trim(), spec, app.projectId || undefined);
       if (result instanceof Blob) showAudio(URL.createObjectURL(result));
-      else app.toast(t("saved"), "ok");
+      else {
+        if (spec.engine_id === "qwen_tts") showAudio(fileUrl(result.id));
+        else showAudio(null);
+        app.toast(t("saved"), "ok");
+      }
       app.bump();
     } catch (e) {
       app.toast((e as Error).message, "bad");
@@ -241,14 +281,15 @@ function SpeakTab() {
   return (
     <div className="card stack">
       <textarea rows={4} placeholder={t("speakPlaceholder")} value={text} onChange={(e) => setText(e.target.value)} />
-      <VoiceSpecPicker spec={spec} setSpec={setSpec} engines={engines.data?.tts || []} voices={voices.data?.items || []} />
+      {limit && <span className={overLimit ? "bad small" : "muted small"}>{text.trim().length} / {limit}</span>}
+      <VoiceSpecPicker line spec={spec} setSpec={setSpec} engines={engines.data?.tts || []} voices={voices.data?.items || []} />
       <div className="row">
-        <button className="btn primary" onClick={speak} disabled={speaking || !text.trim() || (!spec.engine_id && !spec.voice_id)}>
+        <button className="btn primary" onClick={speak} disabled={speaking || overLimit || !text.trim() || (!spec.engine_id && !spec.voice_id)}>
           {speaking ? <Loader2 size={14} className="spin" /> : <Wand2 size={14} />} {t("voiceSpeakBtn")}
         </button>
         {app.projectId && <span className="muted small">{t("savesToProject")}</span>}
       </div>
-      {audioUrl && <audio src={audioUrl} controls autoPlay style={{ width: "100%" }} />}
+      {audioUrl && <audio src={audioUrl} controls autoPlay={audioUrl.startsWith("blob:")} style={{ width: "100%" }} />}
     </div>
   );
 }

@@ -1,5 +1,11 @@
 # Prospero video workspace
 
+## Stock voices / Locución con voces de serie
+
+For a short line, check `voice_engines` for `qwen_tts` with `installed=true` and use a listed stock speaker.
+Call `voice_speak` with `{"project":"<id>","engine_id":"qwen_tts","voice_ref":"Ryan","language":"es","text":"Abre la ventana. Ya sale el sol.","style":"Habla con calma, con una pausa breve."}`.
+Keep text and style within 240 characters each. Use the resulting audio asset as the audio input of a portrait or on a timeline. Listen to the take before choosing the video length. See [Voice](docs/VOICE.md#qwen3-tts-customvoice) for local setup.
+
 ## Local portrait / Retrato local
 
 With Generation enabled, use `studio_spaces` with a video node, `start` image and `audio` edges and `data.sing_engine="flashhead"`. Set `audio_start_s`, `seconds` (1–90) and an optional seed. Inspect the returned video in the project. This [local portrait](docs/portrait.md) uses the centered face and voice only. Leave auto selected for the standard engines.

@@ -328,6 +328,8 @@ def resolve_voice_spec(store: Store, tts_engines: list[Any], spec: dict[str, Any
     except KeyError as exc:
         raise VoiceSpecError("unknown_engine", str(exc)) from None
 
+    if engine.id == "qwen_tts" and library_voice:
+        raise VoiceSpecError("qwen_stock_only", "Use a stock voice_ref without a library voice_id")
     merged: dict[str, Any] = {}
     lexicon: dict[str, str] = {}
     if library_voice:
@@ -367,6 +369,8 @@ def validate_voice_spec(store: Store, tts_engines: list[Any], spec: dict[str, An
 
     resolved = resolve_voice_spec(store, tts_engines, spec)
     engine = resolved["engine"]
+    if getattr(engine, "short_lines_only", False):
+        raise VoiceSpecError("short_lines_only", f"Use {engine.label} for a single line in voice_speak")
     if not engine.is_installed():
         raise VoiceSpecError("engine_not_installed", f"'{engine.id}' is not installed: {engine.install_hint()}")
     if resolved.get("pitch"):

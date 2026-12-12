@@ -788,6 +788,10 @@ export interface EngineStatus {
   reason: string;
   voices?: string[];
   default_voice?: string;
+  manual_setup?: boolean;
+  short_lines_only?: boolean;
+  max_text_chars?: number;
+  style?: { field: string; type: string; max_chars: number };
 }
 
 export interface VoiceSpec {

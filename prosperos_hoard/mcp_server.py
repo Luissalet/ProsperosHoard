@@ -1180,7 +1180,8 @@ def voice_engines() -> dict[str, Any]:
     """Which TTS/STT engines are installed right now, with capabilities (languages, voice cloning,
     streaming, GPU need) and an install hint for anything missing. Piper is the same engine used by
     studio_voice; the others (XTTS, F5-TTS, Kokoro, Chatterbox, faster-whisper) add cloning and dictation.
-    Nothing is installed automatically - the app's Voice screen has an explicit install action per engine.
+    For qwen_tts, inspect voices, default_voice, languages and style. This optional stock voice engine
+    needs manual local setup and a GPU reservation. Listing engines never installs or downloads a model.
     piper_voices lists the same curated presets as the Voice screen, with id, language, label and downloaded.
     A downloaded preset can be used directly by studio_voice without searching files or downloading another voice.
 
@@ -1223,7 +1224,8 @@ def voice_list(project: Optional[str] = None) -> dict[str, Any]:
 def voice_speak(text: str, engine_id: Optional[str] = None, voice_id: Optional[str] = None,
                 voice_ref: Optional[str] = None, preset: Optional[str] = None, speed: Optional[float] = None,
                 language: Optional[str] = None, project: Optional[str] = None,
-                pitch: Optional[float] = None, lexicon: Optional[dict[str, str]] = None) -> dict[str, Any]:
+                pitch: Optional[float] = None, lexicon: Optional[dict[str, str]] = None,
+                style: Optional[str] = None) -> dict[str, Any]:
     """Synthesize a line of text with any installed engine (unlike studio_voice, which is Piper-only):
     voice_id picks a saved library voice (its own engine and sample, unless engine_id/voice_ref override
     it), voice_ref is an engine-native voice id (e.g. a Piper voice id) for a non-cloning engine, preset is
@@ -1231,12 +1233,14 @@ def voice_speak(text: str, engine_id: Optional[str] = None, voice_id: Optional[s
     semitones (-12..12). lexicon fixes pronunciations, whole words: {"Prospero": "PROS-per-oh"} (merged
     over the voice's own lexicon). project saves the result as a project's audio asset (recommended -
     otherwise only a byte count is returned, since MCP tool results are text/JSON).
+    For engine_id="qwen_tts" use a stock voice_ref such as "Ryan", language="es" and optional style
+    like "Habla con calma y deja una pausa". Up to 240 characters each for text and style. No voice_id.
 
     Keywords: speak, text to speech, synthesize voice, tts, pronunciation, hablar, sintetizar voz, texto a voz, pronunciacion
     """
     body = {"text": text, "project": project,
             "voice": {"engine_id": engine_id, "voice_id": voice_id, "voice_ref": voice_ref, "preset": preset,
-                      "speed": speed, "language": language, "pitch": pitch, "lexicon": lexicon}}
+                      "speed": speed, "language": language, "pitch": pitch, "lexicon": lexicon, "style": style}}
     return _call("POST", "/api/agent/voice_speak", json=body)
 
 
