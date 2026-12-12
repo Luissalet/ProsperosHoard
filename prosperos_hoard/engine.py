@@ -38,7 +38,7 @@ from . import templates as design_templates
 from . import timeline as timeline_mod
 from . import video as video_mod
 from . import voices as voices_mod
-from .backend import Backend, ffmpeg_path
+from .backend import Backend, ffmpeg_path, ffprobe_path
 from .hoard_link.errors import Unavailable
 from .ids import new_id
 from .jobs import JobCancelled, WaitingForResources
@@ -2086,6 +2086,40 @@ def _encode_frames(store: Store, exe: str, arr: np.ndarray, F: int, code: str) -
         tmp.unlink(missing_ok=True)
 
 
+def _splice_audio_args(src: Path, duration: float) -> list[str]:
+    """Keep compatible soundtracks intact and trim excess sound, never pictures."""
+    probe = ffprobe_path()
+    streams = []
+    origin = 0.0
+    if probe:
+        try:
+            result = procutil.run([probe, "-v", "error", "-show_entries",
+                                   "stream=codec_type,codec_name,start_time,duration:format=start_time",
+                                   "-of", "json", str(src)], text=True, timeout=30)
+            info = json.loads(result.stdout) if result.returncode == 0 else {}
+            streams = info.get("streams", [])
+            origin = float(info.get("format", {}).get("start_time", 0))
+        except (OSError, ValueError, procutil.subprocess.SubprocessError):
+            streams = []
+
+    # The container can outlast the pictures. Use the actual video stream
+    # duration where known, including for a short clip followed by long music.
+    video = next((s for s in streams if s.get("codec_type") == "video"), {})
+    end = float(video.get("duration") or duration)
+    tracks = [s for s in streams if s.get("codec_type") == "audio"]
+    args = ["-map", "0:a"]
+    if not tracks:  # FFmpeg-only installations, or a failed probe
+        return args + ["-c:a", "aac", "-b:a", "192k", "-filter:a", f"atrim=end={end:.9f}"]
+    for i, track in enumerate(tracks):
+        start = float(track.get("start_time", origin)) - origin
+        length = float(track.get("duration") or 0)
+        if track.get("codec_name") == "aac" and length > 0 and start + length <= end + 1e-6:
+            args += [f"-c:a:{i}", "copy"]
+        else:
+            args += [f"-c:a:{i}", "aac", f"-b:a:{i}", "192k", f"-filter:a:{i}", f"atrim=end={end:.9f}"]
+    return args
+
+
 def _splice_stretch(store: Store, exe: str, src: Path, generated: bytes, ga: int, gb: int, t0: float, t1: float,
                     duration: float, sw: int, sh: int, fps_src: float, has_audio: bool, code: str) -> bytes:
     """The clip with [t0, t1) replaced by frames ga..gb of a render: before
@@ -2111,7 +2145,7 @@ def _splice_stretch(store: Store, exe: str, src: Path, generated: bytes, ga: int
         cmd = [exe, "-nostdin", "-y", "-loglevel", "error", "-i", str(src), "-i", str(gen), "-filter_complex", graph,
                "-map", "[v]"]
         if has_audio:
-            cmd += ["-map", "0:a", "-c:a", "aac", "-b:a", "192k", "-shortest"]
+            cmd += _splice_audio_args(src, duration)
         cmd += ["-c:v", "libx264", "-preset", "medium", "-crf", "17", "-movflags", "+faststart", str(out)]
         res = procutil.run(cmd, text=True, timeout=900)
         if res.returncode != 0 or not out.is_file():
