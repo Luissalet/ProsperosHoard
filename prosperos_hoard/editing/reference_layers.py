@@ -5,7 +5,9 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from pathlib import Path
 
+from . import cue_take, ffmpeg, media as library
 from .errors import Conflict, LumiereError
 from .timeline import MAX_CLIPS, MAX_TRACKS, Clip, Project, TextStyle, Track
 
@@ -32,7 +34,48 @@ def parse_srt(text: str):
         yield _ms(*parts[:4]), _ms(*parts[4:]), "\n".join(lines[1:]).strip()
 
 
-def build(p: Project, info: dict, cuts: list, cues, source: str, expected: str | None = None):
+def _stamp(info):
+    stat = Path(info["path"]).stat()
+    return stat.st_size, stat.st_mtime_ns
+
+
+def _assign(svc, shots, takes):
+    """Replace only the selected picture ranges. Probe each take once, even when reused."""
+    if not isinstance(takes, list):
+        raise LumiereError("Supply takes as a list of shot, media and optional src_in_ms.")
+    assigned, sources = {}, {}
+    for item in takes:
+        if not isinstance(item, dict) or item.keys() - {"shot", "media", "src_in_ms"}:
+            raise LumiereError("Each take needs a shot, media and optional src_in_ms.")
+        number, mid, start = item.get("shot"), item.get("media"), item.get("src_in_ms", 0)
+        if type(number) is not int or not 1 <= number <= len(shots) or number in assigned:
+            raise LumiereError(f"Choose each shot at most once, from 1 to {len(shots)}.")
+        if not isinstance(mid, str) or not mid or type(start) is not int or start < 0:
+            raise LumiereError(f"Shot {number} needs a media ID and a non-negative integer offset in milliseconds.")
+        if mid not in sources:
+            info = library.get(svc, mid)
+            if info["missing"] or info["kind"] not in ("video", "image"):
+                raise LumiereError(f"Choose an available image or video for shot {number}.")
+            probe = ffmpeg.probe(svc.tools(), Path(info["path"])) if info["kind"] == "video" else None
+            sources[mid] = info, probe, _stamp(info)
+        info, probe, _ = sources[mid]
+        clip = shots[number - 1]
+        stop = start + clip.duration
+        if probe is not None:
+            try:
+                cue_take._check_streams(probe, stop, False)
+            except LumiereError as error:
+                raise LumiereError(f"Shot {number}: {error}") from error
+        elif start:
+            raise LumiereError(f"Shot {number}: still images have no source offset.")
+        clip.media, clip.src_in, clip.src_out = mid, start, stop
+        clip.label = f"Plano {number:02} · {info['name']}"[:120]
+        assigned[number] = {"shot": number, "media": mid, "start_ms": clip.start,
+                            "src_in_ms": start, "src_out_ms": stop}
+    return [assigned[k] for k in sorted(assigned)], {mid: src[2] for mid, src in sources.items()}
+
+
+def build(p: Project, info: dict, cuts: list, cues, source: str, expected: str | None = None, *, svc=None, takes=None):
     main = p.main_track()
     if not main or main.locked or main.hidden:
         raise LumiereError("Use a visible, unlocked main video track.")
@@ -56,13 +99,16 @@ def build(p: Project, info: dict, cuts: list, cues, source: str, expected: str |
         raise LumiereError(f"This edit would exceed {MAX_CLIPS} clips.")
 
     mid = info["id"]
-    payload = [p.dump(), mid, sound, points, source, timed]
-    token = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
-    if expected is not None and expected != token:
-        raise Conflict("The montage, source or analysis changed. Preview the layers again.")
     # All source ranges are half-open. Never split the audio or a cue at a picture cut.
     shots = [Clip(media=mid, start=offset + a, src_in=a, src_out=b, mute=True, label=f"Plano {i:02} · {info['name']}"[:120])
              for i, (a, b) in enumerate(zip(points, points[1:]), 1)]
+    assigned, stamps = _assign(svc, shots, [] if takes is None else takes)
+    if "path" in info:
+        stamps[mid] = _stamp(info)
+    payload = [p.dump(), mid, sound, points, source, timed, assigned, stamps]
+    token = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
+    if expected is not None and expected != token:
+        raise Conflict("The montage, source, takes or analysis changed. Preview the layers again.")
     main.clips.extend(shots)
     if sound:
         audio = Clip(media=mid, start=offset, src_out=duration, label=info["name"][:120])
@@ -75,4 +121,4 @@ def build(p: Project, info: dict, cuts: list, cues, source: str, expected: str |
         name = "Subtítulos · SRT" if source == "srt" else "Subtítulos · Transcripción"
         p.tracks.append(Track(kind="text", name=name, role="titles", clips=titles))
     return p, {"media": mid, "start_ms": offset, "duration_ms": duration, "shots": len(shots), "cuts_ms": points[1:-1],
-               "audio": sound, "texts": len(timed), "text_source": source, "token": token}
+               "audio": sound, "texts": len(timed), "text_source": source, "token": token, "takes": assigned}

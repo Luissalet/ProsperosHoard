@@ -1505,7 +1505,9 @@ TOOLS: list[Tool] = [
     Tool("timeline_history", "Undo, redo, list or restore history steps of a project. Deshacer.\n"
          "Sinónimos: deshacer, rehacer, historial, volver atrás.\nKeywords: undo, redo, history.", HistoryArgs, _ann(False, False, False), run_history),
     Tool("edit_command", "Smart edits including reference_layers. Edición inteligente y montaje por capas.\nAppend muted shots, continuous source audio if present and editable titles with reference_layers. "
-         "args: media (video id), optionally srt (text) OR transcript=true (saved segments). Preview first and pass summary.token as args.expected to guard against changes.\n"
+         "args: media (video id), optionally srt (text) OR transcript=true (saved segments). Preview to inspect cuts_ms. "
+         "Optional takes: [{shot: 1, media: id, src_in_ms: 0}] to replace pictures by 1-based shot number, keeping timing and reference audio. "
+         "Videos must cover the shot. Use zero offset for images. Preview with takes and pass summary.token as args.expected to guard against changes.\n"
          "cue_take: cover a timed title with a muted image or video. Cambiar la toma de una frase. "
          "args: cue (title clip id), media, optional src_in_ms, text and audio_clip (only to replace that audio clip over the cue with the video's sound). "
          "For a circular presenter over the original picture add corner (top_left, top_right, bottom_left or bottom_right) "

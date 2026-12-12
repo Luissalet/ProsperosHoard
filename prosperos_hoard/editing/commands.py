@@ -248,7 +248,7 @@ def speaker_cut(svc: "Services", p: Project, *, speakers: list[str], media: Opti
 
 
 def layer_reference(svc: "Services", p: Project, *, media: str, srt: Optional[str] = None,
-                    transcript: bool = False, expected: Optional[str] = None) -> tuple[Project, dict[str, Any]]:
+                    transcript: bool = False, expected: Optional[str] = None, takes: Optional[list] = None) -> tuple[Project, dict[str, Any]]:
     """Append picture cuts, a single soundtrack and optional editable text, without generating a transcript."""
     if not isinstance(media, str) or not isinstance(transcript, bool) or (transcript and srt is not None):
         raise LumiereError("Choose one video and at most one text source (srt or transcript).")
@@ -264,7 +264,7 @@ def layer_reference(svc: "Services", p: Project, *, media: str, srt: Optional[st
         if not cues:
             raise LumiereError("No saved transcript segments. Supply SRT or continue without text.")
     scenes = _need(svc, [media], "scenes", "Preparing reference layers")[media]
-    return reference_layers.build(p, info, scenes.get("cuts", []), cues, source, expected)
+    return reference_layers.build(p, info, scenes.get("cuts", []), cues, source, expected, svc=svc, takes=takes)
 
 
 # ---------------------------------------------------------------- scenes

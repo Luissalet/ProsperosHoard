@@ -88,3 +88,55 @@ def test_silent_video_and_saved_text(services, media_dir):
     result = commands.run(services, pid, "reference_layers", args)["summary"]
     assert result["audio"] is False and result["shots"] == 1 and result["text_source"] == "transcript"
     assert not any(t.clips for t in projects.doc(services, pid).tracks if t.kind == "audio")
+
+
+@needs_ffmpeg
+def test_recast_multiple_shots_and_restore(services, media_dir):
+    mid, video, image = [media.import_path(services, str(media_dir / name), prepare=False)["id"]
+                         for name in ("talk.mp4", "vert.mp4", "pic.png")]
+    pid = projects.create(services, "Tomas")["id"]
+    media.put_analysis(services, mid, "scenes", {"cuts": [{"t": x} for x in (2000, 4000, 8000)]})
+    args = {"media": mid, "srt": SRT, "takes": [
+        {"shot": 4, "media": video, "src_in_ms": 2000},
+        {"shot": 2, "media": image},
+        {"shot": 1, "media": video, "src_in_ms": 3000},
+    ]}
+    def run(**kwargs):
+        return commands.run(services, pid, "reference_layers", args, **kwargs)["summary"]
+    plan = run(preview=True)
+    assert [t["shot"] for t in plan["takes"]] == [1, 2, 4]
+    assert "path" not in str(plan)
+    args["expected"] = plan["token"]
+    args["takes"][0]["src_in_ms"] -= 1
+    with pytest.raises(Conflict):
+        run()
+    assert projects.doc(services, pid).duration == 0
+    args["takes"][0]["src_in_ms"] += 1
+    assert run() == plan
+    p = projects.doc(services, pid)
+    assert not validate(p)
+    assert [(c.start, c.media, c.src_in, c.src_out, c.mute) for c in p.main_track().clips] == [
+        (0, video, 3000, 5000, True), (2000, image, 0, 2000, True),
+        (4000, mid, 4000, 8000, True), (8000, video, 2000, 6000, True)]
+    audio, titles = p.tracks[-2:]
+    assert [(c.media, c.start, c.end, c.mute) for c in audio.clips] == [(mid, 0, 12000, False)]
+    assert [(c.start, c.end) for c in titles.clips] == [(1700, 2300), (4000, 5100)]
+    projects.undo(services, pid)
+    assert projects.doc(services, pid).duration == 0
+    projects.redo(services, pid)
+    assert projects.doc(services, pid).dump() == p.dump()
+
+
+@needs_ffmpeg
+def test_bad_take_never_appends_partial_edit(services, media_dir):
+    mid, video, image, audio = [media.import_path(services, str(media_dir / name), prepare=False)["id"]
+                                for name in ("talk.mp4", "vert.mp4", "pic.png", "clicks.wav")]
+    pid = projects.create(services, "Revisión")["id"]
+    media.put_analysis(services, mid, "scenes", {"cuts": [{"t": 6000}]})
+    first = {"shot": 1, "media": image}
+    for bad in [first, {}, {"shot": 3, "media": image}, {"shot": True, "media": image},
+                {"shot": 2, "media": video, "src_in_ms": 1}, {"shot": 2, "media": audio},
+                {"shot": 2, "media": image, "src_in_ms": 1}, {"shot": 2, "media": image, "src_in_ms": False}]:
+        with pytest.raises(LumiereError):
+            commands.run(services, pid, "reference_layers", {"media": mid, "takes": [first, bad]})
+        assert projects.doc(services, pid).duration == 0
