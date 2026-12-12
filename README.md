@@ -2,6 +2,8 @@
 
 # Prospero's Hoard
 
+In **Spaces**, connect a centered face and audio to a video node. Select [FlashHead Lite](docs/portrait.md) to animate the portrait from 1–90 seconds of speech. The project keeps the video and its recipe for editing.
+
 A local media studio that drives your ComfyUI, ffmpeg and a local text-to-speech engine to make consistent characters, photocards, album art, music videos and narrated shorts, by hand or entirely over MCP.
 
 [Español](README.es.md) · [Quick start](#quick-start) · [Connect to Faustus](#connect-it-to-faustus) · [MCP reference](docs/MCP.md) · [Voice studio](docs/VOICE.md)

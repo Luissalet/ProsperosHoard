@@ -2,6 +2,8 @@
 
 # Prospero's Hoard
 
+En **Espacios**, conecta una imagen de rostro centrado y un audio al nodo de vídeo. Elige [FlashHead Lite](docs/portrait.md) para animar el retrato con un tramo de voz de 1 a 90 segundos. El resultado queda en el proyecto con su receta y se puede montar como cualquier otro vídeo.
+
 Un estudio de medios local que maneja tu ComfyUI, ffmpeg y un motor de voz local para crear personajes coherentes, photocards, portadas, videoclips y cortos narrados, a mano o enteramente por MCP.
 
 [English](README.md) · [Inicio rápido](#inicio-rápido) · [Conectarlo a Faustus](#conectarlo-a-faustus) · [Referencia MCP](docs/MCP.md) · [Estudio de voz](docs/VOICE.md)

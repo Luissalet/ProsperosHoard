@@ -1,5 +1,9 @@
 # Prospero video workspace
 
+## Local portrait / Retrato local
+
+With Generation enabled, use `studio_spaces` with a video node, `start` image and `audio` edges and `data.sing_engine="flashhead"`. Set `audio_start_s`, `seconds` (1–90) and an optional seed. Inspect the returned video in the project. This [local portrait](docs/portrait.md) uses the centered face and voice only. Leave auto selected for the standard engines.
+
 ## Editable reference video / Montaje por capas
 
 Call `edit_command` with `{"project":"<project-id>","command":"reference_layers","args":{"media":"<video-id>"},"preview":true}` or POST the same body without `project` to `/editing/api/projects/{id}/command`. For editable titles add either `args.srt` (the UTF-8 text, not a path) or `args.transcript=true` (existing segments). If `done=false`, wait for the requested scene analysis and repeat. Check `summary.cuts_ms` in source time and `summary.start_ms` in project time. Apply with the same inputs, `preview=false` and `args.expected` set to the preview's `summary.token`. A changed montage or cut plan requires a fresh preview. The new shots are muted and the first audio stream, when present, stays continuous on a separate track. One undo removes the insertion.

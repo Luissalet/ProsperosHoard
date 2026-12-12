@@ -37,7 +37,7 @@ from . import charkit
 from . import charpack
 from . import clip_edit as clip_edit_mod
 from . import interpolate as interpolate_mod
-from . import character_keys, comfy_driver, engine, hub_piece, procutil, template_engines
+from . import character_keys, comfy_driver, engine, hub_piece, portrait, procutil, template_engines
 from . import qr_video, regional_edit
 from . import dubbing as dubbing_mod
 from . import exporters, family_api, gpu_lease, graphic_shots, jobevents
@@ -1470,6 +1470,10 @@ def create_app(data_dir: Path, static_dir: Optional[Path] = None, port: int = 88
                                      notifier=jobevents.Notifier(store, family_settings))
     @contextlib.contextmanager
     def gpu_guard(job):
+        if job["type"] == "generate_image" and job["params"].get("template") == portrait.TEMPLATE:
+            # This worker acquires the assigned GPU directly. It never uses the render server.
+            yield None
+            return
         with contextlib.ExitStack() as stack:
             params = job["params"]
             template = params.get("template")
@@ -1517,7 +1521,12 @@ def create_app(data_dir: Path, static_dir: Optional[Path] = None, port: int = 88
     queue = JobQueue(store, gpu_targets=[None, *backend.render_pool()], bind=backend.bind_comfy,
                      target_ready=backend.pool_server_ready, accepts=backend.accepts_job, events=job_events,
                      gpu_guard=None if demo else gpu_guard)
-    queue.register("generate_image", lambda job, p: engine.generate_image(store, backend, job, p, vision_provider=vision_for_qa))
+    def generate_job(job, progress):
+        if job["params"].get("template") == portrait.TEMPLATE:
+            return portrait.render(store, job, progress, _asset_path, job_events.set_gpu)
+        return engine.generate_image(store, backend, job, progress, vision_provider=vision_for_qa)
+
+    queue.register("generate_image", generate_job)
     queue.register("edit_image", lambda job, p: engine.edit_image(store, backend, job, p, vision_provider=vision_for_qa))
     queue.register("animate", lambda job, p: engine.animate_image(store, backend, job, p))
     queue.register("compose_song", lambda job, p: engine.compose_song(store, backend, job, p))
@@ -1651,6 +1660,15 @@ def create_app(data_dir: Path, static_dir: Optional[Path] = None, port: int = 88
 
     def op_generate(project: str, body: GenerateImageBody) -> dict[str, Any]:
         proj = store.get_project(project)
+        if body.template == portrait.TEMPLATE or (body.template == "auto_sing"
+                and (body.template_params or {}).get("sing_engine") == "flashhead"):
+            if demo:
+                raise engine.EngineError("portrait_demo", "FlashHead Lite requires the generation module outside demo mode")
+            params = portrait.params(store, project, body)
+            job = queue.enqueue("generate_image", "gpu", params, project_id=project)
+            return {"job": wait(job, body.wait_s), "final_prompt": "", "negative_prompt": "",
+                    "matched_characters": [], "unknown_mentions": [], "template": portrait.TEMPLATE,
+                    "engine": "flashhead", "seed": params["seed"]}
         composition = None
         if body.composition_asset_id:
             composition = spatial.load(store, body.composition_asset_id)

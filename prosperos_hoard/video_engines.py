@@ -51,5 +51,10 @@ def catalog(backend, object_info=None):
                             installed=bool(info) and not missing, available=live and bool(info) and not missing,
                             missing=sorted(set(missing)), models=sorted(set(models)),
                             vram_mb=comfy_driver.estimate_vram_mb(spec, backend.vram_estimates_mb())))
+    from . import portrait
+    ready = bool(portrait.installation(backend.data_dir))
+    entries.append(dict(id="flashhead", label=portrait.LABEL, mode="audio", template=portrait.TEMPLATE,
+                        installed=ready, available=ready, missing=[] if ready else ["portrait.json / FlashHead Lite"],
+                        models=["FlashHead Lite", "LTX VAE", "wav2vec2"], vram_mb=portrait.VRAM_MB))
     automatic = next((x["id"] for x in entries if x["id"] in ("wan14b", "wan") and x["available"]), None)
     return dict(live=live, problem=problem, auto_resolves_to=automatic, engines=entries)

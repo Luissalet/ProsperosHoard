@@ -2159,7 +2159,7 @@ def studio_spaces(
     motion_engine "animate"|"ltx23_control" (pose transfer or LTX Canny structure control),
     pose_strength, reference_image_strength (0-10, trained default 1; higher is not necessarily better;
     LTX control uses pose_strength and does not use the Animate2 reference strength),
-    seed, camera, sing_engine "auto"|"s2v"|"infinitetalk"} with inputs start
+    seed, camera, sing_engine "auto"|"s2v"|"infinitetalk"|"flashhead" (local portrait at 512 square, audio and image only)} with inputs start
     (image: one clip per image), end (image: the frame the clip ends on, Wan 2.2 14B), prompt, motion (video:
     copy its moves) and audio (audio: the character sings it, lip sync; S2V up to 19 s, InfiniteTalk up to
     90 s, "auto" takes InfiniteTalk past 10 s when installed), and two outputs: the clips, and source_handle "last" = each clip's last frame (wire it into another

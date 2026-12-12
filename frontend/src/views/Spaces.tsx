@@ -655,7 +655,7 @@ const SpaceNodeView = memo(function SpaceNodeView({ id, data: nd, selected }: No
             value={data.seconds ?? (wired.has("motion") ? 3 : 5)} onChange={(e) => set({ seconds: Number(e.target.value) })} />s</label>}
           {wired.has("audio") && <>
             <LinePicker nodeId={id}
-              limit={data.sing_engine === "infinitetalk" || (data.sing_engine !== "s2v" && ctx.videoEngines?.engines.some(e => e.id === "infinitetalk" && e.available)) ? 90 : 19}
+              limit={data.sing_engine === "flashhead" || data.sing_engine === "infinitetalk" || (data.sing_engine !== "s2v" && ctx.videoEngines?.engines.some(e => e.id === "infinitetalk" && e.available)) ? 90 : 19}
               onPick={(start, secs) => set({ audio_start_s: start, seconds: secs })} />
             <label className="sp-num" title={t("spAudioStartHint")}>{t("spFrom")}<input type="number" min={0} step={0.01} value={data.audio_start_s ?? 0}
               onChange={(e) => set({ audio_start_s: Number(e.target.value) })} />s</label>
@@ -666,8 +666,14 @@ const SpaceNodeView = memo(function SpaceNodeView({ id, data: nd, selected }: No
               <option value="auto">{t("spSingAuto")}</option>
               <option value="s2v">{t("spSingS2v")}</option>
               <option value="infinitetalk">{t("spSingTalk")}</option>
+              <option value="flashhead">FlashHead Lite · 512 × 512</option>
             </select>
           </>}
+          {wired.has("audio") && data.sing_engine === "flashhead" && <small className="muted">
+            {ctx.videoEngines && !ctx.videoEngines.engines.some(e => e.id === "flashhead" && e.available)
+              ? words("Falta configurar FlashHead Lite en portrait.json.", "Set up FlashHead Lite in portrait.json.")
+              : words("Retrato centrado y voz · 25 fps. No usa texto ni cámara.", "Centered portrait and voice · 25 fps. Text and camera are unused.")}
+          </small>}
           {wired.has("motion") && !wired.has("audio") && (
             <label className="sp-num" title={t("spMotionStartHint")}>{t("spFrom")}<input type="number" min={0} step={0.1} value={data.motion_start_s ?? 0}
               onChange={(e) => set({ motion_start_s: Number(e.target.value) })} />s</label>
@@ -678,7 +684,7 @@ const SpaceNodeView = memo(function SpaceNodeView({ id, data: nd, selected }: No
             <input type="checkbox" checked={data.refine === true} onChange={e => set({ refine: e.target.checked })} />{words("Refinar · 2× resolución", "Refine · 2× resolution")}
           </label>}
         {ctx.videoEngines && <div className="sp-engine-status">
-          <span>{!ctx.videoEngines.live ? words("Motor sin conexión", "Engine offline") :
+          <span>{!ctx.videoEngines.live && !(wired.has("audio") && data.sing_engine === "flashhead") ? words("Motor sin conexión", "Engine offline") :
             (() => { const mode = wired.has("motion") ? "motion" : wired.has("end") ? "end" : wired.has("audio") ? "audio" : "image";
               const selected = data.engine === "ltx23" && data.refine === true ? "ltx23_hq" : data.engine || (data.quality === "draft" ? "wan" : "auto");
               const wanted = mode === "audio" ? (data.sing_engine && data.sing_engine !== "auto" ? data.sing_engine :

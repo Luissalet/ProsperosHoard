@@ -940,10 +940,10 @@ def _wait(studio: Any, jobs: list[str], poll_s: float, timeout_s: float,
 
 # seconds per render when this computer has no history of the template yet
 DEFAULT_SECONDS = {"qwen21_txt2img": 60, "qwen21_edit": 90, "wan22_ti2v": 180, "wan22_i2v_14b": 300, "wan22_flf2v": 320,
-                   "wan22_s2v": 380, "wan21_infinitetalk": 700, "ace15_song": 60, "esrgan_upscale": 15,
+                   "flashhead_lite": 65, "wan22_s2v": 380, "wan21_infinitetalk": 700, "ace15_song": 60, "esrgan_upscale": 15,
                    "birefnet_remove_background": 15, "control_pose": 20, "control_depth": 20, "wan21_bernini_edit": 240,
                    "wan22_bernini_edit": 420, "ltx23_i2v": 180, "ltx23_i2v_hq": 240, "ltx23_control": 240}
-TEMPLATE_VRAM = {"qwen21_txt2img": "qwen21", "qwen21_edit": "qwen21", "wan22_ti2v": "wan", "wan22_i2v_14b": "wan14b",
+TEMPLATE_VRAM = {"flashhead_lite": "flashhead_lite", "qwen21_txt2img": "qwen21", "qwen21_edit": "qwen21", "wan22_ti2v": "wan", "wan22_i2v_14b": "wan14b",
                  "wan22_flf2v": "wan14b", "wan22_s2v": "wan_s2v", "wan21_infinitetalk": "wan14b", "ace15_song": "ace",
                  "esrgan_upscale": "esrgan", "birefnet_remove_background": "birefnet", "control_pose": "control",
                  "control_depth": "control", "wan21_bernini_edit": "wan", "wan22_bernini_edit": "wan14b", "ltx23_i2v": "wan14b",
@@ -969,6 +969,8 @@ def _op_template(op: dict[str, Any]) -> tuple[str, float]:
     if t == "auto_sing":
         secs = float(b.get("audio_seconds") or 4.8)
         pick = (b.get("template_params") or {}).get("sing_engine")
+        if pick == "flashhead":
+            return "flashhead_lite", n * max(1.0, secs / 4.8)
         tpl = "wan21_infinitetalk" if pick == "infinitetalk" or (pick != "s2v" and secs > 10) else "wan22_s2v"
         return tpl, n * max(1.0, secs / (10.0 if tpl == "wan21_infinitetalk" else 4.8))
     if t == "auto_clip":
@@ -1008,6 +1010,8 @@ def _rough_estimate(graph: dict[str, Any], nid: str, per_node: dict[str, int]) -
         if "audio" in handles:
             secs = float(d.get("seconds") or 4.8)
             pick = d.get("sing_engine") or "auto"
+            if pick == "flashhead":
+                return "flashhead_lite", fan("start") * max(1.0, secs / 4.8)
             tpl = "wan21_infinitetalk" if pick == "infinitetalk" or (pick != "s2v" and secs > 10) else "wan22_s2v"
             return tpl, fan("start") * max(1.0, secs / (10.0 if tpl == "wan21_infinitetalk" else 4.8))
         return ("wan22_flf2v" if "end" in handles else "wan22_i2v_14b"), fan("start")
@@ -1036,6 +1040,8 @@ def estimate(store: Store, space_id: str, mode: str = "all", node_ids: Optional[
     time); a render pool shares it out."""
     space = store.get_space(space_id)
     graph, state = space["graph"], space["state"]
+    from .portrait import TEMPLATE, VRAM_MB
+    vram_mb = {TEMPLATE: VRAM_MB, **(vram_mb or {})}
     timings = store.render_timings()
     medians = {k: sorted(v)[len(v) // 2] for k, v in timings.items() if v}
     nodes = []
@@ -1463,7 +1469,7 @@ def needed_models(graph: dict[str, Any]) -> list[str]:
         elif t == "video":
             ins = {e["target_handle"] for e in graph["edges"] if e["target"] == n["id"]}
             if "audio" in ins:
-                need.add({"infinitetalk": "Wan 2.1 InfiniteTalk", "s2v": "Wan 2.2 S2V"}.get(d.get("sing_engine"),
+                need.add({"flashhead": "FlashHead Lite", "infinitetalk": "Wan 2.1 InfiniteTalk", "s2v": "Wan 2.2 S2V"}.get(d.get("sing_engine"),
                                                                                        "Wan 2.2 S2V or InfiniteTalk"))
             elif "motion" in ins:
                 need.add("Wan Animate 2")
