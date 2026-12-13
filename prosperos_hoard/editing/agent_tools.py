@@ -16,6 +16,7 @@ from . import subtitles as subtitles_mod
 from . import media as media_store
 from . import plan as plan_mod
 from . import projects as project_store
+from .delivery_tour import Tour
 from .errors import LumiereError, NotFound
 from .hoard_link import agentkit, fam_workspace
 from .hoard_link.agentkit import Tool, ann as _ann
@@ -192,6 +193,7 @@ class MediaTagArgs(MediaRef):
 
 
 class ProjectCreateArgs(BaseModel):
+    tour: Optional[Tour] = Field(None, description="Ordered image walkthrough in a new editable project.")
     name: str = Field("Proyecto", max_length=120)
     preset: Optional[str] = Field(None, description="Canvas: " + ", ".join(PRESETS))
     media: list[str] = Field(default_factory=list, max_length=200, description="Media ids to put on the timeline in order.")
@@ -662,6 +664,8 @@ def run_media_tag(svc: Services, a: MediaTagArgs) -> dict:
 
 
 def run_project_create(svc: Services, a: ProjectCreateArgs) -> dict:
+    if a.tour and (a.template or a.slots):
+        raise LumiereError("Use tour.views without a template or slots.")
     if a.template:
         if a.media or a.from_project:
             raise LumiereError("With a template give slots (slot name -> media), not media or from_project.")
@@ -671,8 +675,10 @@ def run_project_create(svc: Services, a: ProjectCreateArgs) -> dict:
                            for r in v["filled"]]}
     if a.slots:
         raise LumiereError("slots only go with a template (see template_list).")
-    v = project_store.create(svc, a.name, preset=a.preset, media=a.media or None, from_project=a.from_project)
-    return {k: v[k] for k in ("id", "name", "duration", "canvas", "clips", "rev")}
+    v = project_store.create(svc, a.name, preset=a.preset, media=a.media or None, from_project=a.from_project, tour=a.tour)
+    if a.tour and a.tour.preview:
+        return v
+    return {k: v[k] for k in ("id", "name", "duration", "canvas", "clips", "rev", "tour") if k in v}
 
 
 def run_template_save(svc: Services, a: TemplateSaveArgs) -> dict:
@@ -1420,7 +1426,7 @@ TOOLS: list[Tool] = [
     Tool("motion_cues", "Read or set the cues: the moments picture and sound hang on. Hitos de imagen y sonido.\nOne list for both: the sound events are derived from it. Changing saves a new revision (expected_revision). Keywords: cues, hits, sync, sound events, cue map, hitos.", MotionCuesArgs, _ann(False, False, False), run_motion_cues),
     Tool("motion_cuecheck", "Check that every cue has its visual hit in its frame, and every hit its cue. Comprobar sincronia.\nRenders the real page; reports each cue's measured offset in ms, unclear or missing hits, and visual hits with no cue. retime moves cues to the true frame. Keywords: sync check, cue check, audio visual sync, hit, offset.", MotionCuecheckArgs, _ann(False, False, False), run_motion_cuecheck),
     Tool("motion_readcheck", "Check that every text stays fully visible long enough to be read. Comprobar lectura.\nLetters/15 s plus 1.5 s (CJK characters/4.5 s); partly outside the frame or never opaque counts as never readable. Uses window.TEXTS(t) or the DOM text. Keywords: reading time, subtitles, legibility, text duration, readcheck.", MotionReadcheckArgs, _ann(True), run_motion_readcheck),
-    Tool("motion_preflight", "Check text clipping, safe margins, duration and easing of browser animations before HTML video export. Revisar recortes, tiempos y curvas. Returns sampled frame intervals and coverage for a saved revision. Inspect warnings at their at_s with html_motion_frame. Arbitrary JS timing is not inferred.\nKeywords: HTML, text clipping, recorte, timing, safe margin, margen seguro, curvas, easing.", MotionPreflightArgs, _ann(True), run_motion_preflight),
+    Tool("motion_preflight", "Check HTML text clipping, margins, duration and easing. Revisar recortes, tiempos y curvas.\nBefore video export this returns sampled frame intervals and coverage for a saved revision. Inspect warnings at their at_s with html_motion_frame. Arbitrary JS timing is not inferred.\nKeywords: HTML, text clipping, recorte, timing, safe margin, margen seguro, curvas, easing.", MotionPreflightArgs, _ann(True), run_motion_preflight),
     Tool("motion_lint", "Anti-slideshow lint of an HTML motion composition. Comprobar que no sea un pase de diapositivas.\nCounts the targets whose only animation is opacity (GSAP to/from/fromTo/set, CSS @keyframes and opacity transitions); 3 or more gives verdict reject with a reprompt: rewrite the scene with real movement and save again. Static, no browser. Keywords: slideshow, fades only, opacity, motion quality, lint, diapositivas, solo fundidos.", MotionLintArgs, _ann(True), run_motion_lint),
     Tool("motion_facts", "Keep FACTS.md of an informative animation and check the numbers shown against it. Hechos y fuentes.\nget/set the claims with their sources; check lists numbers on screen that no fact backs. Keywords: facts, sources, fact check, informative video, evidence, hechos.", MotionFactsArgs, _ann(False, False, False), run_motion_facts),
     Tool("motion_from_style", "Start an animation from a style card and its treatment. Crear desde un estilo.\nRefuses without a treatment (three structures, shots with why, cue map). Writes a working page with captions and a sharp hit on every cue, the cues and the sound events; then review, cuecheck and readcheck. Keywords: style card, create animation, scaffold, treatment, start from style.", MotionFromStyleArgs, _ann(False, False, False), run_motion_from_style),
@@ -1486,6 +1492,8 @@ TOOLS: list[Tool] = [
          "Sinónimos: reel, tiktok, short desde un momento.\nKeywords: short, reel, vertical clip.", ShortArgs, _ann(False), run_short),
     Tool("project_create", "Create an editing project (canvas preset and media, or a template with slots). Nuevo proyecto de vídeo.\n"
          "Presets: reels, youtube, square... With template + slots {name: media} it fills a saved template (template_list).\n"
+         "For a delivery walkthrough use tour.views [{media, title?, duration_ms?}] with image IDs. Set tour.preview=true to plan, "
+         "then set preview=false and tour.expected to the token. Render the new project separately. Recorrido de entrega.\n"
          "Keywords: new project, timeline, from template, slots.", ProjectCreateArgs, _ann(False), run_project_create),
     Tool("template_save", "Save a project as a template with replaceable slots (intro, main, outro...). Guardar plantilla.\n"
          "Titles, captions, music and effects stay; slot clips are replaced later with project_create template+slots.\n"

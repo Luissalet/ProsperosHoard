@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional
 
 from . import media as media_store
+from . import delivery_tour
 from .errors import Conflict, LumiereError, NotFound
 from .ops import PRESETS, apply_ops, nest_plan
 from .timeline import Clip, Project, clone, load, new_project, validate
@@ -154,7 +155,10 @@ def _insert(svc: "Services", name: str, p: Project, *, template: bool = False, l
 
 
 def create(svc: "Services", name: str, *, preset: Optional[str] = None, width: Optional[int] = None, height: Optional[int] = None,
-           fps: Optional[float] = None, media: Optional[list[str]] = None, template: bool = False, from_project: Optional[str] = None) -> dict[str, Any]:
+           fps: Optional[float] = None, media: Optional[list[str]] = None, template: bool = False, from_project: Optional[str] = None,
+           tour: Optional[delivery_tour.Tour] = None) -> dict[str, Any]:
+    if tour and (from_project or template or media):
+        raise LumiereError("A tour starts a separate project. Supply only tour.views and canvas settings.")
     if from_project:
         p = doc(svc, from_project)
     else:
@@ -162,11 +166,18 @@ def create(svc: "Services", name: str, *, preset: Optional[str] = None, width: O
         if preset and spec is None:
             raise LumiereError(f"Unknown preset {preset!r}. Known: {', '.join(PRESETS)}.")
         p = new_project(width or spec["width"], height or spec["height"], fps or spec["fps"])
+    if tour:
+        plan = delivery_tour.build(svc, p, tour, name)
+        if tour.preview:
+            return {"preview": True, "tour": plan}
     pid = _insert(svc, name, p, template=template)
     if media:
         edit(svc, pid, [{"op": "add_media", "media": m} for m in media], label="Añadir medios")
     svc.emit("lumiere.project.created", {"id": pid, "name": clip(name, 80)})
-    return view(svc, pid)
+    result = view(svc, pid)
+    if tour:
+        result["tour"] = plan
+    return result
 
 
 # ---------------------------------------------------------------- templates with media slots

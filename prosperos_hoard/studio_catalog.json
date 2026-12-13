@@ -13493,7 +13493,7 @@
     },
     {
       "name": "motion_preflight",
-      "description": "Check text clipping, safe margins, duration and easing of browser animations before HTML video export. Revisar recortes, tiempos y curvas. Returns sampled frame intervals and coverage for a saved revision. Inspect warnings at their at_s with html_motion_frame. Arbitrary JS timing is not inferred.\nKeywords: HTML, text clipping, recorte, timing, safe margin, margen seguro, curvas, easing.",
+      "description": "Check HTML text clipping, margins, duration and easing. Revisar recortes, tiempos y curvas.\nBefore video export this returns sampled frame intervals and coverage for a saved revision. Inspect warnings at their at_s with html_motion_frame. Arbitrary JS timing is not inferred.\nKeywords: HTML, text clipping, recorte, timing, safe margin, margen seguro, curvas, easing.",
       "annotations": {
         "readOnlyHint": true,
         "destructiveHint": false,
@@ -15632,7 +15632,7 @@
     },
     {
       "name": "project_create",
-      "description": "Create an editing project (canvas preset and media, or a template with slots). Nuevo proyecto de vídeo.\nPresets: reels, youtube, square... With template + slots {name: media} it fills a saved template (template_list).\nKeywords: new project, timeline, from template, slots.",
+      "description": "Create an editing project (canvas preset and media, or a template with slots). Nuevo proyecto de vídeo.\nPresets: reels, youtube, square... With template + slots {name: media} it fills a saved template (template_list).\nFor a delivery walkthrough use tour.views [{media, title?, duration_ms?}] with image IDs. Set tour.preview=true to plan, then set preview=false and tour.expected to the token. Render the new project separately. Recorrido de entrega.\nKeywords: new project, timeline, from template, slots.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": false,
@@ -15641,7 +15641,89 @@
         "draftSafeHint": true
       },
       "inputSchema": {
+        "$defs": {
+          "Tour": {
+            "additionalProperties": false,
+            "properties": {
+              "views": {
+                "items": {
+                  "$ref": "#/$defs/TourView"
+                },
+                "maxItems": 200,
+                "minItems": 1,
+                "title": "Views",
+                "type": "array"
+              },
+              "preview": {
+                "default": false,
+                "description": "Return the timed sequence without creating a project.",
+                "title": "Preview",
+                "type": "boolean"
+              },
+              "expected": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Token returned by a previous preview.",
+                "title": "Expected"
+              }
+            },
+            "required": [
+              "views"
+            ],
+            "title": "Tour",
+            "type": "object"
+          },
+          "TourView": {
+            "additionalProperties": false,
+            "properties": {
+              "media": {
+                "description": "Library image ID.",
+                "minLength": 1,
+                "title": "Media",
+                "type": "string"
+              },
+              "title": {
+                "default": "",
+                "description": "Optional caption, independent of the file name.",
+                "maxLength": 72,
+                "title": "Title",
+                "type": "string"
+              },
+              "duration_ms": {
+                "default": 3000,
+                "maximum": 60000,
+                "minimum": 500,
+                "title": "Duration Ms",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "media"
+            ],
+            "title": "TourView",
+            "type": "object"
+          }
+        },
         "properties": {
+          "tour": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Tour"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Ordered image walkthrough in a new editable project."
+          },
           "name": {
             "default": "Proyecto",
             "maxLength": 120,

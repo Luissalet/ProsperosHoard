@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
+import DeliveryTour from "../components/DeliveryTour.jsx";
 import { api } from "../api.js";
 import { go, useApp } from "../App.jsx";
 import { ConfirmButton, Field, Icon, Modal, Spinner } from "../components/ui.jsx";
@@ -185,6 +186,7 @@ export default function Home() {
         <div className="section-title" style={{ marginTop: 0 }}>
           <h2>{t("nav_projects")}</h2>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+            <DeliveryTour media={media} />
             <button type="button" className="btn" onClick={() => setImportingTimeline(true)} data-testid="timeline-import-open">{t("timeline_import")}</button>
             <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}><Icon name="plus" size={14} />{t("new_project")}</button>
           </div>

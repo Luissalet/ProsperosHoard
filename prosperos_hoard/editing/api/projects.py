@@ -10,6 +10,7 @@ from fastapi.responses import FileResponse, PlainTextResponse, Response
 from pydantic import BaseModel, Field
 
 from .. import commands, derive, multicam, timeline_import, timeline_text
+from ..delivery_tour import Tour
 from ..errors import LumiereError
 from .. import subtitles as subs
 from .. import plan as plan_mod
@@ -27,6 +28,7 @@ class CreateBody(BaseModel):
     media: list[str] = Field(default_factory=list)
     from_project: Optional[str] = None
     template: bool = False
+    tour: Optional[Tour] = None
 
 
 class ImportTimelineBody(BaseModel):
@@ -152,7 +154,7 @@ def list_projects(request: Request, templates: Optional[bool] = None):
 @router.post("/projects")
 def create(request: Request, body: CreateBody):
     return store.create(services(request), body.name, preset=body.preset, media=body.media or None, template=body.template,
-                        from_project=body.from_project)
+                        from_project=body.from_project, tour=body.tour)
 
 
 @router.get("/projects/{project_id}")
