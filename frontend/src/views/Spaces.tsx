@@ -1,4 +1,4 @@
-import { upscaleProfiles } from "../upscale";
+import { upscaleProfiles, upscaleSelection } from "../upscale";
 // Spaces: a node canvas where references, prompts and generators are wired
 // together (spaces.py on the server). The graph is what the person draws; the
 // state (statuses, outputs, runs) is what runs write and is polled while
@@ -752,9 +752,9 @@ const SpaceNodeView = memo(function SpaceNodeView({ id, data: nd, selected }: No
       </>
     );
   } else if (kind === "edit") {
+    const selection = upscaleSelection(data.model, data.scale);
     const v = data.operation === "remove_background" ? "bg" : data.operation === "pose_map" ? "pose"
-      : data.operation === "depth_map" ? "depth" : upscaleProfiles.find(p => p.model === data.model)?.model
-        ?? (String(data.scale || 2) === "4" ? "x4" : "x2");
+      : data.operation === "depth_map" ? "depth" : selection.value;
     body = (
       <>
         <select className="nodrag" value={v} onChange={(e) => {
@@ -764,6 +764,7 @@ const SpaceNodeView = memo(function SpaceNodeView({ id, data: nd, selected }: No
             : x === "depth" ? { operation: "depth_map", model: null }
             : { operation: "upscale", model: profile?.model ?? null, scale: profile?.scale ?? (x === "x4" ? 4 : 2) });
         }}>
+          {v === "custom" && <option value="custom">{selection.caption}</option>}
           <option value="x2">{t("spUpscale2")}</option>
           <option value="x4">{t("spUpscale4")}</option>
           {upscaleProfiles.map(({ model, label }) => <option key={model} value={model}>{t(label)}</option>)}
