@@ -954,6 +954,7 @@ function RetakeTab() {
     }
   };
 
+  const mix = result?.retake.auk?.final_check;
   const continueOnResult = () => { if (result) open(result.asset); };
   const selected = (i: number) => !!range && i >= range[0].index && i <= range[1].index;
 
@@ -1085,6 +1086,15 @@ function RetakeTab() {
             {result.retake.cut_by && <> · {t("retakeCutBy")}: {result.retake.cut_by.join(" / ")}</>}
             {" "}· «{result.retake.replaced}» → «{result.retake.new_text}»
           </div>
+          {mix && (
+            <div className="small" role="status" data-testid="retake-final-check" style={{ overflowWrap: "anywhere" }}>
+              <strong>{t(mix.status === "match" ? "retakeMixMatch" : mix.status === "review" ? "retakeMixReview" : "retakeMixUnknown")}</strong>
+              {mix.status === "review" && <>
+                <div><span className="muted">{t("retakeExpectedLine")}</span> · {mix.expected}</div>
+                <div><span className="muted">{t("retakeHeardLine")}</span> · {mix.heard}</div>
+              </>}
+            </div>
+          )}
           {result.retake.auk && (
             <div className="muted small" data-testid="retake-auk-takes">
               {t("retakeAukTakes")} ({result.retake.auk.variant}):{" "}

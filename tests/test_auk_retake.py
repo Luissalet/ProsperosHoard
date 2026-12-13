@@ -208,6 +208,63 @@ def test_a_take_whose_new_word_swallows_the_rest_of_the_line_is_not_used(tmp_pat
     assert err.value.code == "auk_no_match" and "expected ~" in err.value.message
 
 
+@pytest.mark.parametrize("mode,seed,status,count", [
+    ("retry", 2, "match", 2), ("missing", 1, "review", 3),
+    ("ready", 1, "match", 1), ("offline", 1, "unavailable", 3),
+])
+def test_check_the_actual_splice(tmp_path, mode, seed, status, count, monkeypatch):
+    # Hold the splice boundaries fixed to isolate fallback between different takes.
+    monkeypatch.setattr(vr, "snap_to_quiet", lambda x, rate, t: round(t * rate))
+    x, words = _line()
+    original = ve.wav_bytes_mono16(x, SR)
+    takes = {i: ((200, 800+i*20, 400, 500, 600), ["Hay", "18", "grados", "con", "sol."]) for i in range(1, 5)}
+    runner = _fake_runner(takes)
+    finals = []
+
+    def listen(path):
+        if path.name.startswith("auk-seed"):
+            return _heard(takes)(path)
+        finals.append(path.read_bytes())
+        if mode == "offline":
+            raise RuntimeError("unavailable")
+        line = "Hay 18 grados con sol." if mode == "ready" or (mode == "retry" and len(finals) == 2) else "Hay 18 grados sol."
+        return [{"word": word} for word in line.split()]
+
+    out = ar.retake_with_auk(original, words, 1, 1, "dieciocho", setup=SETUP, transcribe=listen,
+                             language="es", work_dir=tmp_path, seeds=(1, 2, 3, 4), runner=runner)
+    detail = out["report"]["auk"]
+    assert detail["chosen_seed"] == seed and detail["final_check"]["status"] == status
+    assert len(finals) == count and len(runner.calls) == 1
+    assert out["wav"] == finals[seed - 1]
+    assert out["wav"][-2000:] == original[-2000:]
+    assert not [p for p in tmp_path.iterdir() if p.is_dir()]
+    if mode == "missing":
+        assert detail["final_check"]["heard"] == "Hay 18 grados sol."
+        assert "grados con sol" in detail["final_check"]["expected"]
+
+
+def test_word_timing_rescues_a_neighbour_after_a_moved_cut(tmp_path, monkeypatch):
+    x, words = _line()
+    takes = {1: ((200, 820, 400, 500, 600), ["Hay", "18", "grados", "con", "sol."])}
+    runner = _fake_runner(takes)
+    finals = []
+
+    def listen(path):
+        if path.name.startswith("auk-seed"):
+            return _heard(takes)(path)
+        finals.append(path.read_bytes())
+        return [{"word": w} for w in ("Hay 18 con sol." if len(finals) == 1 else "Hay 18 grados con sol.").split()]
+
+    monkeypatch.setattr(vr, "snap_to_quiet", lambda x, rate, t: int((t + .05) * rate))
+    result = ar.retake_with_auk(ve.wav_bytes_mono16(x, SR), words, 1, 1, "dieciocho", setup=SETUP,
+                                transcribe=listen, work_dir=tmp_path, seeds=(1,), runner=runner, language="es")
+    report = result["report"]
+    assert len(finals) == 2 and finals[0] != finals[1] == result["wav"]
+    assert not report["snapped"] and report["auk"]["final_check"]["status"] == "match"
+    assert report["auk"]["candidates"][0]["mix_status"] == "review"
+    assert report["auk"]["candidates"][0]["timing_status"] == "match"
+
+
 def test_bad_range_fails_before_running_auk(tmp_path):
     x, words = _line()
     runner = _fake_runner({})
@@ -316,6 +373,7 @@ def test_api_context_retake_on_a_recording_needs_no_voice(client, fakes, monkeyp
     body = r.json()
     result = body.get("result", body)
     assert result["engine_id"] == "auk" and result["retake"]["auk"]["chosen_seed"] in (1, 2)
+    assert result["retake"]["auk"]["final_check"]["status"] == "review"
     assert runner.calls[0]["job"]["seeds"] == [1, 2]
     saved = app.state.store.get_asset(result["asset"]["id"])
     assert saved["recipe"]["engine"] == "auk" and saved["recipe"]["retake"]["auk"]["instruction"].startswith("Replace")
