@@ -34,6 +34,12 @@ function TourDialog({ title, images, onClose }) {
     setBusy(true);
     setError("");
     try {
+      // Earlier servers accept unknown creation fields and would save a blank project even on preview.
+      if (!(await api.presets()).delivery_tour) {
+        setError(es ? "La versión activa de Montaje aún no admite recorridos. No se ha creado ningún proyecto. Vuelve a intentarlo cuando se actualice el servidor."
+          : "The running editor does not support walkthroughs yet. No project was created. Try again after the server updates.");
+        return;
+      }
       const result = await api.projectCreate({ name: name.trim() || title, preset,
         tour: { views, preview: !plan, expected: plan?.token } });
       if (!plan) setPlan(result.tour);
@@ -57,19 +63,20 @@ function TourDialog({ title, images, onClose }) {
   const update = (i, patch) => setViews(views.map((v, j) => i === j ? { ...v, ...patch } : v));
   const seconds = views.reduce((sum, view) => sum + view.duration_ms, 0) / 1000;
   return (
-    <Modal title={title} width={760} onClose={busy ? undefined : onClose} footer={<>
+    <Modal title={title} width={760} onClose={busy ? undefined : onClose} footer={<div style={{ ...row, justifyContent: "flex-end" }}>
+      {error && <div role="alert" style={{ flexBasis: "100%", fontSize: 13 }}>{error}</div>}
       <button className="btn" type="button" disabled={busy} onClick={plan ? () => setPlan(null) : onClose}>
         {plan ? (es ? "Ajustar" : "Adjust") : t("cancel")}
       </button>
       <button className="btn btn-primary" type="button" style={{ marginRight: "clamp(0px, 30vw - 72px, 40px)" }} disabled={!valid || busy} onClick={submit}>
         {busy && <Spinner />}{plan ? (es ? "Crear montaje" : "Create edit") : (es ? "Revisar vistas" : "Review views")}
       </button>
-    </>}>
+    </div>}>
       <div className="muted" style={{ marginBottom: 12 }}>
         {es ? "Crea un proyecto aparte solo con las imágenes elegidas y tus rótulos. Revisa lo que se ve en cada captura antes de exportar."
           : "Start a separate project with only your chosen images and titles. Check what is visible in each image before exporting."}
       </div>
-      {error && <div role="alert" style={{ marginBottom: 10 }}>{error}</div>}
+
       {!plan && <fieldset disabled={busy} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
         <div style={row}>
           <div style={{ flex: "1 1 200px", minWidth: 0 }}><Field label={t("name")}>

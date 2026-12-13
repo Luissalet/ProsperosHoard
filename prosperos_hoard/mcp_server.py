@@ -3288,6 +3288,15 @@ def _install_studio_catalog() -> None:
                 'error':detail,'reconcile_action':'Read the native object/project state before repeating this write. No automatic retry was made.'}))]
         try:
             async with httpx.AsyncClient(base_url=APP_URL, timeout=600, trust_env=False) as client:
+                # A freshly installed catalogue may be talking to a still-running older editor.
+                # That editor would silently discard tour and create an empty project on preview.
+                if name == 'project_create' and arguments.get('tour') is not None:
+                    try:
+                        presets = await client.get('/editing/api/presets')
+                        if not presets.is_success or not presets.json().get('delivery_tour'):
+                            raise ToolError('The running editor does not support walkthroughs or is off. No project was created.')
+                    except (httpx.HTTPError, ValueError) as error:
+                        raise ToolError('Could not check walkthrough support. No project was created.') from error
                 response = await client.post('/api/agent/call', json={
                     'name':name, 'arguments':arguments, 'reason':reason},
                     headers={'Authorization':'Bearer '+_token(), **_agent_headers()})

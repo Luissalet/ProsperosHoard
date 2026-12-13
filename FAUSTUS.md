@@ -22,6 +22,8 @@ The ZIP contains `atlas.png`, `animation.png` (APNG), `frames/frame-NN.png` and 
 
 ## Delivery walkthrough / Recorrido de entrega
 
+For direct HTTP integrations, check that GET `/editing/api/presets` reports `delivery_tour: true` before sending a tour. Earlier servers ignore this field and create an empty project. The editor and MCP client perform this check automatically.
+
 Call `project_create` or POST `/editing/api/projects` with `{"name":"Tour","preset":"hd720","tour":{"preview":true,"views":[{"media":"<image-id>","title":"Entrada","duration_ms":2000},{"media":"<another-image-id>"}]}}`. The reply contains `tour.views` with start times, `tour.duration_ms`, the canvas and a token. Nothing is saved during this preview. Use 1–200 available images in order, repeating IDs as needed. Each view lasts 500–60000 ms (default 3000) and accepts an optional title up to 72 characters.
 
 Send the same request with `tour.preview` false and the returned token as `tour.expected` to create a separate editable project. A change to the sequence, settings or source file size or timestamp invalidates the token. Use the returned project ID to inspect frames and render on request. Only the chosen images and supplied titles appear, with no soundtrack. Details visible inside the selected images remain visible in the output.

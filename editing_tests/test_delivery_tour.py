@@ -3,7 +3,7 @@ from pydantic import ValidationError
 
 from conftest import needs_ffmpeg
 from prosperos_hoard.editing import media, projects
-from prosperos_hoard.editing.agent_tools import ProjectCreateArgs, run_project_create
+from prosperos_hoard.editing.agent_tools import Empty, ProjectCreateArgs, run_presets, run_project_create
 from prosperos_hoard.editing.delivery_tour import Tour
 from prosperos_hoard.editing.errors import Conflict, LumiereError
 
@@ -20,6 +20,7 @@ def test_bad_storyboard(views):
 
 @needs_ffmpeg
 def test_tour_editable_independent_and_repeatable(services, media_dir):
+    assert run_presets(services, Empty())["delivery_tour"] is True
     mid = media.import_path(services, str(media_dir / "pic.png"), prepare=False)["id"]
     existing = projects.create(services, "Other project", media=[mid])
     views = [{"media": mid, "title": "Acceso principal", "duration_ms": 1200}, {"media": mid},

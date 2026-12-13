@@ -1023,7 +1023,7 @@ def run_freeze(svc: Services, a: FreezeArgs) -> dict:
 
 
 def run_presets(svc: Services, a: Empty) -> dict:
-    return {"canvas_presets": PRESETS, "export_presets": runner.export_presets(), "transitions": list(TRANSITIONS),
+    return {"delivery_tour": True, "canvas_presets": PRESETS, "export_presets": runner.export_presets(), "transitions": list(TRANSITIONS),
             "effects": {k: {p: v[0] for p, v in spec.items()} for k, spec in fx.SPECS.items()},
             "caption_styles": ["clean", "bold", "karaoke", "pop", "boxed", "minimal"],
             "multi_formats": [{"id": a, "width": w, "height": h} for a, (w, h) in formats_mod.ASPECT_SIZES.items()], "reframe_modes": list(formats_mod.REFRAMES),
