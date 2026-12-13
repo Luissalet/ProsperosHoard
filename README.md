@@ -51,6 +51,7 @@ Typical uses:
 - With audio connected to a video node, **By pauses** finds takes locally. Listen to a take and set its start and duration for lip sync. An asterisk marks cuts outside a pause.
 - Node canvases (Spaces) with typed, coloured connections for pictures, clips, songs, cast, layers and assistants, undo and a docked node library. Mark inputs and outputs to run a graph as a form, or export the graph as a reusable technique.
 - Graphic shots drawn by code (title card, kinetic lyrics, lower third, outro card), Manim scenes, HTML animations exported to H.264 with generated sound, QR films, promo videos from a web page, and website walkthrough recordings.
+- Before exporting an HTML animation, save it and choose **Check framing, timing and easing**. Set a safe margin and open the frame of a warning to inspect it. See [HTML motion](docs/HTML_MOTION.md).
 - Explanatory videos with scenes, narration and imported diagrams; image composition with object and text boxes.
 
 **Audio and voice**

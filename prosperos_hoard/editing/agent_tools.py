@@ -1152,7 +1152,7 @@ from .html_motion import HtmlMotion
 from .html_motion_args import (HtmlMotionSaveArgs, HtmlMotionRefArgs, HtmlMotionGetArgs, HtmlMotionDeleteArgs,
                                HtmlMotionFrameArgs, HtmlMotionRestoreArgs, HtmlMotionStoryboardArgs, HtmlMotionRenderArgs,
                                MotionSoundRolesArgs, MotionSoundEventsArgs, MotionSoundPreviewArgs, AudioSyncPointsArgs,
-                               MotionStylesArgs, MotionTreatmentArgs, MotionCuesArgs, MotionCuecheckArgs, MotionReadcheckArgs, MotionLintArgs,
+                               MotionStylesArgs, MotionTreatmentArgs, MotionCuesArgs, MotionCuecheckArgs, MotionReadcheckArgs, MotionPreflightArgs, MotionLintArgs,
                                MotionFactsArgs, MotionFromStyleArgs, HtmlMotionVariantsArgs)
 from . import audio_sync, cut_proposals, motion_direction, motion_scaffold, motion_sound, timeline_text
 from . import html_motion_props
@@ -1358,6 +1358,11 @@ def run_motion_readcheck(svc: Services, a: MotionReadcheckArgs):
     return motion_direction.readcheck(HtmlMotion(svc.config.data_dir), a.composition, a.revision, step=a.step, min_s=a.min_s)
 
 
+def run_motion_preflight(svc: Services, a: MotionPreflightArgs):
+    from .motion_preflight import preflight
+    return preflight(HtmlMotion(svc.config.data_dir), a.composition, a.revision, a.margin_pct)
+
+
 def run_motion_lint(svc: Services, a: MotionLintArgs):
     from .motion_lint import slideshow_lint
     store = HtmlMotion(svc.config.data_dir)
@@ -1415,6 +1420,7 @@ TOOLS: list[Tool] = [
     Tool("motion_cues", "Read or set the cues: the moments picture and sound hang on. Hitos de imagen y sonido.\nOne list for both: the sound events are derived from it. Changing saves a new revision (expected_revision). Keywords: cues, hits, sync, sound events, cue map, hitos.", MotionCuesArgs, _ann(False, False, False), run_motion_cues),
     Tool("motion_cuecheck", "Check that every cue has its visual hit in its frame, and every hit its cue. Comprobar sincronia.\nRenders the real page; reports each cue's measured offset in ms, unclear or missing hits, and visual hits with no cue. retime moves cues to the true frame. Keywords: sync check, cue check, audio visual sync, hit, offset.", MotionCuecheckArgs, _ann(False, False, False), run_motion_cuecheck),
     Tool("motion_readcheck", "Check that every text stays fully visible long enough to be read. Comprobar lectura.\nLetters/15 s plus 1.5 s (CJK characters/4.5 s); partly outside the frame or never opaque counts as never readable. Uses window.TEXTS(t) or the DOM text. Keywords: reading time, subtitles, legibility, text duration, readcheck.", MotionReadcheckArgs, _ann(True), run_motion_readcheck),
+    Tool("motion_preflight", "Check text clipping, safe margins, duration and easing of browser animations before HTML video export. Revisar recortes, tiempos y curvas. Returns sampled frame intervals and coverage for a saved revision. Inspect warnings at their at_s with html_motion_frame. Arbitrary JS timing is not inferred.", MotionPreflightArgs, _ann(True), run_motion_preflight),
     Tool("motion_lint", "Anti-slideshow lint of an HTML motion composition. Comprobar que no sea un pase de diapositivas.\nCounts the targets whose only animation is opacity (GSAP to/from/fromTo/set, CSS @keyframes and opacity transitions); 3 or more gives verdict reject with a reprompt: rewrite the scene with real movement and save again. Static, no browser. Keywords: slideshow, fades only, opacity, motion quality, lint, diapositivas, solo fundidos.", MotionLintArgs, _ann(True), run_motion_lint),
     Tool("motion_facts", "Keep FACTS.md of an informative animation and check the numbers shown against it. Hechos y fuentes.\nget/set the claims with their sources; check lists numbers on screen that no fact backs. Keywords: facts, sources, fact check, informative video, evidence, hechos.", MotionFactsArgs, _ann(False, False, False), run_motion_facts),
     Tool("motion_from_style", "Start an animation from a style card and its treatment. Crear desde un estilo.\nRefuses without a treatment (three structures, shots with why, cue map). Writes a working page with captions and a sharp hit on every cue, the cues and the sound events; then review, cuecheck and readcheck. Keywords: style card, create animation, scaffold, treatment, start from style.", MotionFromStyleArgs, _ann(False, False, False), run_motion_from_style),

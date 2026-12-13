@@ -14106,6 +14106,52 @@
       }
     },
     {
+      "name": "motion_preflight",
+      "description": "Check text clipping, safe margins, duration and easing of browser animations before HTML video export. Revisar recortes, tiempos y curvas. Returns sampled frame intervals and coverage for a saved revision. Inspect warnings at their at_s with html_motion_frame. Arbitrary JS timing is not inferred.",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "properties": {
+          "composition": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Composition",
+            "type": "string"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Omit for the current revision.",
+            "title": "Revision"
+          },
+          "margin_pct": {
+            "default": 5,
+            "description": "Safe inset on each edge as a percentage of width or height. Zero checks clipping only.",
+            "maximum": 25.0,
+            "minimum": 0.0,
+            "title": "Margin Pct",
+            "type": "number"
+          }
+        },
+        "required": [
+          "composition"
+        ],
+        "title": "MotionPreflightArgs",
+        "type": "object"
+      }
+    },
+    {
       "name": "motion_lint",
       "description": "Anti-slideshow lint of an HTML motion composition. Comprobar que no sea un pase de diapositivas.\nCounts the targets whose only animation is opacity (GSAP to/from/fromTo/set, CSS @keyframes and opacity transitions); 3 or more gives verdict reject with a reprompt: rewrite the scene with real movement and save again. Static, no browser. Keywords: slideshow, fades only, opacity, motion quality, lint, diapositivas, solo fundidos.",
       "annotations": {

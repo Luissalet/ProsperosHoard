@@ -5,7 +5,7 @@ import { useCopilotForm, useCopilotRefresh } from "../copilot-hooks.js";
 import { Spinner } from "./ui.jsx";
 import HtmlMotionSound from "./HtmlMotionSound.jsx";
 import HtmlMotionVariants from "./HtmlMotionVariants.jsx";
-import HtmlMotionDirection, { StylePicker } from "./HtmlMotionDirection.jsx";
+import HtmlMotionDirection, { MotionPreflight, StylePicker } from "./HtmlMotionDirection.jsx";
 
 const initial = { name: "", html: "", width: 1280, height: 720, fps: 30, duration: 3 };
 const words = {
@@ -104,11 +104,12 @@ export default function HtmlMotionSection({ projectId = null, onReceived }) {
       setPreview(null); refresh();
     });
   };
-  const review = () => operate(async () => {
-    const response = await fetch(`${saved.frame_url}?at=${at}`);
+  const review = (time) => operate(async () => {
+    setAt(time);
+    const response = await fetch(`${saved.frame_url}?at=${time}`);
     if (!response.ok) { const result = await response.json(); throw new Error(result.error || result.detail); }
     const blob = await response.blob();
-    setPreview({ url: URL.createObjectURL(blob), revision: saved.revision, at });
+    setPreview({ url: URL.createObjectURL(blob), revision: saved.revision, at: time });
   });
   const reviewMoments = () => operate(async () => {
     const times = moments.trim() ? moments.trim().split(/[\s,;]+/).map(Number) : undefined;
@@ -186,14 +187,15 @@ export default function HtmlMotionSection({ projectId = null, onReceived }) {
         <p role="status">{t.saved}: {saved.revision}{dirty ? ` · ${t.dirty}` : ""}</p>
         <div className="html-motion-actions">
           <label className="field-label"><span>{t.time}</span><input className="field" type="number" min="0" max={saved.duration} step="any" value={at} onChange={(e) => setAt(Number(e.target.value))} /></label>
-          <button type="button" className="btn" disabled={busy || dirty || active} onClick={review}>{t.preview}</button>
+          <button type="button" className="btn" disabled={busy || dirty || active} onClick={() => review(at)}>{t.preview}</button>
           <button type="button" className="btn" disabled={busy || dirty || active} onClick={render}>{t.render}</button>
           <a href={saved.source_url} download>{t.download}</a>
         </div>
+        <MotionPreflight key={`${saved.id}:${saved.revision}`} saved={saved} dirty={dirty} busy={busy || active} lang={lang} operate={operate} onPreview={review} />
+        {preview && <figure><img src={preview.url} onLoad={e => e.currentTarget.scrollIntoView({ block: "nearest" })} alt={`${t.preview} · ${preview.at} s · ${t.saved} ${preview.revision}`} /><figcaption>{preview.at} s · {t.saved}: {preview.revision}</figcaption></figure>}
         <HtmlMotionSound saved={saved} dirty={dirty} busy={busy || active} lang={lang} exportAudio={exportAudio} setExportAudio={setExportAudio} onChanged={refresh} operate={operate} cuesOwn={cueCount > 0} />
         <HtmlMotionDirection saved={saved} dirty={dirty} busy={busy || active} lang={lang} operate={operate} onChanged={refresh} onCueCount={setCueCount} />
         <HtmlMotionVariants saved={saved} dirty={dirty} busy={busy || active} lang={lang} operate={(action) => operate(async () => { await action(); await refresh(); })} onOpen={load} />
-        {preview && <figure><img src={preview.url} alt={`${t.preview} · ${preview.at} s · ${t.saved} ${preview.revision}`} /><figcaption>{preview.at} s · {t.saved}: {preview.revision}</figcaption></figure>}
         <div className="html-motion-review-mode">
           <label className="field-label"><span>{dir.mode}</span>
             <select className="field" value={reviewMode} onChange={(e) => setReviewMode(e.target.value)}>

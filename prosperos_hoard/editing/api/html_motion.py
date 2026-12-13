@@ -8,7 +8,7 @@ from ..errors import NotFound
 from ..html_motion import HtmlMotion
 from ..html_starters import HtmlStarterArgs, catalogue as starters_catalogue, save_args as starter_source
 from ..html_motion_args import (HtmlMotionSaveArgs, HtmlMotionRestoreArgs, HtmlMotionStoryboardArgs, MotionSoundEventsArgs, MotionTreatmentArgs,
-                                MotionCuesArgs, MotionCuecheckArgs, MotionReadcheckArgs, MotionFactsArgs, MotionFromStyleArgs, MotionLintArgs)
+                                MotionCuesArgs, MotionCuecheckArgs, MotionReadcheckArgs, MotionFactsArgs, MotionFromStyleArgs, MotionLintArgs, MotionPreflightArgs)
 from .deps import services, tool
 
 router = APIRouter(prefix="/api/html-motion", tags=["HTML motion"])
@@ -180,6 +180,13 @@ def readcheck(request: Request, composition: str, body: MotionReadcheckArgs):
     if body.composition != composition:
         raise NotFound("Readcheck composition does not match the request.")
     return tool(request, "motion_readcheck", **body.model_dump(exclude_none=True))
+
+
+@router.post("/{composition}/preflight")
+def preflight(request: Request, composition: str, body: MotionPreflightArgs):
+    if body.composition != composition:
+        raise NotFound("Preflight composition does not match the request.")
+    return tool(request, "motion_preflight", **body.model_dump(exclude_none=True))
 
 
 @router.post("/{composition}/lint")

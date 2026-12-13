@@ -666,6 +666,7 @@ studio_stock_search("glowing waves night", project=p, take=2)    # b-roll by han
 | `workflow_preflight(production? \| template? \| workflow?)` | Read-only. Nodes and model files a ComfyUI workflow needs against `/object_info`: `ok` true/false/null per item, the node pack for a missing node, `models/<folder>` for a missing file, `copy_text`. ComfyUI off: `source=cache` or `none`; never starts it. |
 | `production_treatment_draft(production, action, treatment?, language?, notes?, run?)` | `draft` (model, or rules with `note`), `get`, `update`, `approve` (with `run=true` continues the production). A production with a treatment pauses at its `treatment` stage until approved. |
 | `production_storyboard_sheet(production, generate?)` | 6-9 key shots of the treatment in one image: the production's stills, else placeholders from the shot text; `generate=true` queues ComfyUI stills for the rest when ComfyUI is running. |
+| `motion_preflight(composition, revision?, margin_pct?)` (Montaje) | Read-only [framing and timing checks](HTML_MOTION.md). Reports intervals, rule IDs and coverage. Pass `at_s` as `at` and the same revision to `html_motion_frame`. |
 | `motion_lint(composition, revision?, threshold?)` (Montaje) | Read-only. Opacity-only sections of an HTML animation; 3 or more: `verdict: reject` with `reprompt`. |
 
 ### Scene video

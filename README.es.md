@@ -51,6 +51,7 @@ Usos típicos:
 - Selecciona en la biblioteca un original y una o dos variantes. **Comparar imágenes** permite deslizar la división y localizar qué píxeles cambian dentro y fuera de la misma zona.
 - Lienzos de nodos (Spaces) con conexiones tipadas y coloreadas para imágenes, clips, canciones, reparto, capas y asistentes, con deshacer y biblioteca de nodos acoplada. Marca entradas y salidas para ejecutar un grafo como formulario o expórtalo como técnica reutilizable.
 - Planos gráficos dibujados por código (rótulo de título, letra cinética, tercio inferior, cierre), escenas Manim, animaciones HTML exportadas a H.264 con sonido generado, películas QR, vídeos promocionales de una página web y grabaciones de recorrido de un sitio.
+- Antes de exportar una animación HTML, guárdala y pulsa **Revisar encuadre, tiempos y curvas**. Ajusta el margen seguro y abre el fotograma de cada aviso para inspeccionarlo. Consulta la [guía de animación HTML](docs/HTML_MOTION.md).
 - Vídeos explicativos con escenas, narración y diagramas importados; composición de imagen con cajas de objetos y texto.
 
 **Audio y voz**

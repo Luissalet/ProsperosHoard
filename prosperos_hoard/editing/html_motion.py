@@ -119,7 +119,7 @@ class HtmlFrameWorker:
                     pipe.close()
 
 
-_TEXTS_JS = """async times => {
+_TEXTS_JS = """async (times, observe) => {
   const out = [];
   const W = innerWidth, H = innerHeight;
   const alpha = c => { const m = /rgba?\\(([^)]+)\\)/.exec(c || ''); if (!m) return 1; const p = m[1].split(/[ ,\\/]+/).filter(Boolean); return p.length > 3 ? parseFloat(p[3]) : 1; };
@@ -140,7 +140,10 @@ _TEXTS_JS = """async times => {
         const cs = getComputedStyle(e);
         if (cs.display === 'none' || cs.visibility === 'hidden') hidden = true;
         opacity *= parseFloat(cs.opacity);
-        if (e !== document.documentElement && (cs.overflow !== 'visible' || cs.overflowX !== 'visible' || cs.overflowY !== 'visible' || cs.clipPath !== 'none')) {
+        // The viewport takes body overflow when the root allows overflow. An
+        // all-absolute scene can have a zero-height body and still be visible.
+        const viewportBody = e === document.body && getComputedStyle(document.documentElement).overflow === 'visible';
+        if (e !== document.documentElement && (cs.clipPath !== 'none' || (!viewportBody && (cs.overflowX !== 'visible' || cs.overflowY !== 'visible')))) {
           const b = e.getBoundingClientRect();
           const w = Math.max(0, Math.min(x1, b.right) - Math.max(x0, b.left)), h = Math.max(0, Math.min(y1, b.bottom) - Math.max(y0, b.top));
           clip = Math.min(clip, (w * h) / Math.max(1e-9, (x1 - x0) * (y1 - y0)));
@@ -154,6 +157,7 @@ _TEXTS_JS = """async times => {
   const custom = typeof window.TEXTS === 'function';
   for (const t of times) {
     await window.seek(t); await document.fonts.ready;
+    if (observe) observe(t, pathOf);
     out.push(custom ? (window.TEXTS(t) || []).map(o => ({id: String(o.id), text: String(o.text), x0: +o.x0, y0: +o.y0, x1: +o.x1, y1: +o.y1,
       opacity: o.opacity === undefined ? 1 : +o.opacity, frac: o.frac === undefined ? 1 : +o.frac})) : dom());
   }
@@ -320,10 +324,15 @@ class HtmlMotion:
 
     @staticmethod
     def capture(page, errors: list, at: float) -> bytes:
-        page.evaluate("async t => { await window.seek(t); await document.fonts.ready; }", at)
+        paused = page.evaluate("""async t => {
+            await window.seek(t); await document.fonts.ready;
+            const effects = document.getAnimations();
+            return effects.length > 0 && effects.every(a => a.playState === 'paused' || a.playState === 'finished');
+        }""", at)
         if errors:
             raise LumiereError("HTML script failed: " + "; ".join(errors), code="html_motion_script")
-        return page.screenshot(type="png", animations="disabled")
+        # Playwright's "disabled" fast-forwards even paused effects positioned by seek(t).
+        return page.screenshot(type="png", animations="allow" if paused else "disabled")
 
     @staticmethod
     def texts(page, errors: list, times: list[float]) -> dict:

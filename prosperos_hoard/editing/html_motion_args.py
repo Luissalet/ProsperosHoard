@@ -140,6 +140,11 @@ class MotionReadcheckArgs(HtmlMotionRefArgs):
     min_s: float = Field(0.0, ge=0, le=30, allow_inf_nan=False, description="Shortest time any text must stay, on top of the reading rule.")
 
 
+class MotionPreflightArgs(HtmlMotionRefArgs):
+    margin_pct: float = Field(5, ge=0, le=25, allow_inf_nan=False,
+                              description="Safe inset on each edge as a percentage of width or height. Zero checks clipping only.")
+
+
 class MotionLintArgs(HtmlMotionRefArgs):
     threshold: int = Field(3, ge=2, le=12, description="How many opacity-only sections make it a slideshow (default 3).")
 

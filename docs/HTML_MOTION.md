@@ -120,6 +120,29 @@ the composition (`<data>/editing/creative/html/<id>/`), so the next revision, an
    draws text in a canvas defines `window.TEXTS(t)` returning `[{id, text, x0, y0, x1, y1, opacity?}]`; otherwise the DOM is read.
 7. **Informative videos keep `FACTS.md`.** `motion_facts` (`get`, `set`, `check`) stores each claim with its source, and `check`
    lists numbers shown on screen that are not in the file and facts never shown.
+8. **Check framing, timing and easing.** Save the revision and set the safe margin beside the export controls.
+   Open a warning with **View**. Correct the source or duration, save and check the new revision. Warnings allow export.
+   The same report is available through `motion_preflight` and `POST /editing/api/html-motion/{composition}/preflight`.
+   Send `{"composition":"<id>","revision":1,"margin_pct":5}`. Omit the revision to inspect the latest save.
+
+The report uses the frame times of the exported video. It samples up to 1,200 frames including the first and last.
+The first 100 warnings include the element, rule, `at_s` and `until_s`. For text, these are the first and last
+affected samples in each separate interval. For effects, inspect the interval or the last frame for an overrun.
+
+| Rule | What to check |
+| --- | --- |
+| `text.clipped` | Part of a text box is outside the viewport or a rectangular clipping ancestor. |
+| `text.margin` | The text fits but enters the inset on an edge. Set 0–25% of width and height, default 5%. |
+| `time.running` | Pause browser effects and set each `animation.currentTime = t * 1000` in `window.seek(t)`. |
+| `time.subframe` | A cycle lasts less than one frame. |
+| `time.overrun` | The computed end including delay and repeats exceeds the video duration. |
+| `curve.overshoot` | A cubic Bézier easing on the effect or a keyframe actually leaves the range 0–1. This can be intentional. |
+
+Text uses the DOM or `window.TEXTS(t)`, at least half opacity and some overlap with the frame. Masks are approximated
+by their bounds. Timing checks use up to 128 CSS or Web Animations effects whose clock follows the video and whose
+end is finite. Custom JavaScript and canvas timing are outside this scope. Check `partial` for sampling or missing
+coverage and compare `timed` with `effects`. Avoid mixing running effects with paused ones. The renderer preserves
+seek positions when all effects are paused or finished. It disables free-running animations during capture.
 
 Reviewing a film does not need a contact sheet each time: `html_motion_storyboard` `mode` is `sheet` (the moments you list, as
 before), `strip` (up to 48 frames over a `span`, small tiles in a grid) or `crop-at` (an enlarged detail around a point `x, y` or a

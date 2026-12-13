@@ -399,6 +399,12 @@ placeholders drawn from the shot text. A redraft or an edit of an approved treat
 treatment drafted, edited or approved while the production is running is kept (the run merges it when it saves);
 approving it while the production waits at another review (song, script, animatic) does not approve that review.
 
+For a saved HTML revision, run `motion_preflight` with a safe margin in percent (default 5).
+Inspect each interval with `html_motion_frame` using the same revision and `at_s` as `at`.
+Check `partial`, `sampled`, `frames_with_text` and `timed` before reporting coverage.
+Free-running effects should be paused and positioned by `window.seek(t)`.
+The checks are advisory. Save changes as a new revision and check again.
+
 HTML motion (Montaje): `motion_lint` (button "Comprobar que no es un pase de diapositivas") counts targets whose
 only animation is opacity in the composition's GSAP tweens (including tweens whose vars nest objects such as
 `stagger: {each}` or `scrollTrigger`) and CSS; 3 or more give `reject` with a re-prompt. The

@@ -50,6 +50,57 @@ async function request(path, options = {}) {
 }
 const BASE = "/editing/api/html-motion";
 
+export function MotionPreflight({ saved, dirty, busy, lang, operate, onPreview }) {
+  const [margin, setMargin] = useState("5");
+  const [report, setReport] = useState(null);
+  const es = String(lang).startsWith("es");
+  const rules = es ? {
+    "text.clipped": "Texto recortado. Revisa la posición y la máscara.",
+    "text.margin": "Texto fuera del margen seguro. Muévelo hacia el centro.",
+    "time.running": "El efecto corre por su cuenta. Páusalo y fija su tiempo en seek(t).",
+    "time.subframe": "El ciclo dura menos de un fotograma. Alárgalo.",
+    "time.overrun": "La animación termina después del vídeo. Ajusta la duración o el retraso.",
+    "curve.overshoot": "La curva rebasa su recorrido. Comprueba los extremos o usa ease-out.",
+  } : {
+    "text.clipped": "Clipped text. Check the position and mask.",
+    "text.margin": "Text outside the safe area. Move it towards the centre.",
+    "time.running": "Effect runs independently. Pause it and set its time in seek(t).",
+    "time.subframe": "Cycle shorter than one frame. Extend it.",
+    "time.overrun": "Animation ends after the video. Adjust duration or delay.",
+    "curve.overshoot": "Curve overshoots. Check the extremes or use ease-out.",
+  };
+  const run = () => operate(async () => {
+    setReport(null);
+    setReport(await request(`${BASE}/${saved.id}/preflight`, { method: "POST",
+      body: JSON.stringify({ composition: saved.id, revision: saved.revision, margin_pct: Number(margin) }) }));
+  });
+  const seconds = value => Number(value.toFixed(4)) + " s";
+  return <>
+    <div className="html-motion-actions">
+      <label className="field-label"><span>{es ? "Margen seguro (%)" : "Safe margin (%)"}</span>
+        <input type="number" className="field" min="0" max="25" step="any" value={margin} disabled={busy}
+          onChange={e => { setMargin(e.target.value); setReport(null); }} /></label>
+      <button type="button" className="btn" disabled={busy || dirty || !margin || +margin < 0 || +margin > 25}
+        data-testid="motion-preflight" onClick={run}>{es ? "Revisar encuadre, tiempos y curvas" : "Check framing, timing and easing"}</button>
+    </div>
+    {!dirty && report && <div className="html-motion-report" role="status" data-testid="motion-preflight-report" style={{ overflowWrap: "anywhere" }}>
+      <strong>{report.issue_count ? (es ? "Avisos" : "Warnings") + " (" + report.issue_count + ")" :
+        (es ? "Sin avisos en las muestras" : "No warnings in sampled frames")}</strong>
+      <p className="muted">{report.sampled}/{report.frames} {es ? "fotogramas" : "frames"} · {report.frames_with_text} {es ? "con texto" : "with text"} · {report.timed}/{report.effects} {es ? "efectos con tiempos comprobados" : "effects timed"}</p>
+      {report.partial && <p>{es ? "Revisión parcial. Comprueba también la vista previa." : "Partial review. Check the preview as well."}</p>}
+      <p className="muted">{es ? "Los tiempos y curvas se revisan en efectos del navegador sincronizados con seek(t)." : "Timing and easing checks cover browser effects synchronised with seek(t)."}</p>
+      {report.issues.map((issue, i) => <p key={i} data-rule={issue.rule} style={{ marginTop: 8 }}>
+        <button type="button" className="btn" disabled={busy} onClick={() => onPreview(issue.at_s)}>
+          {es ? "Ver" : "View"} {seconds(issue.at_s)}</button>{" "}
+        {issue.until_s > issue.at_s && <>– {seconds(issue.until_s)} · </>}
+        <strong>{issue.target}</strong> {issue.text || issue.animation} · {rules[issue.rule]}{" "}
+        {issue.curve || (issue.end_s != null ? seconds(issue.end_s) : issue.duration_ms != null ? issue.duration_ms + " ms" : "")}
+      </p>)}
+      {report.issue_count > report.issues.length && <p>{es ? "Solo se muestran los primeros 100 avisos." : "Only the first 100 warnings are shown."}</p>}
+    </div>}
+  </>;
+}
+
 export function StylePicker({ lang, busy, projectId, operate, onCreated }) {
   const t = tr(lang);
   const [query, setQuery] = useState("");

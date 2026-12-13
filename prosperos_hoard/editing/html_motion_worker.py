@@ -23,6 +23,9 @@ def main():
                 op = command.get("op", "frame")
                 if op == "texts":
                     send({"texts": store.texts(page, errors, command["times"])})
+                elif op == "preflight":
+                    from .motion_preflight import observe
+                    send(observe(page, errors, command["times"]))
                 elif op == "box":
                     send({"box": store.box(page, errors, command["at"], command["selector"])})
                 else:
