@@ -1,6 +1,28 @@
 {
   "schema": 1,
   "x-family": {
+    "compiled_ui": [
+      {
+        "output": "frontend/dist",
+        "sources": ["frontend"],
+        "route": "/generation/",
+        "asset_base": "/generation/",
+        "html_inserts": {
+          "head_start": {"bytes": 129, "sha256": "936466cb219bdc18bc27bff1d9eced683df71598bf67816d5db5be7e93d0812d"}
+        }
+      },
+      {
+        "output": "prosperos_hoard/editing/static",
+        "sources": ["editing_frontend"],
+        "route": "/editing/",
+        "asset_base": "/editing/",
+        "html_inserts": {
+          "head_start": {"bytes": 126, "sha256": "be90910b538928888e8f24d6485ac891d73fb85fd0ea534240fce59288cbdbff"},
+          "body_start": {"bytes": 229, "sha256": "614c26832d40cfec83e2612397ae4606570df4863caeebb53a0a765605a04b86"},
+          "body_end": {"bytes": 70, "sha256": "bd05f8d38ba436e39de92842fc117de4574df631848790d00925dbf2c9bfbabf"}
+        }
+      }
+    ],
     "open": [
       {"uri": "hoard://prospero/project/{id}", "path": "/generation/?from=hoard#/p/{id}"},
       {"uri": "hoard://prospero/production/{slug}", "path": "/generation/?from=hoard#/productions/{slug}"},
