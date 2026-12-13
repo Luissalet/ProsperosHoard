@@ -13493,7 +13493,7 @@
     },
     {
       "name": "motion_preflight",
-      "description": "Check text clipping, safe margins, duration and easing of browser animations before HTML video export. Revisar recortes, tiempos y curvas. Returns sampled frame intervals and coverage for a saved revision. Inspect warnings at their at_s with html_motion_frame. Arbitrary JS timing is not inferred.",
+      "description": "Check text clipping, safe margins, duration and easing of browser animations before HTML video export. Revisar recortes, tiempos y curvas. Returns sampled frame intervals and coverage for a saved revision. Inspect warnings at their at_s with html_motion_frame. Arbitrary JS timing is not inferred.\nKeywords: HTML, text clipping, recorte, timing, safe margin, margen seguro, curvas, easing.",
       "annotations": {
         "readOnlyHint": true,
         "destructiveHint": false,
