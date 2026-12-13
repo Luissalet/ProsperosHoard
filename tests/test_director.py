@@ -212,3 +212,11 @@ def test_director_film_end_to_end_and_shot_edits(client):
     assert c.post("/api/agent/studio_director", json={"action": "create", "idea": "x",
                                                        "director": {"engine": "svd"}}).status_code == 400
     assert c.post("/api/agent/studio_director_catalog", json={"action": "edit", "production": slug}).status_code == 400
+
+
+def test_catalog_tool_reads_the_catalogue_without_a_film(client):
+    """Through the HTTP agent route (the Hub's way in) a call with no production reads the catalogue."""
+    c, _, _ = client
+    r = c.post("/api/agent/studio_director_catalog", json={"lang": "es"})
+    assert r.status_code == 200, r.text
+    assert len(r.json()["presets"]) == 28

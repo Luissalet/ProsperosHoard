@@ -3577,108 +3577,6 @@
       }
     },
     {
-      "name": "studio_family_references",
-      "description": "Find addressable items in central memory for use as production references.\n\nKeywords: central memory, project references, memoria central, referencias de proyecto",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "query": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "query"
-        ]
-      },
-      "annotations": {
-        "readOnlyHint": true
-      }
-    },
-    {
-      "name": "studio_project_from_reference",
-      "description": "Create a project with an addressable family source in its brief.\n\nKeywords: new project, use family source, nuevo proyecto, usar referencia de familia",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "source_uri": {
-            "title": "Source Uri",
-            "type": "string"
-          },
-          "brief": {
-            "default": "",
-            "title": "Brief",
-            "type": "string"
-          },
-          "reason": {
-            "type": "string",
-            "minLength": 3,
-            "maxLength": 300,
-            "description": "Required. Why you are making this change, in one sentence the person can read in the history (3-300 characters)."
-          }
-        },
-        "required": [
-          "name",
-          "source_uri",
-          "reason"
-        ]
-      },
-      "annotations": {
-        "readOnlyHint": false,
-        "draftSafeHint": true
-      }
-    },
-    {
-      "name": "studio_project_publish",
-      "description": "Publish a project's title, address and counts in central memory.\n\nKeywords: publish project, central memory, compartir proyecto, memoria central",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "project": {
-            "title": "Project",
-            "type": "string"
-          },
-          "reason": {
-            "type": "string",
-            "minLength": 3,
-            "maxLength": 300,
-            "description": "Required. Why you are making this change, in one sentence the person can read in the history (3-300 characters)."
-          }
-        },
-        "required": [
-          "project",
-          "reason"
-        ]
-      },
-      "annotations": {
-        "readOnlyHint": false
-      }
-    },
-    {
-      "name": "studio_project_brief",
-      "description": "Get a portable Markdown brief with the project's cast, boards and cuts.\n\nKeywords: project brief, production handoff, ficha de proyecto, encargo, traspaso de produccion",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "project": {
-            "type": "string"
-          },
-          "lang": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "project"
-        ]
-      },
-      "annotations": {
-        "readOnlyHint": true
-      }
-    },
-    {
       "name": "studio_create_project",
       "description": "Create a project (one production: a group, a single, a video). Returns its id, used as\n`project` by every other tool. image_engine: \"auto\" (default) | \"qwen21\" | \"flux\" | \"sdxl\" - the\nproject's own default for studio_generate_image calls that do not pass their own engine/template\n(see studio_status for which one \"auto\" currently resolves to). Next: add the cast with studio_cast.\n\nKeywords: new project, start a production, create group, image engine, nuevo proyecto, empezar produccion, crear grupo",
       "inputSchema": {
@@ -4518,6 +4416,24 @@
       }
     },
     {
+      "name": "studio_family_references",
+      "description": "Find addressable items in central memory for use as production references.\n\nKeywords: central memory, project references, memoria central, referencias de proyecto",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true
+      }
+    },
+    {
       "name": "studio_generate_image",
       "description": "Queue image generation on ComfyUI (txt2img; an edit when a reference is given).\ncomposition_asset_id takes an immutable layout saved with studio_spatial: its boxes, exact texts,\ncanvas dimensions and ordered references join the prompt, and the generated recipe retains the\nsource id. Inspect the output: a placement request is not guaranteed model adherence.\nMention cast members as @Name (\"@Iris Volt on a rooftop\"): their prompt fragment and negatives are\ninlined, and use_character_reference=true also uses the first mentioned character's canonical image\nas the img2img reference. Mentioned places and objects (studio_cast kind location/prop) with a\nreference image go in as numbered references on Qwen-Image 2.1 (use_element_references=false turns\nthat off); with consistent=true a second character gets its own numbered reference too. style: a preset name (\"Studio portrait\", \"Film still 35mm\", \"Anime cel\",\n\"Pastel dream\", \"Neon night city\", \"Album art minimal\"). aspect: 1:1, 9:16, 16:9, 2:3, 3:2, 4:5.\nengine: \"auto\" (default, and the project's own setting when neither is given) | \"qwen21\" | \"flux\" | \"sdxl\" -\nwhich image model family to use; \"auto\" picks Qwen-Image 2.1 when it is installed (best prompt\nadherence, multi-reference identity, and in-image typography), else Flux schnell (fastest drafts),\nelse SDXL. Ignored once template names an exact one.\ntemplate: an exact built-in name instead of letting engine choose one - qwen21_txt2img, qwen21_edit\n(needs reference_asset_id/reference_asset_ids), sdxl_txt2img, sdxl_img2img, sd15_txt2img (low VRAM),\nsdxl_hires, flux_schnell_txt2img, flux_kontext_edit (needs reference_asset_id), wan22_ti2v, or an\nimported wf_ id.\nreference_asset_ids: for qwen21_edit, up to 10 references in order (the first is the edit target/main\nidentity, referred to in the prompt as <image1>, further ones as <image2>, <image3>...); a single\nreference_asset_id also works for the one-reference engines (Flux Kontext, SDXL img2img).\nconsistent=true keeps a mentioned character's face/design exact: routes through an edit template\n(qwen21_edit or flux_kontext_edit, per engine) with their canonical reference image as the first\nreference and the prompt turned into an instruction that keeps the character and only changes the\nscene (needs a @Character with a canonical_asset_id set - see studio_cast; fails with code\nconsistent_needs_reference otherwise). Prefer this over use_character_reference for a character\nwhose canonical shot came from a reference sheet.\nseed: fix it to reproduce or keep a look consistent (random when omitted, always returned).\ncheckpoint: a file name from studio_status (default: the template's; a wrong name fails listing the installed ones).\nmodel: the model file for the engine (a Qwen-Image diffusion model for qwen21, else a checkpoint);\nthe installed ones per engine are in GET /api/image-engines -> models. Default: the template's.\ncount 1-8 (seeds seed..seed+count-1). Returns the job (poll studio_job), which engine and template were\nactually used, the exact final prompt and unknown_mentions; with wait_s > 0 and a finished job, also\nthe asset ids and, only when include_image=true, a picture of them (default false: a text-only model\ndoes not want an image block on its turn - use studio_show once you need to look).\nA job in \"waiting_gpu\" is waiting for free VRAM - normal, not an error.\nCharacter adapters (LoRAs, see studio_character_train): a mentioned character (or an id in\n`characters`) with an adapter for the engine gets it loaded and its trigger word added - the result\nlists `adapters`; use_adapters=false renders without. prefer_adapter=true with consistent=true renders\ntxt2img + adapter (free poses) instead of an edit of the canonical image when every mentioned\ncharacter has one.\nClips: template \"auto_clip\" with reference_asset_id = the start picture (Wan 2.2 14B when installed);\nend_asset_id = the picture the clip must end on (Wan 2.2 14B first+last frame, template wan22_flf2v).\ntemplate=\"ltx23_i2v\": LTX2.3 distilled image-to-video. template=\"ltx23_i2v_hq\" adds native2x detail refinement (base8+refine3 steps). template=\"ltx23_control\" with driving_asset_id:\nthe reference supplies appearance and the guide supplies structure/camera/action through Canny IC-LoRA.\ndriving_start_s chooses the guide offset; template_params carries the template's declared knobs such as\nlength(8*n+1 frames at24fps) and control_strength(default1). Neither runs a local prompt-generating LLM.\nFor qwen21_depth, pass depth_asset_id in template_params and the identity in reference_asset_id.\nFor qwen21_character_key, pass reference_asset_ids=[kept_sheet, pose_image] and template_params\nwith sheet_asset_id, anchor_box=[left,top,right,bottom] in sheet pixels, and depth_asset_id.\nThe crop is the edit source. Inspect recipe.character_key.comparison and the key with studio_show.\nOptional identity_checks maps names to details. Use the existing trash to undo.\nPara una clave anclada, pasa la hoja conservada, el color de pose y la profundidad. Selecciona una\nvista con anchor_box. El recibo da el cotejo por detalle cuando hay un modelo de visión.\nOptional object_asset_ids in template_params are transparent layers at the output size, applied in order\nafter generation. Capas de objetos con transparencia y el tamaño exacto de la clave.\nWith qwen21_depth, draft_grip adds a local paint pass: color_asset_id, part_ids_asset_id, grip_ids\n(forearm, hand and digit labels) and prop_mask_asset_ids (full prop masks in object_asset_ids order).\nUse the matching visible RGBA layers as object_asset_ids. Optional paint_props=true repaints their\ninterior; finish_prompt adds instructions for the local pass. preserve_ids keeps other parts, such as the face.\nPara retocar el agarre, usa el color, las partes visibles y las máscaras completas de los accesorios.\nCon grip_ids indica antebrazo, mano y dedos. paint_props repinta el interior de los accesorios.\nCon preserve_ids protege otras partes, como la cara.\ndraft_grip.paper projects a paper reference by asset_id, zero-based layer and quad in source-corner order.\ncontacts declare each hand's layer, target, part_ids and projected pixel from that key.\ncylinder_layers shade tube layers by index. continuity_asset_id keeps fixed regions from an earlier guided key.\nidentity scores the crop of part_ids against reference_asset_ids and retries below threshold up to max_attempts.\nThe job reports the score and tested seeds. The existing trash tools can withdraw or restore each accepted render.\nProyecta el dibujo con paper, usa contacts para cada mano y comprueba la identidad con identity.\nUsa cylinder_layers para dar volumen al tubo y continuity_asset_id para conservar las zonas fijas.\nLa tarea devuelve la nota y las semillas probadas. La papelera retira y recupera los resultados.\nLip sync: template \"auto_sing\" (or \"wan22_s2v\" / \"wan21_infinitetalk\") with reference_asset_id = the\nsinger, audio_asset_id = the song, audio_start_s and audio_seconds = the line (S2V up to 20 s,\nInfiniteTalk up to 90 s; auto picks InfiniteTalk past 10 s when installed); the clip is trimmed to the line.\ncamera: film language picked by id from studio_cinema - {\"shot\": \"close_up\", \"angle\": \"low_angle\",\n\"lens\": \"telephoto\", \"light\": \"rim_light\", \"composition\": \"rule_of_thirds\"} (+ \"move\" for clip\ntemplates); their English terms are added to the prompt.\n\nKeywords: generate image, txt2img, make a photo, draw, render a portrait, character consistency, same character, qwen, flux, image engine, generar imagen, crear foto, dibujar, hacer una foto, personaje consistente",
       "inputSchema": {
@@ -5248,6 +5164,37 @@
       }
     },
     {
+      "name": "studio_image_compare",
+      "description": "Compare two aligned images by 8-bit RGBA channels. Use the original first, then the candidate.\nOptionally give a box \"left,top,right,bottom\" (right/bottom exclusive) or mask_id of a regional\nedit of that original. Reuse the region across candidates. Preview marks changes inside in blue,\noutside in orange. Counts are exact, not a quality score.\n\nKeywords: image comparison, pixel delta, comparar imágenes, máscara, diferencias",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "asset_id": {
+            "type": "string"
+          },
+          "candidate_id": {
+            "type": "string"
+          },
+          "box": {
+            "type": "string"
+          },
+          "mask_id": {
+            "type": "string"
+          },
+          "preview": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "asset_id",
+          "candidate_id"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true
+      }
+    },
+    {
       "name": "studio_import",
       "description": "Import an image, audio, video, lyrics or font as an asset. Supply piece_id for a registered Hub\norder file, with optional zero-based preview, or path for a local file in an allowed folder.\nThe file's content is checked. Returns the asset ID and records the Hub piece and hash when supplied.\nImporta un archivo local o una pieza de una orden del Hub por su identificador.\n\nKeywords: import file, order piece, add asset, use this photo, importar archivo, pieza de una orden",
       "inputSchema": {
@@ -5321,6 +5268,75 @@
       "annotations": {
         "readOnlyHint": false,
         "draftSafeHint": true
+      }
+    },
+    {
+      "name": "studio_import_app",
+      "description": "Import workflow apps (app.json + a ComfyUI API workflow) as generators with their own form / importar apps de workflow.\n\nAn app's app.json lists its inputs (text, textarea, number, select, switch, image, video, audio) and binds each\none to a workflow node and field (\"12.text\" or {\"node\": \"12\", \"field\": \"text\"}). path: an app.json inside an\nimport folder (its workflow beside it: workflow.api.json, workflow_api.json, api.json or workflow.json) or a .zip\nwith one or many apps, one folder each (a downloaded collection); or give app and workflow directly. Each app\nbecomes a custom workflow (wf_...) with the app's labels, options and defaults: run it with studio_generate_image\ntemplate=<wf id>, the prompt as prompt, the other text/number/select inputs in template_params by their key, the\nfirst image input as reference_asset_id and the next ones, in order, in reference_asset_ids. Returns imported\n(template, name, section, input keys, ready, missing_nodes, missing_models, copy_text with what ComfyUI lacks)\nand failed (folder, error). Nothing is downloaded and nothing runs.\n\nKeywords: workflow app, app.json, import apps, comfyui apps, app collection, importar app, apps de workflow, formulario",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Path"
+          },
+          "app": {
+            "anyOf": [
+              {
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "App"
+          },
+          "workflow": {
+            "anyOf": [
+              {
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Workflow"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Name"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 300,
+            "description": "Required. Why you are making this change, in one sentence the person can read in the history (3-300 characters)."
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": false
       }
     },
     {
@@ -5610,6 +5626,100 @@
       "annotations": {
         "readOnlyHint": false,
         "draftSafeHint": true
+      }
+    },
+    {
+      "name": "studio_pixel_effect",
+      "description": "Draw a pixel art loop and optionally save its transparent atlas. Efectos pixel art.\n\nUse 4–30 fps and a seed from 0 to 4294967295. include_image returns a PNG atlas preview.\nsave creates a new project image and returns a ZIP link with atlas, timed JSON, APNG and individual frames.\n\nKeywords: sprites, pixel art, atlas, transparencia, animación.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "title": "Project",
+            "type": "string"
+          },
+          "effect": {
+            "default": "rift",
+            "enum": [
+              "rift",
+              "flame",
+              "bloom"
+            ],
+            "title": "Effect",
+            "type": "string"
+          },
+          "palette": {
+            "default": "tide",
+            "enum": [
+              "tide",
+              "sunset",
+              "iris"
+            ],
+            "title": "Palette",
+            "type": "string"
+          },
+          "size": {
+            "default": 64,
+            "enum": [
+              32,
+              48,
+              64,
+              96,
+              128
+            ],
+            "title": "Size",
+            "type": "integer"
+          },
+          "frames": {
+            "default": 16,
+            "enum": [
+              8,
+              12,
+              16,
+              24,
+              32
+            ],
+            "title": "Frames",
+            "type": "integer"
+          },
+          "fps": {
+            "default": 12,
+            "maximum": 30,
+            "minimum": 4,
+            "title": "Fps",
+            "type": "integer"
+          },
+          "seed": {
+            "default": 42,
+            "maximum": 4294967295,
+            "minimum": 0,
+            "title": "Seed",
+            "type": "integer"
+          },
+          "save": {
+            "default": false,
+            "title": "Save",
+            "type": "boolean"
+          },
+          "include_image": {
+            "default": false,
+            "title": "Include Image",
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 300,
+            "description": "Required. Why you are making this change, in one sentence the person can read in the history (3-300 characters)."
+          }
+        },
+        "required": [
+          "project",
+          "reason"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": false
       }
     },
     {
@@ -5944,6 +6054,32 @@
       },
       "annotations": {
         "readOnlyHint": false
+      }
+    },
+    {
+      "name": "studio_production_reference_impact",
+      "description": "Preview a reference video interval [start_s, end_s) after applying a measured style profile.\nReturns affected shots, projected times, clip ids, locked shots and continuations. Use the\nproduction_start_s of a match with studio_production_shot_comment. Does not queue a render.\n\nKeywords: reference video, shot range, tramo de referencia, tomas afectadas",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "production": {
+            "type": "string"
+          },
+          "start_s": {
+            "type": "number"
+          },
+          "end_s": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "production",
+          "start_s",
+          "end_s"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true
       }
     },
     {
@@ -6434,32 +6570,6 @@
       }
     },
     {
-      "name": "studio_production_reference_impact",
-      "description": "Preview a reference video interval [start_s, end_s) after applying a measured style profile.\nReturns affected shots, projected times, clip ids, locked shots and continuations. Use the\nproduction_start_s of a match with studio_production_shot_comment. Does not queue a render.\n\nKeywords: reference video, shot range, tramo de referencia, tomas afectadas",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "production": {
-            "type": "string"
-          },
-          "start_s": {
-            "type": "number"
-          },
-          "end_s": {
-            "type": "number"
-          }
-        },
-        "required": [
-          "production",
-          "start_s",
-          "end_s"
-        ]
-      },
-      "annotations": {
-        "readOnlyHint": true
-      }
-    },
-    {
       "name": "studio_production_shot_comments",
       "description": "List review comments for a production, showing timestamp, shot revision, and staleness.\n\nKeywords: shot comments, review feedback, comentarios de plano, revision",
       "inputSchema": {
@@ -6663,6 +6773,90 @@
       },
       "annotations": {
         "readOnlyHint": true
+      }
+    },
+    {
+      "name": "studio_project_brief",
+      "description": "Get a portable Markdown brief with the project's cast, boards and cuts.\n\nKeywords: project brief, production handoff, ficha de proyecto, encargo, traspaso de produccion",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          },
+          "lang": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "project"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true
+      }
+    },
+    {
+      "name": "studio_project_from_reference",
+      "description": "Create a project with an addressable family source in its brief.\n\nKeywords: new project, use family source, nuevo proyecto, usar referencia de familia",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "source_uri": {
+            "title": "Source Uri",
+            "type": "string"
+          },
+          "brief": {
+            "default": "",
+            "title": "Brief",
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 300,
+            "description": "Required. Why you are making this change, in one sentence the person can read in the history (3-300 characters)."
+          }
+        },
+        "required": [
+          "name",
+          "source_uri",
+          "reason"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "draftSafeHint": true
+      }
+    },
+    {
+      "name": "studio_project_publish",
+      "description": "Publish a project's title, address and counts in central memory.\n\nKeywords: publish project, central memory, compartir proyecto, memoria central",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "title": "Project",
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 300,
+            "description": "Required. Why you are making this change, in one sentence the person can read in the history (3-300 characters)."
+          }
+        },
+        "required": [
+          "project",
+          "reason"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": false
       }
     },
     {
@@ -7240,131 +7434,6 @@
       }
     },
     {
-      "name": "studio_pixel_effect",
-      "description": "Draw a pixel art loop and optionally save its transparent atlas. Efectos pixel art.\n\nUse 4–30 fps and a seed from 0 to 4294967295. include_image returns a PNG atlas preview.\nsave creates a new project image and returns a ZIP link with atlas, timed JSON, APNG and individual frames.\n\nKeywords: sprites, pixel art, atlas, transparencia, animación.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "project": {
-            "title": "Project",
-            "type": "string"
-          },
-          "effect": {
-            "default": "rift",
-            "enum": [
-              "rift",
-              "flame",
-              "bloom"
-            ],
-            "title": "Effect",
-            "type": "string"
-          },
-          "palette": {
-            "default": "tide",
-            "enum": [
-              "tide",
-              "sunset",
-              "iris"
-            ],
-            "title": "Palette",
-            "type": "string"
-          },
-          "size": {
-            "default": 64,
-            "enum": [
-              32,
-              48,
-              64,
-              96,
-              128
-            ],
-            "title": "Size",
-            "type": "integer"
-          },
-          "frames": {
-            "default": 16,
-            "enum": [
-              8,
-              12,
-              16,
-              24,
-              32
-            ],
-            "title": "Frames",
-            "type": "integer"
-          },
-          "fps": {
-            "default": 12,
-            "maximum": 30,
-            "minimum": 4,
-            "title": "Fps",
-            "type": "integer"
-          },
-          "seed": {
-            "default": 42,
-            "maximum": 4294967295,
-            "minimum": 0,
-            "title": "Seed",
-            "type": "integer"
-          },
-          "save": {
-            "default": false,
-            "title": "Save",
-            "type": "boolean"
-          },
-          "include_image": {
-            "default": false,
-            "title": "Include Image",
-            "type": "boolean"
-          },
-          "reason": {
-            "type": "string",
-            "minLength": 3,
-            "maxLength": 300,
-            "description": "Required. Why you are making this change, in one sentence the person can read in the history (3-300 characters)."
-          }
-        },
-        "required": [
-          "project",
-          "reason"
-        ]
-      },
-      "annotations": {
-        "readOnlyHint": false
-      }
-    },
-    {
-      "name": "studio_image_compare",
-      "description": "Compare two aligned images by 8-bit RGBA channels. Use the original first, then the candidate.\nOptionally give a box \"left,top,right,bottom\" (right/bottom exclusive) or mask_id of a regional\nedit of that original. Reuse the region across candidates. Preview marks changes inside in blue,\noutside in orange. Counts are exact, not a quality score.\n\nKeywords: image comparison, pixel delta, comparar imágenes, máscara, diferencias",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "asset_id": {
-            "type": "string"
-          },
-          "candidate_id": {
-            "type": "string"
-          },
-          "box": {
-            "type": "string"
-          },
-          "mask_id": {
-            "type": "string"
-          },
-          "preview": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "asset_id",
-          "candidate_id"
-        ]
-      },
-      "annotations": {
-        "readOnlyHint": true
-      }
-    },
-    {
       "name": "studio_regional_edit",
       "description": "Edit only a region of an image. Pass box [left, top, right, bottom] or quad [top-left,\ntop-right, bottom-right, bottom-left] in source pixels. clip_polygon can cut the mask around\nocclusions. feather_px fades inward. Mode qwen takes prompt and optional reference_asset_ids\n(<image1> is the source); mode paste projects drawing_asset_id into the quad, with clockwise\nrotation. contrast controls pigment luminance and saturation controls its colour relative to the\ndestination paper. Both default to 1, retaining the drawing's tonal strength and colour.\nPoll with studio_job. The result has a mask URL, SHA-256 hashes and exterior pixel checks.\nUndo through the agent session or put the derived image in studio_trash. The source is retained.\n\nKeywords: regional edit, Qwen, mask, perspective, project drawing, paste ink, edición regional, máscara, perspectiva, pegar dibujo, tinta",
       "inputSchema": {
@@ -7625,7 +7694,7 @@
     },
     {
       "name": "studio_register_piece",
-      "description": "Register this asset as a piece of an existing Hub order. Returns the piece ID, hash and undo.\nUse your Agora agent ID. Optional task and source piece IDs link the work to its origin.\nRegistra un recurso en una orden del Hub y devuelve el identificador, la huella y cómo deshacer.\nKeywords: register output, order piece, handoff, registrar pieza, orden de producción, relevo",
+      "description": "Register this asset as a piece of an existing Hub order. Returns the piece ID, hash and undo.\nUse your Agora agent ID. Optional task and source piece IDs link the work to its origin.\nTakes and extracted frames inherit registered material from their recipe inputs in this order.\nRegistra un recurso en una orden del Hub y devuelve el identificador, la huella y cómo deshacer.\nLas tomas y sus fotogramas conservan los materiales registrados en esa orden.\nKeywords: register output, order piece, handoff, registrar pieza, orden de producción, relevo",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -7886,6 +7955,24 @@
       }
     },
     {
+      "name": "studio_review_character_key",
+      "description": "Compare an existing key to its recorded sheet, detail by detail, without rendering again.\n\nReturns the sheet and asset fingerprints, criterion findings and vision model. The generation\nreceipt stays with the asset. / Vuelve a cotejar una clave con su hoja sin volver a renderizar.\n\nKeywords: character key review, kept sheet, identity check, cotejo de personaje, hoja conservada",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "asset_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "asset_id"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true
+      }
+    },
+    {
       "name": "studio_review_clip",
       "description": "Review a video against its requested action and references, without regenerating or pausing it.\n\nReturns technical checks and, when the family vision service is available, a chronological sample\nscored for action, physical motion, anatomy, scene and secondary identity. Give the concrete action\nin prompt and the canonical character/location/secondary images in reference_asset_ids. No vision\nor incomplete scores are explicit; a technically valid MP4 is not an artistic approval. At most24\nsampled frames, so this never certifies full playback. The asset and original recipe stay unchanged.\n\nKeywords: motion quality, continuity, review clip, anatomy, physics, scene consistency, revisar video,\ncalidad del movimiento, continuidad, deformaciones, secundarios\n\nSet check_supporting_cast when secondary identities must be assessed: an\nunassessed cast then leaves the review incomplete. An observed low cast\nscore is retained even without this flag. Empty prompt uses the selected\nasset's own appearance AND motion recipe, not the node's current edits.",
       "inputSchema": {
@@ -7941,7 +8028,7 @@
     },
     {
       "name": "studio_scene_plan",
-      "description": "Save an anchored shot list in an unrendered storyboard. Start it with studio_production_continue.\n\nEach shot has framing, action, duration_s (2 to 5 seconds), first_frame_asset_id and one of\nlast_frame_asset_id, control_asset_id (a guide video), or rendered_clip_asset_id (the exact take\nto mount). Assets belong to the production's project. The supplied take must cover the full shot.\nThe plan inherits the received dossier's scene and details. Saving is undoable.\n\nKeywords: shot plan, keyframes, structure control, plan de planos, fotogramas, estructura",
+      "description": "Save an anchored shot list in an unrendered storyboard. Start it with studio_production_continue.\n\nEach shot has framing, action, duration_s (2 to 5 seconds), first_frame_asset_id and one of\nlast_frame_asset_id, control_asset_id (a guide video), both, or rendered_clip_asset_id (the exact take\nto mount). Assets belong to the production's project. The supplied take must cover the full shot.\nThe plan inherits the received dossier's scene and details. Saving is undoable.\n\nKeywords: shot plan, keyframes, structure control, plan de planos, fotogramas, estructura",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -8360,24 +8447,6 @@
       "annotations": {
         "readOnlyHint": false,
         "draftSafeHint": true
-      }
-    },
-    {
-      "name": "studio_review_character_key",
-      "description": "Compare an existing key to its recorded sheet, detail by detail, without rendering again.\n\nReturns the sheet and asset fingerprints, criterion findings and vision model. The generation\nreceipt stays with the asset. / Vuelve a cotejar una clave con su hoja sin volver a renderizar.\n\nKeywords: character key review, kept sheet, identity check, cotejo de personaje, hoja conservada",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "asset_id": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "asset_id"
-        ]
-      },
-      "annotations": {
-        "readOnlyHint": true
       }
     },
     {
@@ -10707,6 +10776,27 @@
       }
     },
     {
+      "name": "voice_pause_cues",
+      "description": "Find lip-sync takes between pauses without transcription, GPU work or changing the audio.\nUse start_s and seconds as audio_start_s and seconds on a video node. Check forced_start and\nforced_end for cuts without a pause. Use 19 seconds for S2V, up to 90 for InfiniteTalk.\n\nKeywords: audio, lip sync, pauses, avatar, locución, pausas, sincronía labial",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "asset_id": {
+            "type": "string"
+          },
+          "max_seconds": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "asset_id"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true
+      }
+    },
+    {
       "name": "voice_resynthesize_segment",
       "description": "Fix one line of a finished voice_dub job without re-running transcription or translation: edit its\ntranslated text and/or swap the voice for that line only, re-synthesize and re-time-fit just that\nsegment, and (remix=true, default) rebuild the mixed audio and re-mux the final video. index is the\nsegment's index from voice_dub_segments (0-based). The segment's plan and qc fields are refreshed. Returns {segment{index, start_s, end_s,\nsource_text, translated_text, engine_id}, remixed, asset_id?} - asset_id is the new video asset when\nthe dub was saved to a project; the dub job's outputs are updated too.\n\nKeywords: fix dub line, re-synthesize segment, redo translation, corregir linea doblaje, resintetizar segmento",
       "inputSchema": {
@@ -11289,27 +11379,6 @@
       "annotations": {
         "readOnlyHint": false,
         "draftSafeHint": true
-      }
-    },
-    {
-      "name": "voice_pause_cues",
-      "description": "Find lip-sync takes between pauses without transcription, GPU work or changing the audio.\nUse start_s and seconds as audio_start_s and seconds on a video node. Check forced_start and\nforced_end for cuts without a pause. Use 19 seconds for S2V, up to 90 for InfiniteTalk.\n\nKeywords: audio, lip sync, pauses, avatar, locución, pausas, sincronía labial",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "asset_id": {
-            "type": "string"
-          },
-          "max_seconds": {
-            "type": "integer"
-          }
-        },
-        "required": [
-          "asset_id"
-        ]
-      },
-      "annotations": {
-        "readOnlyHint": true
       }
     },
     {

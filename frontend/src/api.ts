@@ -761,6 +761,40 @@ export interface WorkflowSpec {
   requires_reference?: boolean;
   auto_detected?: boolean;
   output_node?: string;
+  extra_image_nodes?: string[];
+  app?: WorkflowApp;
+}
+
+// An imported workflow app: its form, each input bound to a node field.
+export interface AppInput {
+  key: string;
+  label: string;
+  type: string;
+  bind: string;
+  help?: string;
+  required?: boolean;
+  options?: (string | number | { value: string | number; label: string })[];
+  min?: number;
+  max?: number;
+  step?: number;
+  default?: string | number | boolean;
+  slot?: number;
+}
+
+export interface WorkflowApp {
+  id: string;
+  name: string;
+  section: string;
+  description: string;
+  inputs: AppInput[];
+}
+
+export interface AppImportResult {
+  imported: { template: string; name: string; kind?: string; section: string; inputs: string[]; folder?: string | null;
+    ready?: boolean | null; missing_nodes?: number; missing_models?: number; copy_text?: string }[];
+  failed: { folder?: string | null; error: string }[];
+  ready: number;
+  summary: string;
 }
 
 export interface CuratedVoice {
@@ -1569,6 +1603,11 @@ export const api = {
     const fd = new FormData();
     fd.append("file", file);
     return request<WorkflowSpec>("POST", `/generation/api/workflows/import-file`, fd);
+  },
+  importApps: (file: File) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    return request<AppImportResult>("POST", `/generation/api/workflows/import-app-file`, fd);
   },
   updateWorkflow: (id: string, patch: Partial<WorkflowSpec>) => request<WorkflowSpec>("PATCH", `/generation/api/workflows/${id}`, patch),
 

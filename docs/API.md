@@ -246,6 +246,8 @@ Generation is enabled, `GET /generation/api/health` also reports its
 | GET | `/api/workflows` | `{builtin: [spec], custom: [spec]}` (built-ins now include `flux_schnell_txt2img`, `flux_kontext_edit`, `wan22_ti2v`, `ace15_song` alongside SDXL/SD1.5/SVD) |
 | POST | `/api/workflows/import` | `{name, workflow}` (UI **or** API format - a UI export with `nodes`/`links`/subgraphs is converted first, against the live `/object_info` or, with ComfyUI off, the copy cached in `data/comfy/object_info.json`) -> proposed spec with `map` (and `converted_from: "ui"`) |
 | POST | `/api/workflows/import-file` | multipart `file` (.json, at most 2 MB) |
+| POST | `/api/workflows/import-app` | `{path}` (an `app.json` or a `.zip` of apps in an import folder) or `{app, workflow}`; optional `name`. Returns `{imported, failed, ready, summary}` |
+| POST | `/api/workflows/import-app-file` | multipart `file` (.zip with one or many apps, at most 64 MB) |
 | PATCH | `/api/workflows/{wf_id}` | `{name?, map?, vram_class?, kind?, output_node?, reference_node?}` (validated against the graph) |
 | POST | `/api/projects/{id}/compose` | same body as the agent route; returns the full job |
 | POST | `/api/projects/{id}/voice` | `{text, character_id?, voice?, speed?}` -> audio asset |

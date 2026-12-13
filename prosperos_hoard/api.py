@@ -75,6 +75,7 @@ from . import continuity_regen as regen_mod
 from . import segment_repair as segment_repair_mod
 from . import treatment as treatment_mod
 from . import workflow_preflight as wf_preflight
+from . import app_bundles
 from .backend import Backend, ffmpeg_path
 from .design import DesignError
 from .hoard_link import family
@@ -96,7 +97,7 @@ MAX_UPLOAD_IMAGE = engine.MAX_IMAGE_BYTES
 MAX_JSON_BODY = 64 * 1024 * 1024
 _MULTIPART_OVERHEAD = 16 * 1024 * 1024
 _PACK_UPLOAD_PATH_RE = re.compile(r"^/api/(projects/[^/]+/character-packs|character-packs/inspect)/?$")
-_UPLOAD_PATH_RE = re.compile(r"^/api/(projects/[^/]+/import-upload|workflows/import-file|voice/voices/upload|"
+_UPLOAD_PATH_RE = re.compile(r"^/api/(projects/[^/]+/import-upload|workflows/import-file|workflows/import-app-file|voice/voices/upload|"
                              r"voice/transcribe/upload|voice/dictate)$")
 
 
@@ -1349,6 +1350,13 @@ class AgentBoardBody(BaseModel):
 class WorkflowImportBody(BaseModel):
     name: str = "Imported workflow"
     workflow: dict[str, Any]
+
+
+class WorkflowAppBody(BaseModel):
+    path: Optional[str] = None  # an app.json (its workflow beside it) or a .zip of apps, in an import folder
+    app: Optional[dict[str, Any]] = None  # or the app.json and its API workflow, given directly
+    workflow: Optional[dict[str, Any]] = None
+    name: Optional[str] = None
 
 
 class WorkflowUpdateBody(BaseModel):
@@ -2893,6 +2901,59 @@ def create_app(data_dir: Path, static_dir: Optional[Path] = None, port: int = 88
         return await run_in_threadpool(comfy_driver.import_custom_workflow, store.data_dir,
                                        name or Path(file.filename or "workflow").stem, raw,
                                        object_info=lambda: engine.object_info_live_or_cached(backend))
+
+    def _import_apps(bundles: list[dict[str, Any]]) -> dict[str, Any]:
+        def check(wf_id: str) -> dict[str, Any]:
+            info, source = _preflight_object_info()
+            return wf_preflight.check_template(wf_id, store.data_dir, info, source)
+        return app_bundles.import_many(store.data_dir, bundles, lambda: engine.object_info_live_or_cached(backend), check)
+
+    def op_import_app(body: WorkflowAppBody) -> dict[str, Any]:
+        try:
+            if body.path:
+                if body.app is not None or body.workflow is not None:
+                    raise engine.EngineError("ambiguous_source", "give path, or app and workflow, not both")
+                path = engine.resolve_import_path(backend, store, body.path)
+                if path.suffix.lower() == ".zip":
+                    if path.stat().st_size > app_bundles.MAX_ZIP_BYTES:
+                        raise app_bundles.AppError(f"the zip is larger than {app_bundles.MAX_ZIP_BYTES // (1024 * 1024)} MB")
+                    bundles = app_bundles.bundles_in_zip(path.read_bytes())
+                elif path.name.lower() == "app.json":
+                    app_json, workflow = app_bundles.read_folder(path)
+                    bundles = [{"folder": str(path.parent), "app": app_json, "workflow": workflow}]
+                else:
+                    raise app_bundles.AppError("give the app's app.json (its workflow beside it) or a .zip of apps")
+            elif body.app is not None and body.workflow is not None:
+                bundles = [{"folder": None, "app": body.app, "workflow": body.workflow}]
+            else:
+                raise engine.EngineError("missing_argument", "give path (an app.json or a .zip of apps), or app and workflow")
+            if body.name and len(bundles) == 1:
+                bundles[0]["name"] = body.name
+            return _import_apps(bundles)
+        except app_bundles.AppError as exc:
+            raise engine.EngineError("bad_app", str(exc)) from None
+
+    @app.post("/api/workflows/import-app")
+    def import_workflow_app(body: WorkflowAppBody):
+        return op_import_app(body)
+
+    @app.post("/api/workflows/import-app-file")
+    async def import_workflow_app_file(file: UploadFile, name: Optional[str] = None):
+        raw = await file.read(app_bundles.MAX_ZIP_BYTES + 1)
+
+        def run() -> dict[str, Any]:
+            try:
+                bundles = app_bundles.bundles_in_zip(raw)
+            except app_bundles.AppError as exc:
+                raise engine.EngineError("bad_app", str(exc)) from None
+            if name and len(bundles) == 1:
+                bundles[0]["name"] = name
+            return _import_apps(bundles)
+        return await run_in_threadpool(run)
+
+    @app.post("/api/agent/studio_import_app")
+    def agent_import_app(body: WorkflowAppBody):
+        return agent("studio_import_app", body.path or body.name or "app", lambda: op_import_app(body))
 
     @app.patch("/api/workflows/{wf_id}")
     def update_workflow(wf_id: str, body: WorkflowUpdateBody):
@@ -6942,6 +7003,9 @@ def create_app(data_dir: Path, static_dir: Optional[Path] = None, port: int = 88
 
     @app.post("/api/agent/studio_director_catalog")
     def agent_director_catalog(body: DirectorBody):
+        if body.action == "get" and not body.production:
+            # the tool reads the catalogue when no film is named (the body's default action is "get")
+            body = body.model_copy(update={"action": "catalog"})
         if body.action not in ("catalog", "get"):
             raise engine.EngineError("bad_action", "studio_director_catalog reads: action catalog or get")
         return agent("studio_director_catalog", body.production or "catalog", lambda: op_director(body))

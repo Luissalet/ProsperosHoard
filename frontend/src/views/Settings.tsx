@@ -66,6 +66,18 @@ export function SettingsView() {
     }
   };
 
+  const importApps = async (file: File | undefined) => {
+    if (!file) return;
+    try {
+      const r = await api.importApps(file);
+      app.toast(t("appsImported", { summary: r.summary }), r.imported.length ? "ok" : "bad");
+      for (const f of r.failed.slice(0, 3)) app.toast(`${f.folder || "app"}: ${f.error}`, "bad");
+      app.bump();
+    } catch (e) {
+      app.toast((e as Error).message, "bad");
+    }
+  };
+
   const s = status.data;
   return (
     <>
@@ -91,6 +103,10 @@ export function SettingsView() {
           <label className="btn" style={{ alignSelf: "flex-start" }}>
             <Upload size={15} /> {t("importWorkflow")}
             <input type="file" accept=".json" hidden onChange={(e) => importWorkflow(e.target.files?.[0])} />
+          </label>
+          <label className="btn" style={{ alignSelf: "flex-start" }}>
+            <Upload size={15} /> {t("importApps")}
+            <input type="file" accept=".zip" hidden onChange={(e) => { importApps(e.target.files?.[0]); e.target.value = ""; }} />
           </label>
           {(workflows.data?.custom || []).map((w) => <WorkflowCard key={w.template} spec={w} onSaved={() => app.bump()} />)}
           <div className="panel-title">{t("template")}</div>
@@ -128,6 +144,15 @@ function WorkflowCard({ spec, onSaved }: { spec: WorkflowSpec; onSaved: () => vo
         </select>
         {spec.auto_detected && <span className="pill gold">auto</span>}
         <span className="mono muted small" style={{ marginLeft: "auto" }}>{spec.template}</span></div>
+      {spec.app && (
+        <div className="stack" style={{ gap: 4 }}>
+          <div className="panel-title" style={{ margin: 0 }}>{t("appForm")}{spec.app.section ? ` · ${spec.app.section}` : ""}</div>
+          {spec.app.description && <span className="hint">{spec.app.description}</span>}
+          <div className="row small" style={{ flexWrap: "wrap", gap: 6 }}>
+            {spec.app.inputs.map((i) => <span key={i.key} className="pill" title={`${i.key} → ${i.bind}`}>{i.label} · {i.type}</span>)}
+          </div>
+        </div>
+      )}
       <div className="panel-title" style={{ margin: 0 }}>{t("paramMap")}</div>
       {Object.entries(map).map(([k, v]) => (
         <div key={k} className="row small">

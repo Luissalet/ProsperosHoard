@@ -3232,6 +3232,27 @@ def workflow_preflight(production: Optional[str] = None, template: Optional[str]
 
 
 @tool(ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False))
+def studio_import_app(path: Optional[str] = None, app: Optional[dict[str, Any]] = None,
+                      workflow: Optional[dict[str, Any]] = None, name: Optional[str] = None) -> dict[str, Any]:
+    """Import workflow apps (app.json + a ComfyUI API workflow) as generators with their own form / importar apps de workflow.
+
+    An app's app.json lists its inputs (text, textarea, number, select, switch, image, video, audio) and binds each
+    one to a workflow node and field ("12.text" or {"node": "12", "field": "text"}). path: an app.json inside an
+    import folder (its workflow beside it: workflow.api.json, workflow_api.json, api.json or workflow.json) or a .zip
+    with one or many apps, one folder each (a downloaded collection); or give app and workflow directly. Each app
+    becomes a custom workflow (wf_...) with the app's labels, options and defaults: run it with studio_generate_image
+    template=<wf id>, the prompt as prompt, the other text/number/select inputs in template_params by their key, the
+    first image input as reference_asset_id and the next ones, in order, in reference_asset_ids. Returns imported
+    (template, name, section, input keys, ready, missing_nodes, missing_models, copy_text with what ComfyUI lacks)
+    and failed (folder, error). Nothing is downloaded and nothing runs.
+
+    Keywords: workflow app, app.json, import apps, comfyui apps, app collection, importar app, apps de workflow, formulario
+    """
+    return _call("POST", "/api/agent/studio_import_app", json={"path": path, "app": app, "workflow": workflow,
+                                                               "name": name})
+
+
+@tool(ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False))
 def production_treatment_draft(production: str, action: Literal["draft", "get", "update", "approve"] = "draft",
                                treatment: Optional[dict[str, Any]] = None, language: str = "en",
                                notes: Optional[str] = None, run: bool = True) -> dict[str, Any]:

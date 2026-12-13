@@ -1501,6 +1501,402 @@
       }
     },
     {
+      "name": "studio_pixel_effect",
+      "description": "Draw a pixel art loop and optionally save its transparent atlas. Efectos pixel art.\n\nUse 4–30 fps and a seed from 0 to 4294967295. include_image returns a PNG atlas preview.\nsave creates a new project image and returns a ZIP link with atlas, timed JSON, APNG and individual frames.\n\nKeywords: sprites, pixel art, atlas, transparencia, animación.\n",
+      "inputSchema": {
+        "properties": {
+          "project": {
+            "title": "Project",
+            "type": "string"
+          },
+          "effect": {
+            "default": "rift",
+            "enum": [
+              "rift",
+              "flame",
+              "bloom"
+            ],
+            "title": "Effect",
+            "type": "string"
+          },
+          "palette": {
+            "default": "tide",
+            "enum": [
+              "tide",
+              "sunset",
+              "iris"
+            ],
+            "title": "Palette",
+            "type": "string"
+          },
+          "size": {
+            "default": 64,
+            "enum": [
+              32,
+              48,
+              64,
+              96,
+              128
+            ],
+            "title": "Size",
+            "type": "integer"
+          },
+          "frames": {
+            "default": 16,
+            "enum": [
+              8,
+              12,
+              16,
+              24,
+              32
+            ],
+            "title": "Frames",
+            "type": "integer"
+          },
+          "fps": {
+            "default": 12,
+            "title": "Fps",
+            "type": "integer"
+          },
+          "seed": {
+            "default": 42,
+            "title": "Seed",
+            "type": "integer"
+          },
+          "save": {
+            "default": false,
+            "title": "Save",
+            "type": "boolean"
+          },
+          "include_image": {
+            "default": false,
+            "title": "Include Image",
+            "type": "boolean"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Why you are making this change, in one sentence (3-300 characters). The app requires it for every change an agent makes: it is kept in the history so the person can review and undo what you did.",
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "project"
+        ],
+        "title": "studio_pixel_effectArguments",
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "studio_image_compare",
+      "description": "Compare two aligned images by 8-bit RGBA channels. Use the original first, then the candidate.\nOptionally give a box \"left,top,right,bottom\" (right/bottom exclusive) or mask_id of a regional\nedit of that original. Reuse the region across candidates. Preview marks changes inside in blue,\noutside in orange. Counts are exact, not a quality score.\n\nKeywords: image comparison, pixel delta, comparar imágenes, máscara, diferencias\n",
+      "inputSchema": {
+        "properties": {
+          "asset_id": {
+            "title": "Asset Id",
+            "type": "string"
+          },
+          "candidate_id": {
+            "title": "Candidate Id",
+            "type": "string"
+          },
+          "box": {
+            "default": "",
+            "title": "Box",
+            "type": "string"
+          },
+          "mask_id": {
+            "default": "",
+            "title": "Mask Id",
+            "type": "string"
+          },
+          "preview": {
+            "default": false,
+            "title": "Preview",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "asset_id",
+          "candidate_id"
+        ],
+        "title": "studio_image_compareArguments",
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "studio_regional_edit",
+      "description": "Edit only a region of an image. Pass box [left, top, right, bottom] or quad [top-left,\ntop-right, bottom-right, bottom-left] in source pixels. clip_polygon can cut the mask around\nocclusions. feather_px fades inward. Mode qwen takes prompt and optional reference_asset_ids\n(<image1> is the source); mode paste projects drawing_asset_id into the quad, with clockwise\nrotation. contrast controls pigment luminance and saturation controls its colour relative to the\ndestination paper. Both default to 1, retaining the drawing's tonal strength and colour.\nPoll with studio_job. The result has a mask URL, SHA-256 hashes and exterior pixel checks.\nUndo through the agent session or put the derived image in studio_trash. The source is retained.\n\nKeywords: regional edit, Qwen, mask, perspective, project drawing, paste ink, edición regional, máscara, perspectiva, pegar dibujo, tinta\n",
+      "inputSchema": {
+        "properties": {
+          "asset_id": {
+            "title": "Asset Id",
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "qwen",
+              "paste"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "box": {
+            "anyOf": [
+              {
+                "maxItems": 4,
+                "minItems": 4,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Box"
+          },
+          "quad": {
+            "anyOf": [
+              {
+                "maxItems": 4,
+                "minItems": 4,
+                "prefixItems": [
+                  {
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "prefixItems": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "number"
+                      }
+                    ],
+                    "type": "array"
+                  },
+                  {
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "prefixItems": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "number"
+                      }
+                    ],
+                    "type": "array"
+                  },
+                  {
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "prefixItems": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "number"
+                      }
+                    ],
+                    "type": "array"
+                  },
+                  {
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "prefixItems": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "number"
+                      }
+                    ],
+                    "type": "array"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Quad"
+          },
+          "clip_polygon": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "prefixItems": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "type": "array"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Clip Polygon"
+          },
+          "feather_px": {
+            "default": 2,
+            "title": "Feather Px",
+            "type": "number"
+          },
+          "prompt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Prompt"
+          },
+          "reference_asset_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Reference Asset Ids"
+          },
+          "drawing_asset_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Drawing Asset Id"
+          },
+          "rotation": {
+            "default": 0,
+            "enum": [
+              0,
+              90,
+              180,
+              270
+            ],
+            "title": "Rotation",
+            "type": "integer"
+          },
+          "contrast": {
+            "default": 1,
+            "title": "Contrast",
+            "type": "number"
+          },
+          "saturation": {
+            "default": 1,
+            "title": "Saturation",
+            "type": "number"
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Seed"
+          },
+          "steps": {
+            "default": 25,
+            "title": "Steps",
+            "type": "integer"
+          },
+          "wait_s": {
+            "default": 0,
+            "title": "Wait S",
+            "type": "number"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Why you are making this change, in one sentence (3-300 characters). The app requires it for every change an agent makes: it is kept in the history so the person can review and undo what you did.",
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "asset_id",
+          "mode"
+        ],
+        "title": "studio_regional_editArguments",
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
       "name": "studio_outpaint",
       "description": "Expand an image canvas and generate the new border through the existing inpaint queue.\nKeeps the original asset, records its hash and creates exact black/white repaint mask and expanded canvas.\nWidth/height: multiples of 8, 64..4096, cannot shrink the original. Anchors 0..1 locate the original.\nUses the original checkpoint when available; inspect installed workflows/models first. Returns canvas, mask\nand job (poll studio_job); completion requires a real output, not merely a queued job.\nKeywords: outpaint, extend image, expand canvas, generar bordes, ampliar lienzo, conservar original.\n",
       "inputSchema": {
@@ -1988,404 +2384,8 @@
       }
     },
     {
-      "name": "studio_pixel_effect",
-      "description": "Draw a pixel art loop and optionally save its transparent atlas. Efectos pixel art.\n\nUse 4–30 fps and a seed from 0 to 4294967295. include_image returns a PNG atlas preview.\nsave creates a new project image and returns a ZIP link with atlas, timed JSON, APNG and individual frames.\n\nKeywords: sprites, pixel art, atlas, transparencia, animación.\n",
-      "inputSchema": {
-        "properties": {
-          "project": {
-            "title": "Project",
-            "type": "string"
-          },
-          "effect": {
-            "default": "rift",
-            "enum": [
-              "rift",
-              "flame",
-              "bloom"
-            ],
-            "title": "Effect",
-            "type": "string"
-          },
-          "palette": {
-            "default": "tide",
-            "enum": [
-              "tide",
-              "sunset",
-              "iris"
-            ],
-            "title": "Palette",
-            "type": "string"
-          },
-          "size": {
-            "default": 64,
-            "enum": [
-              32,
-              48,
-              64,
-              96,
-              128
-            ],
-            "title": "Size",
-            "type": "integer"
-          },
-          "frames": {
-            "default": 16,
-            "enum": [
-              8,
-              12,
-              16,
-              24,
-              32
-            ],
-            "title": "Frames",
-            "type": "integer"
-          },
-          "fps": {
-            "default": 12,
-            "title": "Fps",
-            "type": "integer"
-          },
-          "seed": {
-            "default": 42,
-            "title": "Seed",
-            "type": "integer"
-          },
-          "save": {
-            "default": false,
-            "title": "Save",
-            "type": "boolean"
-          },
-          "include_image": {
-            "default": false,
-            "title": "Include Image",
-            "type": "boolean"
-          },
-          "reason": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "description": "Why you are making this change, in one sentence (3-300 characters). The app requires it for every change an agent makes: it is kept in the history so the person can review and undo what you did.",
-            "title": "Reason"
-          }
-        },
-        "required": [
-          "project"
-        ],
-        "title": "studio_pixel_effectArguments",
-        "type": "object"
-      },
-      "annotations": {
-        "readOnlyHint": false,
-        "destructiveHint": false,
-        "idempotentHint": false,
-        "openWorldHint": false
-      }
-    },
-    {
-      "name": "studio_image_compare",
-      "description": "Compare two aligned images by 8-bit RGBA channels. Use the original first, then the candidate.\nOptionally give a box \"left,top,right,bottom\" (right/bottom exclusive) or mask_id of a regional\nedit of that original. Reuse the region across candidates. Preview marks changes inside in blue,\noutside in orange. Counts are exact, not a quality score.\n\nKeywords: image comparison, pixel delta, comparar imágenes, máscara, diferencias\n",
-      "inputSchema": {
-        "properties": {
-          "asset_id": {
-            "title": "Asset Id",
-            "type": "string"
-          },
-          "candidate_id": {
-            "title": "Candidate Id",
-            "type": "string"
-          },
-          "box": {
-            "default": "",
-            "title": "Box",
-            "type": "string"
-          },
-          "mask_id": {
-            "default": "",
-            "title": "Mask Id",
-            "type": "string"
-          },
-          "preview": {
-            "default": false,
-            "title": "Preview",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "asset_id",
-          "candidate_id"
-        ],
-        "title": "studio_image_compareArguments",
-        "type": "object"
-      },
-      "annotations": {
-        "readOnlyHint": true,
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": false
-      }
-    },
-    {
-      "name": "studio_regional_edit",
-      "description": "Edit only a region of an image. Pass box [left, top, right, bottom] or quad [top-left,\ntop-right, bottom-right, bottom-left] in source pixels. clip_polygon can cut the mask around\nocclusions. feather_px fades inward. Mode qwen takes prompt and optional reference_asset_ids\n(<image1> is the source); mode paste projects drawing_asset_id into the quad, with clockwise\nrotation. contrast controls pigment luminance and saturation controls its colour relative to the\ndestination paper. Both default to 1, retaining the drawing's tonal strength and colour.\nPoll with studio_job. The result has a mask URL, SHA-256 hashes and exterior pixel checks.\nUndo through the agent session or put the derived image in studio_trash. The source is retained.\n\nKeywords: regional edit, Qwen, mask, perspective, project drawing, paste ink, edición regional, máscara, perspectiva, pegar dibujo, tinta\n",
-      "inputSchema": {
-        "properties": {
-          "asset_id": {
-            "title": "Asset Id",
-            "type": "string"
-          },
-          "mode": {
-            "enum": [
-              "qwen",
-              "paste"
-            ],
-            "title": "Mode",
-            "type": "string"
-          },
-          "box": {
-            "anyOf": [
-              {
-                "maxItems": 4,
-                "minItems": 4,
-                "prefixItems": [
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "number"
-                  }
-                ],
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Box"
-          },
-          "quad": {
-            "anyOf": [
-              {
-                "maxItems": 4,
-                "minItems": 4,
-                "prefixItems": [
-                  {
-                    "maxItems": 2,
-                    "minItems": 2,
-                    "prefixItems": [
-                      {
-                        "type": "number"
-                      },
-                      {
-                        "type": "number"
-                      }
-                    ],
-                    "type": "array"
-                  },
-                  {
-                    "maxItems": 2,
-                    "minItems": 2,
-                    "prefixItems": [
-                      {
-                        "type": "number"
-                      },
-                      {
-                        "type": "number"
-                      }
-                    ],
-                    "type": "array"
-                  },
-                  {
-                    "maxItems": 2,
-                    "minItems": 2,
-                    "prefixItems": [
-                      {
-                        "type": "number"
-                      },
-                      {
-                        "type": "number"
-                      }
-                    ],
-                    "type": "array"
-                  },
-                  {
-                    "maxItems": 2,
-                    "minItems": 2,
-                    "prefixItems": [
-                      {
-                        "type": "number"
-                      },
-                      {
-                        "type": "number"
-                      }
-                    ],
-                    "type": "array"
-                  }
-                ],
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Quad"
-          },
-          "clip_polygon": {
-            "anyOf": [
-              {
-                "items": {
-                  "maxItems": 2,
-                  "minItems": 2,
-                  "prefixItems": [
-                    {
-                      "type": "number"
-                    },
-                    {
-                      "type": "number"
-                    }
-                  ],
-                  "type": "array"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Clip Polygon"
-          },
-          "feather_px": {
-            "default": 2,
-            "title": "Feather Px",
-            "type": "number"
-          },
-          "prompt": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Prompt"
-          },
-          "reference_asset_ids": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Reference Asset Ids"
-          },
-          "drawing_asset_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Drawing Asset Id"
-          },
-          "rotation": {
-            "default": 0,
-            "enum": [
-              0,
-              90,
-              180,
-              270
-            ],
-            "title": "Rotation",
-            "type": "integer"
-          },
-          "contrast": {
-            "default": 1,
-            "title": "Contrast",
-            "type": "number"
-          },
-          "saturation": {
-            "default": 1,
-            "title": "Saturation",
-            "type": "number"
-          },
-          "seed": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Seed"
-          },
-          "steps": {
-            "default": 25,
-            "title": "Steps",
-            "type": "integer"
-          },
-          "wait_s": {
-            "default": 0,
-            "title": "Wait S",
-            "type": "number"
-          },
-          "reason": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "description": "Why you are making this change, in one sentence (3-300 characters). The app requires it for every change an agent makes: it is kept in the history so the person can review and undo what you did.",
-            "title": "Reason"
-          }
-        },
-        "required": [
-          "asset_id",
-          "mode"
-        ],
-        "title": "studio_regional_editArguments",
-        "type": "object"
-      },
-      "annotations": {
-        "readOnlyHint": false,
-        "destructiveHint": false,
-        "idempotentHint": false,
-        "openWorldHint": false
-      }
-    },
-    {
       "name": "studio_register_piece",
-      "description": "Register this asset as a piece of an existing Hub order. Returns the piece ID, hash and undo.\nUse your Agora agent ID. Optional task and source piece IDs link the work to its origin.\nRegistra un recurso en una orden del Hub y devuelve el identificador, la huella y cómo deshacer.\nKeywords: register output, order piece, handoff, registrar pieza, orden de producción, relevo\n",
+      "description": "Register this asset as a piece of an existing Hub order. Returns the piece ID, hash and undo.\nUse your Agora agent ID. Optional task and source piece IDs link the work to its origin.\nTakes and extracted frames inherit registered material from their recipe inputs in this order.\nRegistra un recurso en una orden del Hub y devuelve el identificador, la huella y cómo deshacer.\nLas tomas y sus fotogramas conservan los materiales registrados en esa orden.\nKeywords: register output, order piece, handoff, registrar pieza, orden de producción, relevo\n",
       "inputSchema": {
         "properties": {
           "asset_id": {
@@ -8160,7 +8160,7 @@
     },
     {
       "name": "studio_scene_plan",
-      "description": "Save an anchored shot list in an unrendered storyboard. Start it with studio_production_continue.\n\nEach shot has framing, action, duration_s (2 to 5 seconds), first_frame_asset_id and one of\nlast_frame_asset_id, control_asset_id (a guide video), or rendered_clip_asset_id (the exact take\nto mount). Assets belong to the production's project. The supplied take must cover the full shot.\nThe plan inherits the received dossier's scene and details. Saving is undoable.\n\nKeywords: shot plan, keyframes, structure control, plan de planos, fotogramas, estructura\n",
+      "description": "Save an anchored shot list in an unrendered storyboard. Start it with studio_production_continue.\n\nEach shot has framing, action, duration_s (2 to 5 seconds), first_frame_asset_id and one of\nlast_frame_asset_id, control_asset_id (a guide video), both, or rendered_clip_asset_id (the exact take\nto mount). Assets belong to the production's project. The supplied take must cover the full shot.\nThe plan inherits the received dossier's scene and details. Saving is undoable.\n\nKeywords: shot plan, keyframes, structure control, plan de planos, fotogramas, estructura\n",
       "inputSchema": {
         "properties": {
           "production": {
@@ -12099,6 +12099,83 @@
         "readOnlyHint": true,
         "destructiveHint": false,
         "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "studio_import_app",
+      "description": "Import workflow apps (app.json + a ComfyUI API workflow) as generators with their own form / importar apps de workflow.\n\nAn app's app.json lists its inputs (text, textarea, number, select, switch, image, video, audio) and binds each\none to a workflow node and field (\"12.text\" or {\"node\": \"12\", \"field\": \"text\"}). path: an app.json inside an\nimport folder (its workflow beside it: workflow.api.json, workflow_api.json, api.json or workflow.json) or a .zip\nwith one or many apps, one folder each (a downloaded collection); or give app and workflow directly. Each app\nbecomes a custom workflow (wf_...) with the app's labels, options and defaults: run it with studio_generate_image\ntemplate=<wf id>, the prompt as prompt, the other text/number/select inputs in template_params by their key, the\nfirst image input as reference_asset_id and the next ones, in order, in reference_asset_ids. Returns imported\n(template, name, section, input keys, ready, missing_nodes, missing_models, copy_text with what ComfyUI lacks)\nand failed (folder, error). Nothing is downloaded and nothing runs.\n\nKeywords: workflow app, app.json, import apps, comfyui apps, app collection, importar app, apps de workflow, formulario\n",
+      "inputSchema": {
+        "properties": {
+          "path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Path"
+          },
+          "app": {
+            "anyOf": [
+              {
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "App"
+          },
+          "workflow": {
+            "anyOf": [
+              {
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Workflow"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Name"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Why you are making this change, in one sentence (3-300 characters). The app requires it for every change an agent makes: it is kept in the history so the person can review and undo what you did.",
+            "title": "Reason"
+          }
+        },
+        "title": "studio_import_appArguments",
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
         "openWorldHint": false
       }
     },

@@ -1144,6 +1144,7 @@ def run_template(store: Store, backend: Backend, job: dict[str, Any], progress: 
     uploads: list[tuple[bytes, str]] = []
     input_ids: list[str] = []
     group_names: list[str] = []
+    extra_names: list[str] = []
     reference_group = spec.get("reference_group")
     if reference_group:
         refs = list(reference_asset_ids or ([reference_asset_id] if reference_asset_id else []))
@@ -1169,6 +1170,8 @@ def run_template(store: Store, backend: Backend, job: dict[str, Any], progress: 
             group_names.append(ref_name)
             input_ids.append(ref["id"])
     elif spec.get("requires_reference"):
+        if not reference_asset_id and reference_asset_ids and spec.get("extra_image_nodes"):
+            reference_asset_id = reference_asset_ids[0]
         if not reference_asset_id:
             raise EngineError("reference_required", f"template '{template_name}' needs a reference image (reference_asset_id)")
         ref = store.get_asset(reference_asset_id)
@@ -1178,6 +1181,19 @@ def run_template(store: Store, backend: Backend, job: dict[str, Any], progress: 
         ref_name = f"prospero_{ref['id']}{ref_path.suffix}"
         uploads.append((ref_path.read_bytes(), ref_name))
         input_ids.append(ref["id"])
+        # an imported app's further image inputs, in order, from reference_asset_ids
+        extra_nodes = list(spec.get("extra_image_nodes") or [])
+        extra_refs = [r for r in (reference_asset_ids or []) if r and r != ref["id"]] if extra_nodes else []
+        if len(extra_refs) > len(extra_nodes):
+            raise EngineError("too_many_references", f"template '{template_name}' takes {1 + len(extra_nodes)} image(s)")
+        for ref_id in extra_refs:
+            extra = store.get_asset(ref_id)
+            if extra["kind"] != "image":
+                raise EngineError("reference_not_image", f"reference {extra['id']} is {extra['kind']}, not an image")
+            extra_path = store.data_dir / extra["file_path"]
+            extra_names.append(f"prospero_{extra['id']}{extra_path.suffix}")
+            uploads.append((extra_path.read_bytes(), extra_names[-1]))
+            input_ids.append(extra["id"])
     if spec.get("requires_mask"):
         if not mask_asset_id:
             raise EngineError("mask_required", "inpainting needs mask_asset_id (a black/white image, white = repaint)")
@@ -1371,6 +1387,9 @@ def run_template(store: Store, backend: Backend, job: dict[str, Any], progress: 
         elif spec.get("requires_reference"):
             node, _, inp = spec["reference_node"].partition(".")
             wf[node]["inputs"][inp] = uploads[0][1]
+            for target, filename in zip(spec.get("extra_image_nodes") or [], extra_names):
+                node, _, inp = target.partition(".")
+                wf[node]["inputs"][inp] = filename
         if spec.get("requires_mask"):
             node, _, inp = spec["mask_node"].partition(".")
             wf[node]["inputs"][inp] = next(n for _, n in uploads if n.endswith(f"_mask{Path(n).suffix}"))
@@ -3037,6 +3056,11 @@ def rerun_recipe(store: Store, backend: Backend, job: dict[str, Any], progress, 
     if spec.get("reference_group"):
         # a multi-reference edit (Qwen-Image 2.1): every input is a reference
         ref, mask, ref_ids = (inputs[0] if inputs else None), None, inputs
+    elif spec.get("extra_image_nodes"):
+        # an imported app with several image inputs: they come back in order
+        n = len(spec["extra_image_nodes"]) + 1
+        ref, ref_ids = (inputs[0] if inputs else None), inputs[:n]
+        mask = inputs[n] if len(inputs) > n else None
     else:
         ref = inputs[0] if inputs else None
         mask = inputs[1] if len(inputs) > 1 else None

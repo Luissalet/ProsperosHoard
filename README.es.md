@@ -43,6 +43,7 @@ Usos típicos:
 - Las claves guiadas por profundidad conservan la silueta de los objetos mediante capas transparentes y repintan los agarres declarados. El papel puede llevar un dibujo de referencia adaptado a la luz de la escena. La revisión de identidad compara cada clave con la hoja del personaje y repite las tomas que quedan por debajo del umbral, hasta un límite.
 - Ampliación con modelo (x2 o x4), eliminación de fondo a PNG transparente, mapas de pose y profundidad, outpainting sobre un lienzo mayor, y reencuadre de cualquier imagen o clip a 9:16, 16:9, 1:1, 4:5, 2:3, 3:2 o 21:9 sin regenerar.
 - Importación de tus flujos de ComfyUI con comprobación previa: se verifican clases de nodo y archivos de modelo, y los que faltan se listan con su carpeta.
+- Importación de apps de workflow: un `app.json` que une entradas con nombre (texto, número, lista, interruptor, imagen, vídeo, audio) a nodos de un workflow en formato API se convierte en un generador con su propio formulario en **Generar**. Un zip puede traer una colección entera; cada app dice si ComfyUI tiene sus nodos y modelos (**Ajustes > Importar apps de workflow**, MCP `studio_import_app`).
 
 **Vídeo**
 - Imagen a vídeo con Wan 2.2 (TI2V 5B, I2V 14B), SVD y LTX 2.3 (con refinado 2x opcional y control de estructura); transferencia de movimiento, sincronía labial (voz y canto largo) y clips de primer a último fotograma.
@@ -152,7 +153,7 @@ El catálogo se puede consultar antes de activar los módulos. Las respuestas su
 | Estado y servicios | `studio_status`, `studio_services`, `studio_service_start`, `studio_service_stop`, `studio_gpu_memory` |
 | Proyectos y reparto | `studio_projects`, `studio_create_project`, `studio_project_update`, `studio_delete_project`, `studio_cast`, `cast_import_character`, `studio_project_brief` (la ficha del proyecto en Markdown), `studio_family_references`, `studio_project_from_reference`, `studio_project_publish` |
 | Módulos y proyectos audiovisuales | `studio_modules`, `studio_module_set`, `audiovisual_objects`, `audiovisual_projects`, `studio_project_create`, `studio_project_transfer` |
-| Imágenes | `studio_generate_image`, `studio_edit_image`, `studio_image_compare`, `studio_regional_edit`, `studio_review_character_key`, `studio_outpaint`, `studio_reframe`, `studio_prompt_enhance`, `studio_cinema`, `workflow_preflight` |
+| Imágenes | `studio_generate_image`, `studio_edit_image`, `studio_image_compare`, `studio_regional_edit`, `studio_review_character_key`, `studio_outpaint`, `studio_reframe`, `studio_prompt_enhance`, `studio_cinema`, `workflow_preflight`, `studio_import_app` |
 | Vídeo y clips | `studio_video_engines`, `studio_animate`, `studio_retake`, `studio_clip_edit`, `studio_interpolate`, `studio_review_clip`, `studio_video_frames`, `studio_spaces`, `studio_graphic_shot`, `studio_graphic_render`, `manim_*` |
 | Audio y voz | `studio_compose`, `studio_analyze_audio`, `studio_time_lyrics`, `studio_stems`, `studio_voice`, `voice_*` (motores, crear, listar, hablar, transcribir, audiolibro, doblaje, repetir palabras) |
 | Diseño | `studio_design`, `studio_photocard_set`, `studio_board`, `studio_style_cards` |

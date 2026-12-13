@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Box, Columns2, Dices, ImagePlus, Loader2, Lock, LockOpen, MapPin, Upload, Wand2, X } from "lucide-react";
-import { api, fileUrl, thumbUrl, type Asset, type Character, type Composed, type Job, type WorkflowSpec } from "../api";
+import { api, fileUrl, thumbUrl, type AppInput, type Asset, type Character, type Composed, type Job, type WorkflowSpec } from "../api";
 import { useT } from "../i18n";
 import { AssetPicker, AssetTile, Empty, JobState, Progress, useApp, useAsync, useDebounced } from "../components/ui";
 import { EngineBar } from "./EngineBar";
@@ -23,6 +23,57 @@ const ENGINE_DEFAULTS: Record<string, { steps: number; cfg: number; sampler: str
 };
 const ENGINE_LABELS: Record<string, string> = { qwen21: "Qwen-Image 2.1", flux: "FLUX.1", sdxl: "SDXL", sd15: "SD 1.5", krea2: "Krea 2 Turbo" };
 const MAX_REFS: Record<string, number> = { qwen21: 10, flux: 1, sdxl: 1, sd15: 0, krea2: 0, custom: 1 };
+// an app's inputs the page already has its own control for (prompt, negative,
+// seed, size, pictures and clips), so the app form leaves them out
+const APP_SKIP_KEYS = new Set(["positive_prompt", "negative_prompt", "seed", "width", "height", "reference_asset_id",
+  "driving_asset_id", "audio_asset_id"]);
+
+function AppFieldInput({ field, value, onChange }: { field: AppInput; value: string; onChange: (v: string) => void }) {
+  const kind = field.type.toLowerCase();
+  const options = field.options || [];
+  if (options.length) {
+    return (
+      <select value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">{field.default !== undefined ? String(field.default) : "—"}</option>
+        {options.map((o) => {
+          const v = typeof o === "object" ? String(o.value) : String(o);
+          return <option key={v} value={v}>{typeof o === "object" ? o.label : v}</option>;
+        })}
+      </select>
+    );
+  }
+  if (["boolean", "bool", "toggle", "checkbox", "switch"].includes(kind)) {
+    return <input type="checkbox" checked={value === "true" || (value === "" && field.default === true)}
+      onChange={(e) => onChange(e.target.checked ? "true" : "false")} />;
+  }
+  if (["number", "int", "integer", "float", "slider", "range"].includes(kind)) {
+    return <input type="number" value={value} min={field.min} max={field.max} step={field.step ?? "any"}
+      placeholder={field.default !== undefined ? String(field.default) : ""} onChange={(e) => onChange(e.target.value)} />;
+  }
+  if (kind === "textarea" || kind === "prompt") {
+    return <textarea rows={2} value={value} placeholder={field.default !== undefined ? String(field.default) : ""}
+      onChange={(e) => onChange(e.target.value)} />;
+  }
+  return <input value={value} placeholder={field.default !== undefined ? String(field.default) : ""} onChange={(e) => onChange(e.target.value)} />;
+}
+
+// what the app form sends: only the fields that were filled, typed as the app says
+function appParams(fields: AppInput[], values: Record<string, string>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const f of fields) {
+    const raw = values[f.key];
+    if (raw === undefined || raw === "") continue;
+    const kind = f.type.toLowerCase();
+    if (["boolean", "bool", "toggle", "checkbox", "switch"].includes(kind)) out[f.key] = raw === "true";
+    else if (["number", "int", "integer", "float", "slider", "range"].includes(kind) && raw.trim() !== "" && !Number.isNaN(Number(raw))) {
+      out[f.key] = ["int", "integer"].includes(kind) ? Math.round(Number(raw)) : Number(raw);
+    } else {
+      const opt = (f.options || []).find((o) => typeof o === "object" ? String(o.value) === raw : String(o) === raw);
+      out[f.key] = opt === undefined ? raw : typeof opt === "object" ? opt.value : opt;
+    }
+  }
+  return out;
+}
 function readSession(key: string): string {
   try { return sessionStorage.getItem(key) || ""; } catch { return ""; }
 }
@@ -80,6 +131,7 @@ export function GenerateView({ onAnimate }: { onAnimate?: (asset: Asset) => void
   const [seedLocked, setSeedLocked] = useState(false);
   const [count, setCount] = useState(2);
   const [refs, setRefs] = useState<Asset[]>([]);
+  const [appValues, setAppValues] = useState<Record<string, string>>({});
   const [refRoles, setRefRoles] = useState<Record<string, string>>({});
   const [refsHydrated, setRefsHydrated] = useState(false);
   useEffect(() => {
@@ -139,7 +191,11 @@ export function GenerateView({ onAnimate }: { onAnimate?: (asset: Asset) => void
   const resolved = krea ? "krea2" : customTemplate ? (customTemplate === "sd15_txt2img" ? "sd15" : "custom")
     : sel === "auto" ? (engines.data?.auto_resolves_to || "qwen21") : sel;
   const sdLike = resolved === "sdxl" || resolved === "sd15" || resolved === "custom";
-  const maxRefs = MAX_REFS[resolved] ?? 1;
+  // an imported workflow app: its own form, and as many pictures as it has image inputs
+  const customApp = customTemplate ? (workflows.data?.custom || []).find((w) => w.template === customTemplate) : undefined;
+  const appFields = (customApp?.app?.inputs || []).filter((i) => !APP_SKIP_KEYS.has(i.key) && !/^image_\d+$/.test(i.key));
+  const maxRefs = customApp?.app ? (customApp.requires_reference ? 1 + (customApp.extra_image_nodes?.length || 0) : 0)
+    : MAX_REFS[resolved] ?? 1;
   const defaults = ENGINE_DEFAULTS[resolved] || ENGINE_DEFAULTS.sdxl;
   const referencesOverflow = refs.length > maxRefs;
   const refSized = !sdLike && refs.length > 0;
@@ -250,6 +306,10 @@ export function GenerateView({ onAnimate }: { onAnimate?: (asset: Asset) => void
     }
     if (customTemplate) body.template = customTemplate;
     else body.engine = sel;
+    if (appFields.length) {
+      const params = appParams(appFields, appValues);
+      if (Object.keys(params).length) body.template_params = params;
+    }
     if (model && !customTemplate) body.model = model;
     if (refs.length) {
       body.reference_asset_id = refs[0].id;
@@ -327,6 +387,21 @@ export function GenerateView({ onAnimate }: { onAnimate?: (asset: Asset) => void
       </div>
       <div className="gen-layout">
         <div className="stack">
+          {customApp?.app && (
+            <div className="card stack" aria-label={t("appForm")}>
+              <div className="panel-title" style={{ margin: 0 }}>{customApp.app.name || customApp.name}{customApp.app.section ? ` · ${customApp.app.section}` : ""}</div>
+              {customApp.app.description && <span className="hint">{customApp.app.description}</span>}
+              {customApp.app.inputs.filter((i) => i.slot).length > 0 && (
+                <span className="hint">{customApp.app.inputs.filter((i) => i.slot).map((i) => `<image${i.slot}> ${i.label}`).join(" · ")}</span>
+              )}
+              {appFields.map((f) => (
+                <label key={f.key} className="field">{f.label}
+                  <AppFieldInput field={f} value={appValues[f.key] ?? ""} onChange={(v) => setAppValues((cur) => ({ ...cur, [f.key]: v }))} />
+                  {f.help && <span className="hint">{f.help}</span>}
+                </label>
+              ))}
+            </div>
+          )}
           <div className="card stack">
             <div className="prompt-wrap">
               <textarea ref={textRef} value={prompt} placeholder={t("promptPlaceholder")} aria-label={t("prompt")}

@@ -393,6 +393,17 @@ text encoders, upscalers, audio encoders...) against the loader's list, with the
 missing node and the `models/<folder>` for each missing file, plus a copyable list. Never starts ComfyUI: off, it
 uses the last saved node list (`source=cache`) or says nothing was checked. The production preflight shows the same
 checklist (a warning at most) and every production run records it in its lineage before starting.
+
+Workflow apps (`app_bundles.py`, MCP `studio_import_app`, `POST /api/workflows/import-app`, `/api/workflows/import-app-file`):
+an `app.json` lists named inputs (text, textarea, number, select, switch, image, video, audio), each bound to a node and
+field of an API-format workflow (`"12.text"`, `{"node": "12", "field": "text"}` or `["12", "text"]`). Importing makes a
+custom workflow `wf_...` whose parameter map uses the app's input names (or the known name, such as `positive_prompt`,
+when the bind is a detected prompt) and keeps labels, options, ranges and defaults in `spec.app`. The first image input
+is the reference image and the next ones `extra_image_nodes`, filled in order from `reference_asset_ids`; a video
+input is the driving clip and an audio input the audio track. Source: an `app.json` in an import folder (its workflow
+beside it), a `.zip` with one or many apps (one folder each, at any depth), or `app` and `workflow` given directly.
+Each app is imported on its own and reported with `ready`, `missing_nodes`, `missing_models` and `copy_text`; a wrong
+bind fails that app only and leaves no workflow behind. **Generate** shows the app's form when it is the engine.
 For a template registered with the Hub, the check reports that engine and uses its own node list and cache. A render
 starts the registered service on the physical GPU of its job reservation and records the service ID and version in
 the resulting recipe.
