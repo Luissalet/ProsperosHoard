@@ -87,7 +87,9 @@ export interface RetakeReport {
   cut_start_s: number; cut_end_s: number; timing_cut_s: [number, number]; snapped: boolean;
   cut_by?: ("pause" | "valley" | "timing")[]; replacement_s: number; duration_before_s: number; duration_after_s: number;
   shift_after_cut_s: number; replaced: string; new_text: string; first_word: number; last_word: number;
-  auk?: { instruction: string; variant: string; chosen_seed: number; candidates: { seed: number; heard: string; matched: boolean }[] };
+  auk?: { instruction: string; variant: string; chosen_seed: number;
+    final_check?: {status: "match" | "review" | "unavailable"; expected: string; heard: string};
+    candidates: { seed: number; heard: string; matched: boolean }[] };
 }
 
 export interface AukStatus { installed: boolean; reason?: string; variant?: string; home?: string }

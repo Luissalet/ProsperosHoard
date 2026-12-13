@@ -260,7 +260,7 @@ def flatten_words(transcript: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def retake_words(original: bytes, words: list[dict[str, Any]], first: int, last: int, new_text: str,
-                 synthesize, duration_s: Optional[float] = None) -> dict[str, Any]:
+                 synthesize, duration_s: Optional[float] = None, *, snap: bool = True) -> dict[str, Any]:
     """Synthesize only ``new_text`` (``synthesize(text) -> wav bytes``) and splice it over words[first..last]."""
     if not new_text.strip():
         raise RetakeError("empty_text", "give the replacement words")
@@ -271,7 +271,7 @@ def retake_words(original: bytes, words: list[dict[str, Any]], first: int, last:
     glued_start = first > 0 and float(words[first]["start_s"]) - float(words[first - 1]["end_s"]) < GLUED_GAP_S
     glued_end = last + 1 < len(words) and float(words[last + 1]["start_s"]) - float(words[last]["end_s"]) < GLUED_GAP_S
     wav, report = splice(original, synthesize(new_text.strip()), t0, t1,
-                         glued_start=glued_start, glued_end=glued_end)
+                         glued_start=glued_start, glued_end=glued_end, snap=snap)
     replaced = " ".join(str(w.get("word", "")).strip() for w in words[first:last + 1])
     return {"wav": wav, "report": {**report, "replaced": replaced, "new_text": new_text.strip(),
                                    "first_word": first, "last_word": last},

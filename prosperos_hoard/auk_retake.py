@@ -20,6 +20,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
@@ -261,6 +262,26 @@ def _cut(data: bytes, t0: float, t1: float) -> bytes:
     return rt.encode_wav(x[int(round(t0 * rate)):int(round(t1 * rate))], rate)
 
 
+def _check_mix(wav: bytes, expected: str, language: Optional[str], transcribe, work_dir: Path) -> dict[str, Any]:
+    """The cut can lose a neighbour even when the candidate transcript was exact."""
+    check = {"status": "unavailable", "expected": expected, "heard": ""}
+    try:
+        # Close before opening from the transcription engine on Windows.
+        with tempfile.TemporaryDirectory(dir=work_dir) as folder:
+            with tempfile.NamedTemporaryFile(dir=folder, suffix=".wav", delete=False) as mix:
+                mix.write(wav)
+            words = transcribe(Path(mix.name))
+            heard = " ".join(str(w.get("word", "")).strip() for w in words).strip()
+            actual = tokens(heard, language)
+            wanted = tokens(expected, language)
+            if actual and wanted:
+                check.update(status="match" if actual == wanted else "review", heard=heard)
+    except Exception:
+        # The optional listening check must not discard an otherwise usable take.
+        pass
+    return check
+
+
 def retake_with_auk(original: bytes, words: list[dict[str, Any]], first: int, last: int, new_text: str, *,
                     setup: AukSetup, transcribe: Callable[[Path], list[dict[str, Any]]], work_dir: Path,
                     language: Optional[str] = None, seeds: tuple[int, ...] = SEEDS, gpu: Optional[int] = None,
@@ -280,7 +301,7 @@ def retake_with_auk(original: bytes, words: list[dict[str, Any]], first: int, la
     result = runner(setup, {"audio": str(source), "instruction": p["instruction"], "gen_seconds": p["gen_seconds"],
                             "seeds": list(seeds), "cpu_offload": True}, work_dir, gpu=gpu)
     tried: list[dict[str, Any]] = []
-    best: Optional[dict[str, Any]] = None
+    eligible = []
     for cand in result.get("candidates") or []:
         path = Path(cand["file"])
         cwords = transcribe(path)
@@ -299,19 +320,45 @@ def retake_with_auk(original: bytes, words: list[dict[str, Any]], first: int, la
             entry["piece_s"] = round(cut[1] - cut[0], 3)
             entry["fits"] = piece_fits(cut[1] - cut[0], p["expected_new_s"])
         tried.append(entry)
-        if cut is not None and entry["fits"] and (best is None or entry["score"] > best["entry"]["score"]):
-            best = {"entry": entry, "cut": cut, "path": path}
-    if best is None:
+        if cut is not None and entry["fits"]:
+            eligible.append({"entry": entry, "cut": cut, "path": path})
+    if not eligible:
         raise rt.RetakeError("auk_no_match", "AuK did not say the new words cleanly in any take: "
                              + " | ".join(f"seed {t['seed']}: {t['heard']}"
                                           + (f" (piece {t['piece_s']} s, expected ~{p['expected_new_s']} s)"
                                              if t.get("matched") and not t.get("fits") else "") for t in tried))
+    # Try at most three existing takes. Only an exact final transcript can displace the first choice.
+    ranked = sorted(eligible, key=lambda take: take["entry"]["score"], reverse=True)
+    for index, take in enumerate(ranked[:3]):
+        try:
+            piece = _cut(take["path"].read_bytes(), *take["cut"])
+            mixed = rt.retake_words(original, words, first, last, new_text, lambda _text: piece, duration_s=duration_s)
+        except (rt.RetakeError, OSError):
+            if index == 0:
+                raise
+            continue
+        check = _check_mix(mixed["wav"], p["expected_line"], language, transcribe, work_dir)
+        take["entry"]["mix_status"] = check["status"]
+        if index == 0 or check["status"] == "match":
+            best, out, final_check = take, mixed, check
+        if check["status"] == "match":
+            break
+        # A nearby energy minimum may include part of a short adjoining word.
+        # Try the original timing once, keeping the previous splice unless the whole line matches.
+        report = mixed["report"]
+        if (index == 0 and check["status"] == "review"
+                and [report["cut_start_s"], report["cut_end_s"]] != report["timing_cut_s"]):
+            timed = rt.retake_words(original, words, first, last, new_text, lambda _text: piece,
+                                    duration_s=duration_s, snap=False)
+            timing_check = _check_mix(timed["wav"], p["expected_line"], language, transcribe, work_dir)
+            take["entry"]["timing_status"] = timing_check["status"]
+            if timing_check["status"] == "match":
+                out, final_check = timed, timing_check
+                break
     c0, c1 = best["cut"]
-    piece = _cut(best["path"].read_bytes(), c0, c1)
-    out = rt.retake_words(original, words, first, last, new_text, lambda _text: piece, duration_s=duration_s)
     out["report"]["auk"] = {"instruction": p["instruction"], "variant": "AuK-Flash" if setup.flash else "AuK",
                             "nfe": setup.nfe, "gen_seconds": p["gen_seconds"], "expected_new_s": p["expected_new_s"],
-                            "chosen_seed": best["entry"]["seed"],
+                            "chosen_seed": best["entry"]["seed"], "final_check": final_check,
                             "candidates": tried, "piece_from_take_s": [round(c0, 3), round(c1, 3)],
                             "load_s": result.get("load_s"), "peak_vram_gib": result.get("peak_vram_gib"), "gpu": gpu}
     return out
