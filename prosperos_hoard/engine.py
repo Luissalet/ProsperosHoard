@@ -2723,7 +2723,12 @@ _EDIT_TEMPLATES = {"img2img": "sdxl_img2img", "inpaint": "sdxl_inpaint", "hires"
 MODEL_EDIT_OPERATIONS = ("upscale", "remove_background", "pose_map", "depth_map")
 UPSCALE_SCALES = (2, 4)
 UPSCALE_MODEL_DEFAULT = "RealESRGAN_x4plus.safetensors"
-UPSCALE_MODEL_FACTOR = 4  # the ESRGAN model enlarges 4x; ImageScaleBy brings it down to the asked factor
+UPSCALE_TEXT = "2x_Text2HD_v.1-RealPLKSR.pth"
+UPSCALE_WEB = "4xNomosWebPhoto_RealPLKSR.safetensors"
+UPSCALE_SOURCES = {
+    UPSCALE_TEXT: "https://github.com/starinspace/StarinspaceUpscale/releases/tag/Models",
+    UPSCALE_WEB: "https://huggingface.co/Phips/4xNomosWebPhoto_RealPLKSR",
+}
 MAX_UPSCALE_SIDE = 8192
 # operation -> (node class, combo input, ComfyUI models folder, where to get the file)
 _MODEL_FILES = {
@@ -2772,6 +2777,8 @@ def require_model_file(backend: Backend, operation: str, wanted: str) -> str:
     `wanted`) when ComfyUI does not know the loader node at all: the node
     check of `run_template` then says to update ComfyUI."""
     class_type, input_name, folder, source = _MODEL_FILES[operation]
+    if operation == "upscale":
+        source = UPSCALE_SOURCES.get(Path(wanted).name, source)
     info = _object_info(backend)
     if not info or class_type not in info:
         return wanted
@@ -2794,7 +2801,9 @@ def _edit_with_model(store: Store, backend: Backend, job: dict[str, Any], progre
     if operation == "upscale":
         scale = check_upscale_request(store, src, params.get("scale"))
         model = require_model_file(backend, operation, params.get("model") or UPSCALE_MODEL_DEFAULT)
-        values = {"upscale_model": model, "scale_by": scale / UPSCALE_MODEL_FACTOR, "scale": scale,
+        # ImageScaleBy acts on the model output. Keep the existing 4x assumption for custom files.
+        native_scale = 2 if Path(model).stem == Path(UPSCALE_TEXT).stem else 4
+        values = {"upscale_model": model, "scale_by": scale / native_scale, "scale": scale,
                   "seed": params.get("seed")}
         # A cut-out keeps its transparency: the alpha variant puts the source
         # alpha back on the upscaled pixels (the plain one would bring back

@@ -1,3 +1,4 @@
+import { upscaleProfiles } from "../upscale";
 import { MissingFamilyItem } from "./family";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Dices, Download, Eraser, Film, Heart, Maximize2, Minimize2, Repeat, Sparkles, Trash2, Wand2, X, ZoomIn, Ratio, AudioLines, Scissors, RefreshCw } from "lucide-react";
@@ -226,6 +227,12 @@ export function Lightbox({ assetId, list, onClose, onNavigate, copilotOpen = fal
               <button className="btn sm" disabled={busy} onClick={() => run(t("animate"), () => api.animate(asset.id, { engine: "auto", prompt: editPrompt ? `${editPrompt}, gentle natural motion` : null }))}><Film size={14} /> {t("animate")}</button>
               <button className="btn sm" disabled={busy} onClick={() => run(t("upscaleX2"), () => api.edit(asset.id, { operation: "upscale", scale: 2 }))}><ZoomIn size={14} /> {t("upscaleX2")}</button>
               <button className="btn sm" disabled={busy} onClick={() => run(t("upscaleX4"), () => api.edit(asset.id, { operation: "upscale", scale: 4 }))}><ZoomIn size={14} /> {t("upscaleX4")}</button>
+              {upscaleProfiles.map(({ label, model, scale }) => (
+                <button key={model} className="btn sm" title={model} disabled={busy}
+                  onClick={() => run(t(label), () => api.edit(asset.id, { operation: "upscale", model, scale }))}>
+                  <ZoomIn size={14} /> {t(label)}
+                </button>
+              ))}
               <button className="btn sm" disabled={busy} onClick={() => run(t("removeBackground"), () => api.edit(asset.id, { operation: "remove_background" }))}><Eraser size={14} /> {t("removeBackground")}</button>
             </div>
             <label className="field">{t("editPrompt")}

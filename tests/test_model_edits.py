@@ -9,7 +9,7 @@ import json
 import pytest
 from PIL import Image
 
-from prosperos_hoard import comfy_driver, engine
+from prosperos_hoard import comfy_driver, engine, spaces
 from prosperos_hoard.backend import DEFAULT_VRAM_ESTIMATES_MB
 from prosperos_hoard.jobs import JobQueue
 
@@ -104,6 +104,36 @@ def test_upscale_wires_scale_by_and_model_and_sizes_the_output(store, backend_wi
     assert recipe["params"]["scale"] == scale and recipe["params"]["scale_by"] == scale_by
     assert isinstance(recipe["params"]["seed"], int)  # injected by run_template, unmapped, still recorded
     assert out["name"] == f"upscaled x{scale}: {src['name']}"
+
+
+@pytest.mark.parametrize("model,scale,scale_by", [
+    ("2x_Text2HD_v.1-RealPLKSR.pth", 2, 1.0),
+    ("2x_Text2HD_v.1-RealPLKSR.pth", 4, 2.0),
+    ("4xNomosWebPhoto_RealPLKSR.safetensors", 4, 1.0),
+])
+def test_upscale_space_uses_native_factor(store, backend_with_comfy, fake_comfy, project, model, scale, scale_by):
+    src = _source(store, project, size=(31, 25))
+    data = {"operation": "upscale", "model": model, "scale": scale}
+    graph = {"nodes": [{"type": "asset", "id": "a", "data": {"asset_ids": [src["id"]]}},
+                       {"type": "edit", "id": "b", "data": data}],
+             "edges": [{"source": "a", "target": "b", "target_handle": "image"}]}
+    [op] = spaces.plan_node(store, graph, {}, "b")
+    assert op["body"] == {"asset_id": src["id"], **data}
+    job = _run_job(store, backend_with_comfy, op["body"], project["id"])
+    assert job["state"] == "done", job
+    workflow = _graph(fake_comfy[0])
+    assert _node(workflow, "UpscaleModelLoader")[1]["inputs"]["model_name"] == model
+    assert _node(workflow, "ImageScaleBy")[1]["inputs"]["scale_by"] == scale_by
+    assert _asset_image(store, job["outputs"]["asset_ids"][0]).size == (31 * scale, 25 * scale)
+
+
+@pytest.mark.parametrize("model,publisher", [(engine.UPSCALE_TEXT, "starinspace"), (engine.UPSCALE_WEB, "Phips")])
+def test_missing_specialist_names_its_own_publisher(store, backend_with_comfy, fake_comfy, project, model, publisher):
+    fake_comfy[0].upscale_models = [engine.UPSCALE_MODEL_DEFAULT]
+    with pytest.raises(engine.EngineError) as exc:
+        _edit(store, backend_with_comfy, project, _source(store, project), operation="upscale", model=model)
+    assert exc.value.code == "model_missing" and publisher in exc.value.message
+    assert not fake_comfy[0].prompts_seen
 
 
 def test_upscale_defaults_to_x2_and_always_makes_one_image(store, backend_with_comfy, fake_comfy, project):

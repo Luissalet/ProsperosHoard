@@ -101,7 +101,7 @@ Nothing is bundled. Prospero uses whatever is installed in your ComfyUI and repo
 | SDXL, SD 1.5 | Image workflows using installed checkpoints, including low-VRAM drafts |
 | Wan 2.2 (TI2V 5B, I2V 14B, S2V, Animate, Fun VACE, Bernini-R), Wan 2.1 InfiniteTalk, SVD, LTX 2.3 | Image-to-video, lip sync, motion transfer, retakes, clip edits |
 | ACE-Step 1.5 | Song composition with vocals |
-| Real-ESRGAN x4, BiRefNet | Upscaling, background removal |
+| Real-ESRGAN x4, Text2HD x2, NomosWebPhoto x4, BiRefNet | Default upscale, text and scans, web photos, background removal. [Optional model files](docs/MCP.md#upscale-models) |
 | SDPose whole body, Depth Anything 3 | Pose and depth maps |
 
 Workflow preflight shows where each file goes under ComfyUI's `models/` folder. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). VRAM requirements depend on the workflow, hardware and settings.

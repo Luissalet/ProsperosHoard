@@ -567,6 +567,8 @@ def plan_node(store: Store, graph: dict[str, Any], state: dict[str, Any], node_i
         if op not in ("upscale", "remove_background", "pose_map", "depth_map"):
             raise SpaceError("bad_operation", "edit nodes upscale, remove the background or make a pose or depth map")
         body_extra = {"scale": 4 if str(data.get("scale")) == "4" else 2} if op == "upscale" else {}
+        if op == "upscale" and isinstance(data.get("model"), str) and data["model"]:
+            body_extra["model"] = data["model"]
         return [{"op": "edit", "body": {"asset_id": a, "operation": op, **body_extra}} for a in images]
     if t == "frame":
         clips = list(dict.fromkeys(v for k, v in ins.get("clip", []) if k == "video"))[:MAX_FANOUT]
@@ -1484,7 +1486,7 @@ def needed_models(graph: dict[str, Any]) -> list[str]:
         elif t == "assistant":
             need.add("a local language model")
         elif t == "edit":
-            need.add({"upscale": "an upscale model (RealESRGAN)", "remove_background": "BiRefNet",
+            need.add({"upscale": str(d.get("model") or "an upscale model (RealESRGAN)"), "remove_background": "BiRefNet",
                       "pose_map": "SDPose", "depth_map": "Depth Anything 3"}.get(d.get("operation") or "upscale", "upscale"))
     return sorted(need)
 

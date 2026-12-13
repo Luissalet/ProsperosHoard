@@ -643,9 +643,11 @@ def studio_edit_image(
     "img2img" - restyle it with `prompt` (strength 0-1 = how much changes, default 0.55);
     "inpaint" - repaint the white area of mask_asset_id;
     "hires" - 1.5x "hires fix" (re-runs the asset's SDXL txt2img recipe with a second pass);
-    "upscale" - model upscale (ESRGAN-family, ComfyUI core nodes) of any image by `scale` 2 or 4 (default 2),
+    "upscale" - model upscale (ComfyUI core nodes) of any image by `scale` 2 or 4 (default 2),
     no prompt; the result may not exceed 8192 px on a side; `model` optionally names another installed
-    file of ComfyUI/models/upscale_models (default RealESRGAN_x4plus.safetensors);
+    file of ComfyUI/models/upscale_models (default RealESRGAN_x4plus.safetensors).
+    For text and scans choose model="2x_Text2HD_v.1-RealPLKSR.pth", scale=2. Check digits and punctuation.
+    For fast web photos choose model="4xNomosWebPhoto_RealPLKSR.safetensors", scale=4;
     "remove_background" - BiRefNet matting: a PNG of the subject on a transparent background
     (needs ComfyUI/models/background_removal/birefnet.safetensors);
     "pose_map" - the people's pose (body, hands, face keypoints on black; SDPose, needs

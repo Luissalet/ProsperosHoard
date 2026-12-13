@@ -550,6 +550,17 @@ other tool error (code + message).
   first; the app's own data folder is off limits; the file content must match
   the kind (a renamed file is refused).
 
+### Upscale models
+
+In the Library viewer or a Spaces edit node, choose **Text ×2** for screenshots and scans or **Web photo ×4** for a fast enlargement of a compressed photograph. The standard ×2 and ×4 buttons keep Real-ESRGAN. Compare the result with the original, especially fine textures, digits and punctuation. Each action makes a separate asset.
+
+For `studio_edit_image` and Spaces edit nodes use `operation="upscale"`, the exact filename as `model` and the desired `scale`. Install the original files in `ComfyUI/models/upscale_models/`. Weights are separate downloads.
+
+| Choice | File | Source and licence |
+| --- | --- | --- |
+| Text ×2 | `2x_Text2HD_v.1-RealPLKSR.pth` | [Text2HD v1 by asterixcool](https://github.com/starinspace/StarinspaceUpscale/releases/tag/Models) · [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
+| Web photo ×4 | `4xNomosWebPhoto_RealPLKSR.safetensors` | [NomosWebPhoto by Philip Hofmann](https://huggingface.co/Phips/4xNomosWebPhoto_RealPLKSR) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+
 ## A typical session
 
 ```text

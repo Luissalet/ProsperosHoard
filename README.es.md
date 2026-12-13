@@ -101,7 +101,7 @@ No se incluye ninguno. Prospero usa lo que tengas instalado en tu ComfyUI e info
 | SDXL, SD 1.5 | Flujos de imagen con checkpoints instalados, incluidos borradores con poca VRAM |
 | Wan 2.2 (TI2V 5B, I2V 14B, S2V, Animate, Fun VACE, Bernini-R), Wan 2.1 InfiniteTalk, SVD, LTX 2.3 | Imagen a vídeo, sincronía labial, transferencia de movimiento, repeticiones, edición de clips |
 | ACE-Step 1.5 | Composición de canciones con voz |
-| Real-ESRGAN x4, BiRefNet | Ampliación, eliminación de fondo |
+| Real-ESRGAN x4, Text2HD x2, NomosWebPhoto x4, BiRefNet | Ampliación general, texto y escaneos, fotos web y eliminación de fondo. [Modelos opcionales](docs/MCP.md#upscale-models) |
 | SDPose whole body, Depth Anything 3 | Mapas de pose y profundidad |
 
 La comprobación previa de flujos indica dónde va cada archivo dentro de `models/` en ComfyUI. Consulta [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). La VRAM necesaria depende del flujo, el hardware y los ajustes.

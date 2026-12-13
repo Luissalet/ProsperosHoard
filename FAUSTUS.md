@@ -14,6 +14,10 @@ Keep text and style within 240 characters each. Use the resulting audio asset as
 
 With Generation enabled, use `studio_spaces` with a video node, `start` image and `audio` edges and `data.sing_engine="flashhead"`. Set `audio_start_s`, `seconds` (1–90) and an optional seed. Inspect the returned video in the project. This [local portrait](docs/portrait.md) uses the centered face and voice only. Leave auto selected for the standard engines.
 
+## Image enlargement / Ampliación de imágenes
+
+For screenshots and scans use `studio_edit_image(asset_id=…, operation="upscale", model="2x_Text2HD_v.1-RealPLKSR.pth", scale=2)`. Compare digits and punctuation with the original. For a fast web photo enlargement use `model="4xNomosWebPhoto_RealPLKSR.safetensors", scale=4`. Omit the model for Real-ESRGAN. These [optional model files](docs/MCP.md#upscale-models) also work in Spaces edit nodes.
+
 ## Pixel art effects / Efectos pixel art
 
 Call `studio_pixel_effect` or POST `/generation/api/pixel-effects` with `{"project":"<id>","effect":"rift","palette":"tide","size":64,"frames":16,"fps":12,"seed":42,"include_image":true}`. Use `rift`, `flame` or `bloom`, any of `tide`, `sunset`, `iris`, tile size 32/48/64/96/128, frame count 8/12/16/24/32, 4–30 fps and a 32-bit unsigned seed. The default preview writes no project asset. Add `save=true` to create a new RGBA PNG image. Read `asset_id` and GET `pack_url` for the ZIP.

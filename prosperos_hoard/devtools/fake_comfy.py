@@ -49,7 +49,7 @@ MODEL_PATCH_FILES = ["qwen_image_2.1_fun_controlnet_union_int8_convrot.safetenso
 QWEN_UNET_NAME = UNET_FILES[-1]
 QWEN_CLIP_NAME = CLIP_FILES[-1]
 QWEN_VAE_NAME = VAE_FILES[-1]
-UPSCALE_MODEL_FILES = ["RealESRGAN_x4plus.safetensors"]
+UPSCALE_MODEL_FILES = ["RealESRGAN_x4plus.safetensors", "2x_Text2HD_v.1-RealPLKSR.pth", "4xNomosWebPhoto_RealPLKSR.safetensors"]
 BG_REMOVAL_FILES = ["birefnet.safetensors"]
 
 _REAL_OBJECT_INFO_PATH = Path(__file__).parent / "comfy_object_info.json"
@@ -557,13 +557,14 @@ class FakeComfyServer:
         return node_id
 
     def _render_upscale(self, prompt_id: str, workflow: dict[str, Any], save_node: dict, outputs: dict) -> str:
-        """ImageUpscaleWithModel (4x) followed by ImageScaleBy: the source
-        resized by 4 * scale_by, so the output size follows the graph."""
+        """Apply the model's native factor, followed by ImageScaleBy."""
         reference = self._find_reference(workflow)
         if reference is None:
             raise HTTPException(status_code=400, detail={"error": "upscale graph without a readable LoadImage"})
         scale_by = float((_first(workflow, "ImageScaleBy") or {}).get("inputs", {}).get("scale_by", 1.0))
-        size = (max(1, round(reference.width * 4 * scale_by)), max(1, round(reference.height * 4 * scale_by)))
+        name = (_first(workflow, "UpscaleModelLoader") or {}).get("inputs", {}).get("model_name", "")
+        native = 2 if Path(name).stem == "2x_Text2HD_v.1-RealPLKSR" else 4
+        size = (max(1, round(reference.width * native * scale_by)), max(1, round(reference.height * native * scale_by)))
         out = reference.resize(size, Image.LANCZOS)
         join = _first(workflow, "JoinImageWithAlpha")
         if join is not None:
