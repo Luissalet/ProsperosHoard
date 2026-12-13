@@ -7,10 +7,12 @@ validation, generation, the character-consistency route (`consistent=true`
 
 from __future__ import annotations
 
+import pytest
 from PIL import Image
 
 from prosperos_hoard import audio as audio_mod
 from prosperos_hoard import comfy_driver, engine
+from prosperos_hoard.devtools import fake_comfy as catalog
 from prosperos_hoard.jobs import JobQueue
 
 
@@ -181,21 +183,47 @@ def _node(workflow: dict, class_type: str) -> dict:
     return next(n for n in workflow.values() if n["class_type"] == class_type)["inputs"]
 
 
-def test_every_builtin_template_passes_server_side_validation():
-    """With its own defaults applied, every built-in template is a prompt
-    a real ComfyUI 0.37 accepts as-is (required inputs including
-    dynamic-combo children, combo choices, number ranges)."""
-    from prosperos_hoard.devtools.fake_comfy import real_object_info, with_motion_models
+@pytest.fixture(scope="module")
+def complete_catalog():
+    info = catalog.with_builtin_models(catalog.real_object_info())
+    return info, comfy_driver.template_readiness(info)
+
+
+@pytest.mark.parametrize("template", [item["template"] for item in comfy_driver.list_builtin_templates()])
+def test_every_builtin_template_passes_server_side_validation(template, complete_catalog):
+    """Check each default prompt against the recorded ComfyUI schema with its models present."""
     from prosperos_hoard.workflows.convert import validate_values
 
-    info = with_motion_models(real_object_info())
-    for entry in comfy_driver.list_builtin_templates():
-        workflow, spec = comfy_driver.load_template(entry["template"])
-        values = dict(spec.get("defaults") or {})
-        if spec.get("checkpoint_node"):
-            values["checkpoint"] = comfy_driver.default_value(workflow, spec, "checkpoint")
-        wf = comfy_driver.apply_params(workflow, spec, values)
-        assert validate_values(wf, info) == [], entry["template"]
+    info, readiness = complete_catalog
+    workflow, spec = comfy_driver.load_template(template)
+    values = dict(spec.get("defaults") or {})
+    if spec.get("checkpoint_node"):
+        values["checkpoint"] = comfy_driver.default_value(workflow, spec, "checkpoint")
+    wf = comfy_driver.apply_params(workflow, spec, values)
+    assert validate_values(wf, info) == []
+    comfy_driver.validate_against_object_info(spec, values, info, workflow)
+    assert readiness[template] == "ready"
+
+
+@pytest.mark.parametrize("loader,field", catalog.KREA_FILES)
+def test_krea_requires_each_optional_model(loader, field):
+    info = catalog.with_builtin_models(catalog.real_object_info())
+    assert engine.krea_missing(info) == []
+    filename = catalog.KREA_FILES[loader, field]
+    choices = comfy_driver.combo_choices(info, loader, field)
+    choices.remove(filename)
+    catalog._replace_choices(info[loader], field, choices)
+    assert engine.krea_missing(info) == [f"{loader}.{field}={filename}"]
+    assert comfy_driver.template_readiness(info)[engine.KREA_TEMPLATE] == {"missing": [filename]}
+
+
+def test_optional_models_do_not_change_default_catalog_or_supply_missing_nodes():
+    base = catalog.real_object_info()
+    incomplete = {name: data for name, data in base.items() if name != "CLIPLoader"}
+    info = catalog.with_builtin_models(incomplete)
+    assert comfy_driver.template_readiness(info)[engine.KREA_TEMPLATE] == {"missing": ["CLIPLoader"]}
+    missing = comfy_driver.template_readiness(base)[engine.KREA_TEMPLATE]["missing"]
+    assert set(missing) == set(catalog.KREA_FILES.values())
 
 
 def test_flux_schnell_without_explicit_settings_uses_its_own_defaults(store, backend_with_comfy, fake_comfy, project):

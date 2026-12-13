@@ -157,6 +157,22 @@ def with_motion_models(info: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+# Independent of the workflow JSON so misspelled filenames still fail validation.
+KREA_FILES = {
+    ("UNETLoader", "unet_name"): "krea2_turbo_int8_convrot.safetensors",
+    ("CLIPLoader", "clip_name"): "qwen3vl_4b_bf16.safetensors",
+    ("VAELoader", "vae_name"): "qwen_image_vae.safetensors",
+}
+
+
+def with_builtin_models(info: dict[str, Any]) -> dict[str, Any]:
+    """Include optional model files on a copy, preserving the server's nodes and modes."""
+    out = with_motion_models(info)
+    for (cls, inp), filename in KREA_FILES.items():
+        _set_choices(out, cls, inp, [filename])
+    return out
+
+
 _PALETTE = [
     (255, 77, 141), (245, 194, 107), (108, 92, 231), (0, 184, 148),
     (9, 132, 227), (253, 121, 168), (225, 112, 85), (39, 60, 117),
