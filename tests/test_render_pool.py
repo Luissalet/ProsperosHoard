@@ -123,6 +123,7 @@ def test_unowned_running_server_gpu_stays_unknown_and_only_a_stopped_main_uses_c
     monkeypatch.setattr(backend.launcher, "config", lambda: {"comfyui": {"gpu": "2"}})
     state = {"state": "running", "gpu": None}
     monkeypatch.setattr(backend.launcher, "status", lambda sid: state)
+    monkeypatch.setattr("prosperos_hoard.hoard_link.launch._listeners", dict)  # not the ComfyUI this computer may have open
     assert backend.comfy_gpu() is None
     state["state"] = "down"
     assert backend.comfy_gpu() == 2
