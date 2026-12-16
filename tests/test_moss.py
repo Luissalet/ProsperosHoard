@@ -78,7 +78,7 @@ def test_an_anime_style_renders_on_its_engine_only_on_auto(stills, fake_comfy):
     r = c.post(route, json=body).json()
     assert r["engine"] == "moss_turbo" and r["template"] == "moss_turbo_txt2img" and r["job"]["state"] == "done", r
     wf = fake_comfy[0].prompts_seen[-1]
-    assert "five sleeping giants. The giants of this scene" in wf["4"]["inputs"]["text"]
+    assert "five sleeping giants. Everything the scene calls giant" in wf["4"]["inputs"]["text"]
     assert wf["6"]["inputs"]["height"] > wf["6"]["inputs"]["width"]  # the style's own vertical size
     assert wf["7"]["inputs"]["steps"] == 8 and wf["7"]["inputs"]["cfg"] == 1
     assert c.post(route, json={**body, "engine": "qwen21"}).json()["template"] == "qwen21_txt2img"

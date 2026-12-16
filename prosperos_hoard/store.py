@@ -102,12 +102,12 @@ BUILTIN_STYLE_PRESETS = [
         name="Siluetas colosales",
         prompt_prefix="Modern anime key visual, vertical poster composition about scale: the main subject is small, seen from behind and "
                       "standing in the lower centre of a wide empty foreground.",
-        # it says how the giants of the request are drawn; naming "colossal figures" of its own adds men behind the whales asked for
-        prompt_suffix=". The giants of this scene stand far behind the small subject, shoulder to shoulder across the middle of the "
-                      "picture, and there are no other giants; each one keeps the body and the outline of what it is. They are drawn as "
-                      "flat dark slate-blue silhouettes, backlit and almost featureless, with only their narrow eyes glowing white and "
-                      "the base of their bodies lost in low mist; the sun hides exactly behind the central one and outlines it with a "
-                      "thin rim of light. Above "
+        # it says how the giants of the request are drawn and never calls them figures or bodies: either word turns the
+        # whales or the lighthouses asked for into men
+        prompt_suffix=". Everything the scene calls giant rises far behind the small subject, side by side across the middle of the "
+                      "picture, as dark slate-blue backlit silhouettes without detail, each with the real shape of the thing named, two "
+                      "narrow white eyes or lights glowing near its top and its base lost in low mist. The sun hides exactly behind the "
+                      "central silhouette and outlines it with a thin rim of light. Above "
                       "them an enormous saturated blue sky with towering sunlit white cumulus clouds. Clean cel shading, crisp fine line "
                       "art, painterly background, cool blue palette with one small warm accent on the subject, high contrast.",
         negative="photorealistic, 3d render, close-up, crowded foreground, text, logo",
