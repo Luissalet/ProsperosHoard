@@ -191,7 +191,7 @@ def fetch(svc: "Services", asset: Asset) -> Path:
     found = relay(svc, "atlas", "atlas_file_download", {"file_id": parsed["id"], "revision": asset.file.revision})
     if found.get("state") not in (None, "available") or not found.get("download_url"):
         raise DeliveryError("revision_unavailable")
-    base = fam_open.apps().get("atlas", {}).get("url") or ""
+    base = fam_open.apps(15.0).get("atlas", {}).get("url") or ""      # a busy hub takes seconds to list its apps
     url = urljoin(base.rstrip("/") + "/", found["download_url"])
     if not base or urlsplit(url).netloc != urlsplit(base).netloc:
         raise DeliveryError("atlas_unavailable", True)

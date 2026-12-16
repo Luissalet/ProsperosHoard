@@ -58,7 +58,9 @@ def create_app(config: Config | None = None, services: Services | None = None, *
     app = FastAPI(title="Lumiere's Hoard", version=__version__, lifespan=lifespan, docs_url=None, redoc_url=None)
     app.state.config = config
     app.state.retry_shutdown = retry_shutdown
-    family.configure(APP_ID, str(config.data_dir), token_file=str(config.token_path))
+    # Inside the studio the hub knows one token, the studio's; the module says who is calling with its own id.
+    hosted = config.data_dir.parent / "mcp-token"
+    family.configure(APP_ID, str(config.data_dir), token_file=str(hosted if config.base_path and hosted.is_file() else config.token_path))
 
     install_guard(app, config.allowed_hosts)
 
