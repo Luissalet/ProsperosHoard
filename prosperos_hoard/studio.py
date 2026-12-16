@@ -13,7 +13,7 @@ import secrets
 from typing import Any
 
 from .studio_projects import Projects
-from .studio_contract import NAMES as HOST_TOOLS
+from .studio_contract import DELIVERIES, NAMES as HOST_TOOLS
 from .cancellation import join_tasks
 from .resources import generation_ui, app_icon
 
@@ -316,6 +316,9 @@ class Studio:
             module = self.tools.get(name)
             if not module:
                 return await self.json(send, {'error': 'unknown_tool'}, 404)
+            if name in DELIVERIES and self.modules[module].phase == 'off':
+                self.token()
+                await self.modules[module].set(True)
             # Native routers retain schemas, reasons, journal and per-agent token semantics.
             if 'tool' in body and 'name' not in body:
                 body['name'] = body.pop('tool')
@@ -448,7 +451,13 @@ class Studio:
             title = await asyncio.to_thread(self.projects.title, key)
             return Item(title, f"/?manage&from=hoard&project={key}", related=True) if title else None
         module = {"prospero": "generation", "lumiere": "editing"}.get(item["app"])
+        if item["app"] == "prospero" and kind == "production" and key.startswith("prj_"):
+            module = "editing"      # a production made on the timeline, not by the song pipeline
         owner = self.modules.get(module)
+        if owner is not None and owner.phase == "off":
+            from .family_items import sleeping_item
+
+            return sleeping_item(module, kind, key)
         if owner is None or owner.phase != "on":
             return None
         try:

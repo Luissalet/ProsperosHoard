@@ -17,7 +17,9 @@ GUEST = ROOT / "compatibility" / "lumiere" / "faustus-plugin.json"
 # (uri, locator, path expected under the host's address)
 CASES = [
     ("hoard://prospero/project/p_12ab", None, "/generation/?from=hoard#/p/p_12ab"),
-    ("hoard://prospero/production/night-walk", None, "/generation/?from=hoard#/productions/night-walk"),
+    ("hoard://prospero/production/night-walk", None, "/family/production/night-walk"),
+    ("hoard://prospero/production/prj_7f3a", "shot:b2", "/family/production/prj_7f3a?shot=b2"),
+    ("hoard://prospero/production/prj_7f3a", "version:2", "/family/production/prj_7f3a?version=2"),
     ("hoard://prospero/asset/a_sample", None, "/generation/?from=hoard#/asset/a_sample"),
     ("hoard://prospero/character/c_sample", None, "/family/character/c_sample"),
     ("hoard://prospero/space/s_sample", None, "/family/space/s_sample"),

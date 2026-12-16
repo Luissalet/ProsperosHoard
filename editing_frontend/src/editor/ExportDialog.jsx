@@ -26,6 +26,7 @@ function Result({ r, title }) {
         {qc.integrated_lufs !== undefined && qc.integrated_lufs !== null ? <span className="chip">{qc.integrated_lufs} LUFS</span> : null}
         {r.bytes ? <span className="chip">{fmtBytes(r.bytes)}</span> : null}
         {r.width ? <span className="chip">{r.width}×{r.height}</span> : null}
+        {r.version ? <span className="chip chip-info">{t("ver_n", { n: r.version })}</span> : null}
         {r.duration_ms ? <span className="chip">{fmtMs(r.duration_ms).replace(/\.\d+$/, "")}</span> : null}
       </div>
       {(qc.problems || []).length ? <ul style={{ margin: "0 0 10px", paddingLeft: 18, color: "var(--danger-ink)", fontSize: 12.5 }}>{qc.problems.map((p, i) => <li key={i}>{typeof p === "string" ? p : JSON.stringify(p)}</li>)}</ul> : null}
@@ -208,7 +209,7 @@ export default function ExportDialog({ onClose }) {
             <div key={r.id} className="step" style={{ display: "flex", alignItems: "center", gap: 8, cursor: r.exists ? "pointer" : "default" }} onClick={() => r.exists && setResult(r)}>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div className="ellipsis mono" title={r.path}>{r.path.split(/[\\/]/).pop()}</div>
-                <div className="muted" style={{ fontSize: 11.5 }}>{r.preset}{r.variant ? ` · ${r.variant}` : ""} · {fmtBytes(r.bytes)} · {fmtDate(r.created_ts)} {r.qc && "ok" in r.qc ? (r.qc.ok ? "· ✓" : "· ⚠") : ""}</div>
+                <div className="muted" style={{ fontSize: 11.5 }}>{r.version ? `${t("ver_n", { n: r.version })} · ` : ""}{r.preset}{r.variant ? ` · ${r.variant}` : ""} · {fmtBytes(r.bytes)} · {fmtDate(r.created_ts)} {r.qc && "ok" in r.qc ? (r.qc.ok ? "· ✓" : "· ⚠") : ""}</div>
               </div>
               {!r.exists ? <span className="chip chip-warn">{t("export_gone")}</span> : null}
             </div>

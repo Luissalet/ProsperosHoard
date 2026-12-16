@@ -82,6 +82,7 @@ class Services:
         self._link: Any = None
         self.link_sync: Any = link if link is not None else self._build_link()
         self._emit = emit_fn
+        self.family_call: Callable[..., dict[str, Any]] = family.call  # a tool of another app, through the hub; tests replace it
         from .analysis import speech
 
         self.transcriber: Callable[..., dict[str, Any]] = speech.transcribe  # tests replace it
@@ -105,6 +106,9 @@ class Services:
         self.jobs.register("plan_apply", lambda ctx: plan_mod.apply_job(self, ctx))
         self.jobs.register("sequence", lambda ctx: sequences.prepare_job(self, ctx))
         self.jobs.register("translate_subtitles", lambda ctx: subtitles_mod.translate_job(self, ctx))
+        from . import board_montage
+        self.jobs.register("family_delivery", lambda ctx: board_montage.delivery_job(self, ctx))
+        self.jobs.register("montage_narrate", lambda ctx: board_montage.narrate_job(self, ctx))
         from .html_motion import run_render_job
         self.jobs.register("html_motion", lambda ctx: run_render_job(self, ctx))
 
@@ -251,10 +255,12 @@ class Services:
     # ------------------------------------------------------------ renders
     def start_render(self, project_id: str, *, preset: str = "final", start: Any = None, end: Any = None, filename: str = "",
                      folder: str = "", lufs: Any = "default", subtitles: bool = False, mode: str = "render", formats: Any = None,
-                     reframe: str = "auto", captions_language: str = "", captions_dual: bool = False) -> dict[str, Any]:
+                     reframe: str = "auto", captions_language: str = "", captions_dual: bool = False, version: Optional[int] = None) -> dict[str, Any]:
         """Queue an export. ``formats`` ([16:9, 9:16, 1:1...]) renders the project once per canvas in this one job;
-        ``captions_language`` burns the translated captions (``captions_dual``: original and translation, two lines)."""
+        ``captions_language`` burns the translated captions (``captions_dual``: original and translation, two lines).
+        The export is made from a numbered version: the timeline as it is now, or an older ``version``."""
         from . import projects as project_store
+        from . import versions
         from .render import formats as formats_mod
         from .util import parse_time
 
@@ -262,7 +268,8 @@ class Services:
         if mode == "copy":
             if formats or captions_language:
                 raise LumiereError("A lossless cut cannot change the canvas or burn captions: use mode=render.", code="copy_not_possible")
-            return self.jobs.submit("copy_cut", {"project": project_id, "filename": filename, "folder": folder}, label="Corte sin recodificar",
+            return self.jobs.submit("copy_cut", {"project": project_id, "filename": filename, "folder": folder,
+                                                 "version": versions.pin(self, project_id, version)["version"]}, label="Corte sin recodificar",
                                     project_id=project_id, dedupe=False)
         if preset not in runner.EXPORTS:
             raise LumiereError(f"Unknown export preset {preset!r}. Known: {', '.join(runner.EXPORTS)}.")
@@ -293,6 +300,8 @@ class Services:
             if runner.EXPORTS[preset].get("audio_only"):
                 raise LumiereError("Burned captions need a video preset.", code="bad_format")
             code, name = subs.resolve_language(captions_language)
+            if version and version != (versions.current(self, project_id) or {}).get("version"):
+                raise LumiereError("Translated captions follow the current timeline: open that version before exporting them.", code="version_captions")
             if not subs.source_cues(self, project_store.doc(self, project_id)):
                 raise LumiereError("There are no captions to translate: the project has no transcript on its captioned tracks. "
                                    "Transcribe the media first (media_analyze: transcript).", code="no_transcript")
@@ -300,6 +309,7 @@ class Services:
             if captions_dual:
                 params["captions_dual"] = True
             label += f" · subtítulos {name}"
+        params["version"] = versions.pin(self, project_id, version)["version"]
         return self.jobs.submit("render", params, label=label, project_id=project_id, dedupe=False)
 
     def base_url(self) -> str:

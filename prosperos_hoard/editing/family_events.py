@@ -31,7 +31,7 @@ LOOPBACK = ("127.0.0.1", "localhost", "::1", "[::1]")
 #: events Lumiere sends: type -> (when, payload fields)
 EMITS: dict[str, tuple[str, str]] = {
     "lumiere.render.done": ("an export finished (one event per output file; a multi-format export sends one per canvas; the hub reads it as lumiere.job.done, kind render)",
-                            "id, project, preset, path, duration_ms, width, height, bytes, seconds, ok (quality check), problems[], lufs?, variant? (16x9...), job, "
+                            "id, project, preset, path, duration_ms, width, height, bytes, seconds, ok (quality check), problems[], lufs?, variant? (16x9...), version, revision, sha256, production (hoard://prospero/production/<project>, with the version as locator), job, "
                             "job_id, title (the project), kind (render), progress, url, ref (hoard://lumiere/render/<id>)"),
     "lumiere.render.failed": ("an export did not finish (the hub reads it as lumiere.job.failed, kind render)",
                               "job, project, preset, error, job_id, title, kind (render), url"),
@@ -48,6 +48,7 @@ EMITS: dict[str, tuple[str, str]] = {
     "lumiere.media.ready": ("proxy, filmstrip and waveform are ready", "id, name"),
     "lumiere.media.analyzed": ("a scene, beat, loudness, motion or focus analysis finished", "id, kind"),
     "lumiere.project.created": ("a project was created", "id, name"),
+    "lumiere.project.version": ("a production has a new numbered version", "id, name?, version, revision, ref (hoard://prospero/production/<id>), shot?"),
     "lumiere.job.failed": ("a background job that is not an export failed (an export's failure is lumiere.render.failed)", "id, kind, error"),
 }
 #: events Lumiere accepts at POST /api/family/events (Bearer: this app's mcp-token) and as the tool media_receive

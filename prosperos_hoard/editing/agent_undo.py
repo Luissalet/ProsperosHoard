@@ -652,4 +652,5 @@ DRAFT_SAFE = {
     "timeline_edit", "timeline_apply_text", "cut_proposals", "timeline_history", "timeline_nest", "edit_command", "text_cut", "plan_create",
     "multicam_create", "multicam_switch", "multicam_auto", "music_pick", "broll_suggest", "clip_freeze", "clip_stabilize",
     "media_enhance", "clip_enhance", "enhance_benchmark", "frame_snapshot", "project_contact_sheet",
+    "production_from_board", "import_pose_strip", "apply_style_revision", "montage_shot_replace", "montage_versions", "montage_narrate",
 }

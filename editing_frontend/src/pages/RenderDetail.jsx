@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useApp } from "../App.jsx";
+import { api } from "../api.js";
 
 export default function RenderDetail({ id }) {
   const { lang, t } = useApp();
@@ -8,6 +9,7 @@ export default function RenderDetail({ id }) {
   const [failure, setFailure] = useState(null);
   const [retry, setRetry] = useState(0);
   const [mediaError, setMediaError] = useState(false);
+  const [info, setInfo] = useState(null);
   const key = encodeURIComponent(id);
   const uri = `hoard://lumiere/render/${key}`;
   const file = `/editing/api/renders/${key}/file`;
@@ -24,6 +26,8 @@ export default function RenderDetail({ id }) {
     return () => controller.abort();
   }, [uri, retry]);
 
+  useEffect(() => { let live = true; api.renderInfo(id).then(r => { if (live) setInfo(r); }).catch(() => {}); return () => { live = false; }; }, [id]);
+
   if (failure) {
     const message = failure === "missing"
       ? (es ? "Este elemento ya no está" : "This item is no longer available")
@@ -38,8 +42,11 @@ export default function RenderDetail({ id }) {
   const title = record.title || (es ? "Render de montaje" : "Editing render");
   return <section className="family-render" data-family-detail>
     <h1 data-family-title={title}>{title}</h1>
+    {info?.version && <p className="family-render-version">
+      <b>{t("ver_of", { n: info.version.version, total: info.latest })}</b> <span className="muted">{info.version.label}</span>
+    </p>}
     <div className="row wrap">
-      <a className="btn" href={record.project ? `#/p/${encodeURIComponent(record.project)}` : "#/"}>
+      <a className="btn" href={record.project ? `#/p/${encodeURIComponent(record.project)}${info?.version ? `?version=${info.version.version}` : ""}` : "#/"}>
         {record.project ? (es ? "Abrir el montaje" : "Open the edit") : t("back")}
       </a>
       <a className="btn" href={file + "?download=true"} download>{es ? "Descargar vídeo" : "Download video"}</a>

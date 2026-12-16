@@ -124,6 +124,50 @@ MIGRATIONS: list[str] = [
       PRIMARY KEY (project_id, request_id)
     );
     """,
+    # 4: numbered versions of a project, the version and digest of every export, productions made from another app's board,
+    # what arrived from other apps and what was handed to them
+    """
+    CREATE TABLE project_versions (
+      project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      version INTEGER NOT NULL,
+      revision TEXT NOT NULL,            -- fingerprint of the document
+      label TEXT NOT NULL DEFAULT '',
+      actor TEXT NOT NULL DEFAULT 'ui',
+      doc TEXT NOT NULL,
+      duration_ms INTEGER NOT NULL DEFAULT 0,
+      created_ts REAL NOT NULL,
+      PRIMARY KEY (project_id, version)
+    );
+    CREATE UNIQUE INDEX project_versions_revision ON project_versions(project_id, revision);
+    ALTER TABLE renders ADD COLUMN version INTEGER;
+    ALTER TABLE renders ADD COLUMN sha256 TEXT NOT NULL DEFAULT '';
+    CREATE TABLE montages (
+      project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+      board_uri TEXT NOT NULL,
+      context TEXT NOT NULL,             -- origin, scope, project, flow, frame rate and style of the last delivery
+      shots TEXT NOT NULL                -- the shots in order: key, clips on the timeline, source and original
+    );
+    CREATE INDEX montages_board ON montages(board_uri);
+    CREATE TABLE family_deliveries (
+      request_id TEXT PRIMARY KEY,
+      tool TEXT NOT NULL,
+      fingerprint TEXT NOT NULL,
+      envelope TEXT NOT NULL,
+      job_id TEXT NOT NULL DEFAULT '',
+      receipt TEXT NOT NULL DEFAULT '',
+      created_ts REAL NOT NULL
+    );
+    CREATE TABLE montage_sends (
+      request_id TEXT PRIMARY KEY,
+      project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      render_id TEXT NOT NULL DEFAULT '',
+      version INTEGER,
+      target TEXT NOT NULL,
+      receipt TEXT NOT NULL,
+      created_ts REAL NOT NULL
+    );
+    CREATE INDEX montage_sends_project ON montage_sends(project_id, created_ts);
+    """,
 ]
 
 

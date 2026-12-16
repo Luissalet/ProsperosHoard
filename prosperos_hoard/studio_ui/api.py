@@ -1,5 +1,6 @@
 """Family and assistant routes served independently of the native modules."""
 import asyncio
+from urllib.parse import urlencode
 
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse, RedirectResponse, Response
@@ -48,9 +49,10 @@ def install_navigation(app, lookup):
         return JSONResponse({"title": target.title, "project": target.project}, headers=headers)
 
     @app.get("/family/{kind}/{key}", include_in_schema=False)
-    async def arrival(kind: str, key: str):
+    async def arrival(kind: str, key: str, shot: str = "", version: str = ""):
         parsed = address(f"hoard://prospero/{kind}/{key}")
         target = await lookup(parsed) if parsed else None
         if target is None:
             return RedirectResponse("/generation/?from=hoard#/missing", status_code=303, headers=headers)
-        return RedirectResponse(target.route, status_code=303, headers=headers)
+        place = urlencode({k: v for k, v in (("shot", shot), ("version", version)) if v})
+        return RedirectResponse(target.route + ("?" + place if place else ""), status_code=303, headers=headers)

@@ -10,6 +10,7 @@ from typing import Any, Callable, Literal, Optional
 from pydantic import BaseModel, Field
 
 from . import agent_undo, analyze, commands, derive, enhance as enhance_mod, family_events, multicam, speakers, timeline_import
+from . import board_montage, versions as versions_mod
 from . import broll as broll_mod
 from . import music as music_mod
 from . import subtitles as subtitles_mod
@@ -53,6 +54,9 @@ not changed; reframe auto|center|blur says how the picture is framed where the s
 Translated subtitles: subtitles_translate (needs the transcript and the local model; a job; cues keep the original timing) then
 subtitles_export with language (srt, vtt, ass; dual = original plus translation) or render_start with captions_language (+ captions_dual) to burn them in;
 a translation goes stale when the transcript or the cuts change: translate again, unchanged cues are reused.
+A board of photos, slides or poses from another app arrives as a montage (production_from_board): montage_shots lists its shots, montage_shot_replace
+changes one picture without moving the rest, montage_versions says which version each export shows and opens or compares them, montage_narrate speaks
+the captions, montage_send hands an export to Mercator or review stills to Daguerre.
 An edit made in another app arrives with project_from_timeline (an FCP7 XML or EDL file, or a plan of clips and markers); files that cannot be found are
 skipped and listed under skipped.
 """ + family_events.contract_text() + '''
@@ -359,6 +363,64 @@ class RenderArgs(BaseModel):
                                                        "path the clip has (else the subject analysis, else centred), center, blur = whole picture over a blurred fill.")
     captions_language: str = Field("", max_length=40, description="Burn the subtitles translated into this language (en, fr, 'inglés'); translates first if needed.")
     captions_dual: bool = Field(False, description="With captions_language: the original line and its translation under it.")
+    version: Optional[int] = Field(None, ge=1, description="Export an older version (montage_versions) instead of the timeline as it is now.")
+
+
+class BoardDeliveryArgs(board_montage.BoardEnvelope):
+    pass
+
+
+class StripDeliveryArgs(board_montage.StripEnvelope):
+    pass
+
+
+class StyleDeliveryArgs(board_montage.StyleEnvelope):
+    pass
+
+
+class DeliveryGetArgs(BaseModel):
+    request_id: str = Field(..., min_length=1, max_length=200)
+
+
+class MontageArgs(BaseModel):
+    project: str = ProjectId
+
+
+class ShotReplaceArgs(BaseModel):
+    project: str = ProjectId
+    shot: str = Field(..., min_length=1, max_length=200, description="Shot key, or its 1-based position (montage_shots).")
+    media: str = Field("", max_length=40, description="Library image or video that takes its place.")
+    path: str = Field("", max_length=2000, description="Or a file the user named.")
+    caption: Optional[str] = Field(None, max_length=2000, description="New caption of the shot; empty removes it.")
+    expected_revision: Optional[int] = Field(None, description="Fail if the project changed since this revision (rev).")
+
+
+class VersionsArgs(BaseModel):
+    project: str = ProjectId
+    action: Literal["list", "save", "open", "compare"] = "list"
+    version: Optional[int] = Field(None, ge=1, description="open: the version to go back to; compare: the first one.")
+    other: Optional[int] = Field(None, ge=1, description="compare: the second version; empty = the timeline as it is now.")
+    label: str = Field("", max_length=200, description="save: a name for this version.")
+
+
+class NarrateArgs(BaseModel):
+    project: str = ProjectId
+    voice: str = Field("", max_length=120, description="Voice id or name of the voice app; empty = its default.")
+    lang: str = Field("", max_length=16, description="Language of the captions (es, en...).")
+    shots: list[str] = Field(default_factory=list, max_length=400, description="Only these shots (key or position); empty = every shot with a caption.")
+    fit: bool = Field(True, description="Lengthen a shot when its voice lasts longer; false cuts the voice at the end of the shot.")
+
+
+class MontageSendArgs(BaseModel):
+    project: str = ProjectId
+    action: Literal["send", "refresh", "projects"] = Field("send", description="projects: the Atlas projects that can keep the files; refresh: ask for the receipt again.")
+    target: Literal["mercator", "daguerre"] = Field("mercator", description="mercator: an export as a post draft; daguerre: one review still per shot as an album.")
+    render: str = Field("", max_length=40, description="mercator: the export to send (renders_list); empty = the newest.")
+    channel: str = Field("", max_length=60, description="mercator: where it will be published (youtube, instagram...).")
+    caption: str = Field("", max_length=4000)
+    title: str = Field("", max_length=120)
+    atlas_project: Optional[dict[str, Any]] = Field(None, description="{uri, revision} of the Atlas project; empty = the one the production came with.")
+    request_id: str = Field("", max_length=200, description="refresh: the send to ask about.")
 
 
 class JobArgs(BaseModel):
@@ -849,11 +911,52 @@ def run_render(svc: Services, a: RenderArgs) -> dict:
     lufs: Any = "default" if a.lufs == -999 else a.lufs
     job = svc.start_render(a.project, preset=a.preset, start=_t(a.start), end=_t(a.end), filename=a.filename, folder=a.folder, lufs=lufs,
                            subtitles=a.subtitles, mode=a.mode, formats=a.formats or None, reframe=a.reframe, captions_language=a.captions_language,
-                           captions_dual=a.captions_dual)
-    out = {"job": job["id"], "state": job["state"], "label": job["label"]}
+                           captions_dual=a.captions_dual, version=a.version)
+    out = {"job": job["id"], "state": job["state"], "label": job["label"], "version": job["params"].get("version")}
     if a.formats:
         out["outputs"] = formats_mod.formats_info(list(a.formats), a.reframe)
     return out
+
+
+def _receive(tool: str):
+    def run(svc: Services, a: BaseModel) -> dict:
+        return board_montage.receive(svc, tool, a)
+    return run
+
+
+def run_montage_versions(svc: Services, a: VersionsArgs) -> dict:
+    if a.action == "save":
+        return versions_mod.pin(svc, a.project, label=a.label or "Versión guardada", actor="agent")
+    if a.action == "open":
+        if not a.version:
+            raise LumiereError("open needs a version.", code="bad_args")
+        return versions_mod.restore(svc, a.project, a.version, actor="agent")
+    if a.action == "compare":
+        if not a.version:
+            raise LumiereError("compare needs a version.", code="bad_args")
+        return versions_mod.compare(svc, a.project, a.version, a.other)
+    return versions_mod.listing(svc, a.project)
+
+
+def run_shot_replace(svc: Services, a: ShotReplaceArgs) -> dict:
+    return board_montage.replace_shot(svc, a.project, a.shot, media=a.media, path=a.path, caption=a.caption, actor="agent",
+                                      expected_revision=a.expected_revision)
+
+
+def run_narrate(svc: Services, a: NarrateArgs) -> dict:
+    job = board_montage.narrate(svc, a.project, voice=a.voice, lang=a.lang, shots=a.shots or None, fit=a.fit)
+    return {"job": job["id"], "state": job["state"], "result": job["result"] or None, "hint": "Follow it with job_status."}
+
+
+def run_montage_send(svc: Services, a: MontageSendArgs) -> dict:
+    try:
+        if a.action == "projects":
+            return {"projects": board_montage.atlas_projects(svc)}
+        if a.action == "refresh":
+            return board_montage.refresh_send(svc, a.project, a.request_id)
+        return board_montage.send(svc, a.project, a.target, render=a.render, channel=a.channel, caption=a.caption, title=a.title, project=a.atlas_project)
+    except board_montage.DeliveryError as error:
+        raise LumiereError("Atlas does not answer: start it from the Hub and try again.", code=error.code) from error
 
 
 def run_job_status(svc: Services, a: JobArgs) -> dict:
@@ -1555,6 +1658,32 @@ TOOLS: list[Tool] = [
     Tool("render_start", "Export the project to a video file (MP4, HEVC, ProRes, GIF, MP3...). Exportar vídeo.\n"
          "GPU encoder when available. Sinónimos: renderizar, sacar el vídeo, descargar, varios formatos a la vez, 16:9 y 9:16, subtítulos traducidos.\n"
          "Keywords: render, export, mp4, multi-format, aspect ratios, burned translated captions.", RenderArgs, _ann(False), run_render),
+    Tool("production_from_board", "Receive a board of ordered shots as an editable montage with captions and voice. Montaje desde un tablero.\n"
+         "Each shot keeps its key: sending the board again after replacing a photo changes only that shot and makes a new numbered version; "
+         "times, captions, other shots and hand edits stay. Same request_id = same receipt (family_delivery_get). "
+         "Keywords: storyboard, board, shots, photos, slides, recibir tablero, planos, producción.", BoardDeliveryArgs, _ann(False, False, True), _receive("production_from_board")),
+    Tool("import_pose_strip", "Put a strip of sprite poses on a montage, each with its own duration. Tira de poses al montaje.\n"
+         "Frames are rectangles of the strip with duration_ms; they play in the order received, enlarged without smoothing. Without target they make a new project. "
+         "Keywords: sprite sheet, pixel art, poses, frame duration, animación, fotogramas.", StripDeliveryArgs, _ann(False, False, True), _receive("import_pose_strip")),
+    Tool("apply_style_revision", "Make a variant of a montage with the palette and typefaces of a design. Variante con otro estilo.\n"
+         "The montage it starts from is not changed; base_revision must be one of its versions. Keywords: style, palette, typeface, design, estilo, colores, tipografía.",
+         StyleDeliveryArgs, _ann(False, False, True), _receive("apply_style_revision")),
+    Tool("family_delivery_get", "Recover the receipt of a delivery by its request ID. Consultar recibo de una entrega.\n"
+         "done, pending, failed or missing. Keywords: receipt, delivery, recibo, entrega.", DeliveryGetArgs, _ann(True), lambda s, a: board_montage.delivery(s, a.request_id)),
+    Tool("montage_shots", "The shots of a montage with source, picture, caption, voice, versions and exports. Planos de un montaje.\n"
+         "Keywords: shots, board, source, planos, versiones, which version, qué versión.", MontageArgs, _ann(True), lambda s, a: board_montage.view(s, a.project)),
+    Tool("montage_shot_replace", "Change the picture or the caption of one shot; nothing else moves. Sustituir un plano.\n"
+         "Keeps its time, the other shots and the other tracks, and makes a new numbered version. Keywords: replace shot, swap photo, cambiar foto, sustituir plano, versión.",
+         ShotReplaceArgs, _ann(False, False, True), run_shot_replace),
+    Tool("montage_versions", "List, save, open or compare the numbered versions of a project and their exports. Versiones de un montaje.\n"
+         "Every export names the version it was made from; render_start version=N exports an older one again. "
+         "Keywords: versions, revision, compare, go back, which export, versiones, comparar, recuperar.", VersionsArgs, _ann(False, False, True), run_montage_versions),
+    Tool("montage_narrate", "Speak the caption of each shot and place the voice under it. Narrar un montaje.\n"
+         "The family's voice app makes the audio; shots grow when the voice needs more time (fit). A job. Keywords: narration, voice over, locución, voz en off, text to speech.",
+         NarrateArgs, _ann(False, False, False), run_narrate),
+    Tool("montage_send", "Send an export to Mercator as a post draft, or review stills to Daguerre as an album. Enviar un resultado.\n"
+         "Both keep the version they were made from, so the post links the exact film. action=projects lists where the files can live. "
+         "Keywords: publish, campaign, post draft, album, stills, enviar a Mercator, borrador de publicación, álbum.", MontageSendArgs, _ann(False, False, True), run_montage_send),
     Tool("job_status", "State and progress of a background job (or the active ones). Estado de tareas.\n"
          "Keywords: job, progress, render status.", JobArgs, _ann(True), run_job_status),
     Tool("job_cancel", "Cancel a background job (render, transcription, analysis). Cancelar tarea.\nKeywords: cancel, stop.",

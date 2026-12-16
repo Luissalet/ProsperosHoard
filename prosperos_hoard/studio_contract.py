@@ -21,3 +21,5 @@ TOOLS = [
           {'project':{'type':'string'},'timeline_id':{'type':'string'},'production':{'type':'string'}}, ['project','timeline_id']),
 ]
 NAMES = {item['name'] for item in TOOLS}
+# What another app hands over is worked on in Montaje: the module starts for it, so a delivery never fails because it was off.
+DELIVERIES = frozenset({'production_from_board', 'import_pose_strip', 'apply_style_revision', 'family_delivery_get'})

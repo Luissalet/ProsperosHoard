@@ -99,6 +99,18 @@ export const api = {
   sequencePrepare: (id) => request("POST", `/editing/api/projects/${e(id)}/sequence/prepare`),
   frameUrl: (id, t, width, stamp) => `/editing/api/projects/${e(id)}/frame?t=${Math.round(t)}&width=${Math.round(width)}&v=${stamp ?? ""}`,
 
+  // shots of a production, numbered versions and sending a result to another app
+  montage: (id) => request("GET", `/editing/api/projects/${e(id)}/montage`),
+  montageShot: (id, body) => request("POST", `/editing/api/projects/${e(id)}/montage/shot`, { body }),
+  montageNarrate: (id, body) => request("POST", `/editing/api/projects/${e(id)}/montage/narrate`, { body }),
+  montageSend: (id, body) => request("POST", `/editing/api/projects/${e(id)}/montage/send`, { body }),
+  versionSave: (id, label) => request("POST", `/editing/api/projects/${e(id)}/versions`, { body: { label } }),
+  versionOpen: (id, version) => request("POST", `/editing/api/projects/${e(id)}/versions/${version}`),
+  versionCompare: (id, version, other) => request("GET", `/editing/api/projects/${e(id)}/versions/${version}/compare`, { params: { other } }),
+  atlasProjects: () => request("GET", "/editing/api/atlas-projects"),
+  voices: () => request("GET", "/editing/api/voices"),
+  renderInfo: (id) => request("GET", `/editing/api/renders/${e(id)}`),
+
   // translated subtitles
   subtitles: (id) => request("GET", `/editing/api/projects/${e(id)}/subtitles`),
   subtitlesTranslate: (id, body) => request("POST", `/editing/api/projects/${e(id)}/subtitles/translate`, { body }),

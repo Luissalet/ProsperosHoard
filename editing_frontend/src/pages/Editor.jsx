@@ -22,12 +22,14 @@ import AssistantPanel from "../editor/panels/AssistantPanel.jsx";
 import CaptionsPanel from "../editor/panels/CaptionsPanel.jsx";
 import EffectsPanel from "../editor/panels/EffectsPanel.jsx";
 import MediaPanel from "../editor/panels/MediaPanel.jsx";
+import ShotsPanel from "../editor/panels/ShotsPanel.jsx";
 import TextPanel from "../editor/panels/TextPanel.jsx";
 import ToolsPanel from "../editor/panels/ToolsPanel.jsx";
 import TransitionsPanel from "../editor/panels/TransitionsPanel.jsx";
 
 const TABS = [
   { key: "media", icon: "film", label: "tab_media", C: MediaPanel },
+  { key: "shots", icon: "grid", label: "tab_shots", C: ShotsPanel },
   { key: "text", icon: "type", label: "tab_text", C: TextPanel },
   { key: "transitions", icon: "transition", label: "tab_transitions", C: TransitionsPanel },
   { key: "effects", icon: "effects", label: "tab_effects", C: EffectsPanel },
@@ -100,8 +102,9 @@ function EditorInner({ proj }) {
   const pb = useMemo(() => new Playback(), []);
   const [selection, setSelection] = useState({ ids: [], track: null });
   const [marks, setMarks] = useState({ in: null, out: null });
-  const [leftTab, setLeftTab] = useState("media");
-  const [mobilePanel, setMobilePanel] = useState("preview");
+  const arriving = /[?&](shot|version)=/.test(window.location.hash);   // a link to one shot or version of this production
+  const [leftTab, setLeftTab] = useState(arriving ? "shots" : "media");
+  const [mobilePanel, setMobilePanel] = useState(arriving ? "tools" : "preview");
   const [bottomTab, setBottomTab] = useState("timeline");
   const [exportOpen, setExportOpen] = useState(false);
   const [contactSheetOpen, setContactSheetOpen] = useState(false);

@@ -25,7 +25,9 @@
     ],
     "open": [
       {"uri": "hoard://prospero/project/{id}", "path": "/generation/?from=hoard#/p/{id}"},
-      {"uri": "hoard://prospero/production/{slug}", "path": "/generation/?from=hoard#/productions/{slug}"},
+      {"uri": "hoard://prospero/production/{id}", "locator": "shot:{key}", "path": "/family/production/{id}?shot={key}"},
+      {"uri": "hoard://prospero/production/{id}", "locator": "version:{n}", "path": "/family/production/{id}?version={n}"},
+      {"uri": "hoard://prospero/production/{id}", "path": "/family/production/{id}"},
       {"uri": "hoard://prospero/asset/{id}", "path": "/generation/?from=hoard#/asset/{id}"},
       {"uri": "hoard://prospero/character/{id}", "path": "/family/character/{id}"},
       {"uri": "hoard://prospero/space/{id}", "path": "/family/space/{id}"},
@@ -49,6 +51,11 @@
       "data_env": "PROSPERO_DATA_DIR",
       "token_env": "PROSPERO_TOKEN_FILE"
     },
+    "handoffs": [
+      {"v": 1, "tool": "production_from_board", "accepts": ["daguerre/board", "cicero/deck"], "result_kind": "production"},
+      {"v": 1, "tool": "import_pose_strip", "accepts": ["seurat/model"], "result_kind": "production"},
+      {"v": 1, "tool": "apply_style_revision", "accepts": ["vitruvius/project"], "result_kind": "production"}
+    ],
     "production": {
       "handoffs": [
         {"accepts": "scene-brief", "produces": ["concept-image"], "skill": "image-composition", "check": {"en": "Open the image and check the explicit continuity details in the brief.", "es": "Abre la imagen y comprueba los detalles de continuidad indicados en el expediente."},
@@ -124,6 +131,11 @@
     "independent demand-start modules",
     "edit plans as fingerprinted ffmpeg commands (plan, run, verify, delete)",
     "delete HTML motion compositions with every revision and render",
+    "boards of photos, slides or sprite poses as editable montages with captions and voice",
+    "replace one shot of a montage without moving the rest",
+    "numbered montage versions, comparison and which version each export shows",
+    "narrated montages from their captions",
+    "send an export to the publishing app with its version, or review stills to the photo library",
     "platform delivery verification (Shorts, Reels, TikTok, YouTube; EBU R128 loudness)",
     "video contact sheets",
     "ComfyUI workflow preflight (missing nodes and model files)",

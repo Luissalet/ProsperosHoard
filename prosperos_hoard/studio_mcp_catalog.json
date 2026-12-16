@@ -17929,6 +17929,20 @@
             "title": "Captions Dual",
             "type": "boolean"
           },
+          "version": {
+            "anyOf": [
+              {
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Export an older version (montage_versions) instead of the timeline as it is now.",
+            "title": "Version"
+          },
           "reason": {
             "type": "string",
             "minLength": 3,
@@ -17941,6 +17955,1024 @@
           "reason"
         ],
         "title": "RenderArgs",
+        "type": "object"
+      }
+    },
+    {
+      "name": "production_from_board",
+      "description": "Receive a board of ordered shots as an editable montage with captions and voice. Montaje desde un tablero.\nEach shot keeps its key: sending the board again after replacing a photo changes only that shot and makes a new numbered version; times, captions, other shots and hand edits stay. Same request_id = same receipt (family_delivery_get). Keywords: storyboard, board, shots, photos, slides, recibir tablero, planos, producción.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "draftSafeHint": true
+      },
+      "inputSchema": {
+        "$defs": {
+          "Asset": {
+            "properties": {
+              "file": {
+                "$ref": "#/$defs/Ref"
+              },
+              "mime": {
+                "title": "Mime",
+                "type": "string"
+              },
+              "sha256": {
+                "pattern": "^[0-9a-fA-F]{64}$",
+                "title": "Sha256",
+                "type": "string"
+              },
+              "size_bytes": {
+                "minimum": 1,
+                "title": "Size Bytes",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "file",
+              "mime",
+              "sha256",
+              "size_bytes"
+            ],
+            "title": "Asset",
+            "type": "object"
+          },
+          "BoardPayload": {
+            "properties": {
+              "shots": {
+                "items": {
+                  "$ref": "#/$defs/Shot"
+                },
+                "maxItems": 400,
+                "minItems": 1,
+                "title": "Shots",
+                "type": "array"
+              },
+              "frame_rate": {
+                "default": 25,
+                "maximum": 240.0,
+                "minimum": 1.0,
+                "title": "Frame Rate",
+                "type": "number"
+              },
+              "style": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Ref"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "title": {
+                "anyOf": [
+                  {
+                    "maxLength": 120,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Name of the production.",
+                "title": "Title"
+              },
+              "narration": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Asset"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "One voice file for the whole production, from the first shot."
+              },
+              "partial": {
+                "default": false,
+                "description": "Only some shots of the board were sent: they make a production of their own.",
+                "title": "Partial",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "shots"
+            ],
+            "title": "BoardPayload",
+            "type": "object"
+          },
+          "Ref": {
+            "properties": {
+              "uri": {
+                "maxLength": 2048,
+                "minLength": 1,
+                "title": "Uri",
+                "type": "string"
+              },
+              "revision": {
+                "maxLength": 200,
+                "minLength": 1,
+                "title": "Revision",
+                "type": "string"
+              },
+              "locator": {
+                "anyOf": [
+                  {
+                    "maxLength": 512,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Locator"
+              }
+            },
+            "required": [
+              "uri",
+              "revision"
+            ],
+            "title": "Ref",
+            "type": "object"
+          },
+          "Shot": {
+            "properties": {
+              "key": {
+                "description": "Stable identity of the shot in its board.",
+                "maxLength": 200,
+                "minLength": 1,
+                "title": "Key",
+                "type": "string"
+              },
+              "source": {
+                "$ref": "#/$defs/Ref"
+              },
+              "image": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Asset"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Picture or video of the shot."
+              },
+              "audio": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Asset"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Voice of the shot; it starts with it."
+              },
+              "caption": {
+                "anyOf": [
+                  {
+                    "maxLength": 2000,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Caption"
+              },
+              "name": {
+                "anyOf": [
+                  {
+                    "maxLength": 200,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Name"
+              },
+              "duration_ms": {
+                "maximum": 3600000,
+                "minimum": 20,
+                "title": "Duration Ms",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "key",
+              "source",
+              "duration_ms"
+            ],
+            "title": "Shot",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "v": {
+            "const": 1,
+            "default": 1,
+            "title": "V",
+            "type": "integer"
+          },
+          "request_id": {
+            "description": "Key of this delivery: repeating it returns the same result.",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Request Id",
+            "type": "string"
+          },
+          "flow_id": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Flow Id",
+            "type": "string"
+          },
+          "origin": {
+            "$ref": "#/$defs/Ref"
+          },
+          "scope": {
+            "title": "Scope",
+            "type": "object"
+          },
+          "project": {
+            "$ref": "#/$defs/Ref"
+          },
+          "payload": {
+            "$ref": "#/$defs/BoardPayload"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 300,
+            "description": "Required. Why you are making this change, in one sentence the person can read in the history (3-300 characters)."
+          }
+        },
+        "required": [
+          "request_id",
+          "flow_id",
+          "origin",
+          "project",
+          "payload",
+          "reason"
+        ],
+        "title": "BoardDeliveryArgs",
+        "type": "object"
+      }
+    },
+    {
+      "name": "import_pose_strip",
+      "description": "Put a strip of sprite poses on a montage, each with its own duration. Tira de poses al montaje.\nFrames are rectangles of the strip with duration_ms; they play in the order received, enlarged without smoothing. Without target they make a new project. Keywords: sprite sheet, pixel art, poses, frame duration, animación, fotogramas.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "draftSafeHint": true
+      },
+      "inputSchema": {
+        "$defs": {
+          "Asset": {
+            "properties": {
+              "file": {
+                "$ref": "#/$defs/Ref"
+              },
+              "mime": {
+                "title": "Mime",
+                "type": "string"
+              },
+              "sha256": {
+                "pattern": "^[0-9a-fA-F]{64}$",
+                "title": "Sha256",
+                "type": "string"
+              },
+              "size_bytes": {
+                "minimum": 1,
+                "title": "Size Bytes",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "file",
+              "mime",
+              "sha256",
+              "size_bytes"
+            ],
+            "title": "Asset",
+            "type": "object"
+          },
+          "Ref": {
+            "properties": {
+              "uri": {
+                "maxLength": 2048,
+                "minLength": 1,
+                "title": "Uri",
+                "type": "string"
+              },
+              "revision": {
+                "maxLength": 200,
+                "minLength": 1,
+                "title": "Revision",
+                "type": "string"
+              },
+              "locator": {
+                "anyOf": [
+                  {
+                    "maxLength": 512,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Locator"
+              }
+            },
+            "required": [
+              "uri",
+              "revision"
+            ],
+            "title": "Ref",
+            "type": "object"
+          },
+          "Sprite": {
+            "properties": {
+              "key": {
+                "maxLength": 160,
+                "minLength": 1,
+                "title": "Key",
+                "type": "string"
+              },
+              "x": {
+                "minimum": 0,
+                "title": "X",
+                "type": "integer"
+              },
+              "y": {
+                "minimum": 0,
+                "title": "Y",
+                "type": "integer"
+              },
+              "width": {
+                "minimum": 1,
+                "title": "Width",
+                "type": "integer"
+              },
+              "height": {
+                "minimum": 1,
+                "title": "Height",
+                "type": "integer"
+              },
+              "duration_ms": {
+                "maximum": 600000,
+                "minimum": 20,
+                "title": "Duration Ms",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "key",
+              "x",
+              "y",
+              "width",
+              "height",
+              "duration_ms"
+            ],
+            "title": "Sprite",
+            "type": "object"
+          },
+          "StripPayload": {
+            "properties": {
+              "strip": {
+                "$ref": "#/$defs/Asset"
+              },
+              "frames": {
+                "items": {
+                  "$ref": "#/$defs/Sprite"
+                },
+                "maxItems": 400,
+                "minItems": 1,
+                "title": "Frames",
+                "type": "array"
+              },
+              "target": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Ref"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Production that receives the poses at its end; without it they make a new one."
+              },
+              "title": {
+                "anyOf": [
+                  {
+                    "maxLength": 120,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Title"
+              },
+              "loops": {
+                "default": 1,
+                "description": "How many times the sequence plays.",
+                "maximum": 60,
+                "minimum": 1,
+                "title": "Loops",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "strip",
+              "frames"
+            ],
+            "title": "StripPayload",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "v": {
+            "const": 1,
+            "default": 1,
+            "title": "V",
+            "type": "integer"
+          },
+          "request_id": {
+            "description": "Key of this delivery: repeating it returns the same result.",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Request Id",
+            "type": "string"
+          },
+          "flow_id": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Flow Id",
+            "type": "string"
+          },
+          "origin": {
+            "$ref": "#/$defs/Ref"
+          },
+          "scope": {
+            "title": "Scope",
+            "type": "object"
+          },
+          "project": {
+            "$ref": "#/$defs/Ref"
+          },
+          "payload": {
+            "$ref": "#/$defs/StripPayload"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 300,
+            "description": "Required. Why you are making this change, in one sentence the person can read in the history (3-300 characters)."
+          }
+        },
+        "required": [
+          "request_id",
+          "flow_id",
+          "origin",
+          "project",
+          "payload",
+          "reason"
+        ],
+        "title": "StripDeliveryArgs",
+        "type": "object"
+      }
+    },
+    {
+      "name": "apply_style_revision",
+      "description": "Make a variant of a montage with the palette and typefaces of a design. Variante con otro estilo.\nThe montage it starts from is not changed; base_revision must be one of its versions. Keywords: style, palette, typeface, design, estilo, colores, tipografía.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "draftSafeHint": true
+      },
+      "inputSchema": {
+        "$defs": {
+          "Ref": {
+            "properties": {
+              "uri": {
+                "maxLength": 2048,
+                "minLength": 1,
+                "title": "Uri",
+                "type": "string"
+              },
+              "revision": {
+                "maxLength": 200,
+                "minLength": 1,
+                "title": "Revision",
+                "type": "string"
+              },
+              "locator": {
+                "anyOf": [
+                  {
+                    "maxLength": 512,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Locator"
+              }
+            },
+            "required": [
+              "uri",
+              "revision"
+            ],
+            "title": "Ref",
+            "type": "object"
+          },
+          "StylePayload": {
+            "properties": {
+              "target": {
+                "$ref": "#/$defs/Ref"
+              },
+              "palette": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 24,
+                "minItems": 1,
+                "title": "Palette",
+                "type": "array"
+              },
+              "typefaces": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 8,
+                "title": "Typefaces",
+                "type": "array"
+              },
+              "base_revision": {
+                "maxLength": 200,
+                "minLength": 1,
+                "title": "Base Revision",
+                "type": "string"
+              }
+            },
+            "required": [
+              "target",
+              "palette",
+              "base_revision"
+            ],
+            "title": "StylePayload",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "v": {
+            "const": 1,
+            "default": 1,
+            "title": "V",
+            "type": "integer"
+          },
+          "request_id": {
+            "description": "Key of this delivery: repeating it returns the same result.",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Request Id",
+            "type": "string"
+          },
+          "flow_id": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Flow Id",
+            "type": "string"
+          },
+          "origin": {
+            "$ref": "#/$defs/Ref"
+          },
+          "scope": {
+            "title": "Scope",
+            "type": "object"
+          },
+          "project": {
+            "$ref": "#/$defs/Ref"
+          },
+          "payload": {
+            "$ref": "#/$defs/StylePayload"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 300,
+            "description": "Required. Why you are making this change, in one sentence the person can read in the history (3-300 characters)."
+          }
+        },
+        "required": [
+          "request_id",
+          "flow_id",
+          "origin",
+          "project",
+          "payload",
+          "reason"
+        ],
+        "title": "StyleDeliveryArgs",
+        "type": "object"
+      }
+    },
+    {
+      "name": "family_delivery_get",
+      "description": "Recover the receipt of a delivery by its request ID. Consultar recibo de una entrega.\ndone, pending, failed or missing. Keywords: receipt, delivery, recibo, entrega.",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "properties": {
+          "request_id": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id"
+        ],
+        "title": "DeliveryGetArgs",
+        "type": "object"
+      }
+    },
+    {
+      "name": "montage_shots",
+      "description": "The shots of a montage with source, picture, caption, voice, versions and exports. Planos de un montaje.\nKeywords: shots, board, source, planos, versiones, which version, qué versión.",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "properties": {
+          "project": {
+            "description": "Project id (prj_...).",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Project",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project"
+        ],
+        "title": "MontageArgs",
+        "type": "object"
+      }
+    },
+    {
+      "name": "montage_shot_replace",
+      "description": "Change the picture or the caption of one shot; nothing else moves. Sustituir un plano.\nKeeps its time, the other shots and the other tracks, and makes a new numbered version. Keywords: replace shot, swap photo, cambiar foto, sustituir plano, versión.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "draftSafeHint": true
+      },
+      "inputSchema": {
+        "properties": {
+          "project": {
+            "description": "Project id (prj_...).",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Project",
+            "type": "string"
+          },
+          "shot": {
+            "description": "Shot key, or its 1-based position (montage_shots).",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Shot",
+            "type": "string"
+          },
+          "media": {
+            "default": "",
+            "description": "Library image or video that takes its place.",
+            "maxLength": 40,
+            "title": "Media",
+            "type": "string"
+          },
+          "path": {
+            "default": "",
+            "description": "Or a file the user named.",
+            "maxLength": 2000,
+            "title": "Path",
+            "type": "string"
+          },
+          "caption": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "New caption of the shot; empty removes it.",
+            "title": "Caption"
+          },
+          "expected_revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Fail if the project changed since this revision (rev).",
+            "title": "Expected Revision"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 300,
+            "description": "Required. Why you are making this change, in one sentence the person can read in the history (3-300 characters)."
+          }
+        },
+        "required": [
+          "project",
+          "shot",
+          "reason"
+        ],
+        "title": "ShotReplaceArgs",
+        "type": "object"
+      }
+    },
+    {
+      "name": "montage_versions",
+      "description": "List, save, open or compare the numbered versions of a project and their exports. Versiones de un montaje.\nEvery export names the version it was made from; render_start version=N exports an older one again. Keywords: versions, revision, compare, go back, which export, versiones, comparar, recuperar.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "draftSafeHint": true
+      },
+      "inputSchema": {
+        "properties": {
+          "project": {
+            "description": "Project id (prj_...).",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Project",
+            "type": "string"
+          },
+          "action": {
+            "default": "list",
+            "enum": [
+              "list",
+              "save",
+              "open",
+              "compare"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "open: the version to go back to; compare: the first one.",
+            "title": "Version"
+          },
+          "other": {
+            "anyOf": [
+              {
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "compare: the second version; empty = the timeline as it is now.",
+            "title": "Other"
+          },
+          "label": {
+            "default": "",
+            "description": "save: a name for this version.",
+            "maxLength": 200,
+            "title": "Label",
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 300,
+            "description": "Required. Why you are making this change, in one sentence the person can read in the history (3-300 characters)."
+          }
+        },
+        "required": [
+          "project",
+          "reason"
+        ],
+        "title": "VersionsArgs",
+        "type": "object"
+      }
+    },
+    {
+      "name": "montage_narrate",
+      "description": "Speak the caption of each shot and place the voice under it. Narrar un montaje.\nThe family's voice app makes the audio; shots grow when the voice needs more time (fit). A job. Keywords: narration, voice over, locución, voz en off, text to speech.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "draftSafeHint": true
+      },
+      "inputSchema": {
+        "properties": {
+          "project": {
+            "description": "Project id (prj_...).",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Project",
+            "type": "string"
+          },
+          "voice": {
+            "default": "",
+            "description": "Voice id or name of the voice app; empty = its default.",
+            "maxLength": 120,
+            "title": "Voice",
+            "type": "string"
+          },
+          "lang": {
+            "default": "",
+            "description": "Language of the captions (es, en...).",
+            "maxLength": 16,
+            "title": "Lang",
+            "type": "string"
+          },
+          "shots": {
+            "description": "Only these shots (key or position); empty = every shot with a caption.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 400,
+            "title": "Shots",
+            "type": "array"
+          },
+          "fit": {
+            "default": true,
+            "description": "Lengthen a shot when its voice lasts longer; false cuts the voice at the end of the shot.",
+            "title": "Fit",
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 300,
+            "description": "Required. Why you are making this change, in one sentence the person can read in the history (3-300 characters)."
+          }
+        },
+        "required": [
+          "project",
+          "reason"
+        ],
+        "title": "NarrateArgs",
+        "type": "object"
+      }
+    },
+    {
+      "name": "montage_send",
+      "description": "Send an export to Mercator as a post draft, or review stills to Daguerre as an album. Enviar un resultado.\nBoth keep the version they were made from, so the post links the exact film. action=projects lists where the files can live. Keywords: publish, campaign, post draft, album, stills, enviar a Mercator, borrador de publicación, álbum.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "properties": {
+          "project": {
+            "description": "Project id (prj_...).",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Project",
+            "type": "string"
+          },
+          "action": {
+            "default": "send",
+            "description": "projects: the Atlas projects that can keep the files; refresh: ask for the receipt again.",
+            "enum": [
+              "send",
+              "refresh",
+              "projects"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "target": {
+            "default": "mercator",
+            "description": "mercator: an export as a post draft; daguerre: one review still per shot as an album.",
+            "enum": [
+              "mercator",
+              "daguerre"
+            ],
+            "title": "Target",
+            "type": "string"
+          },
+          "render": {
+            "default": "",
+            "description": "mercator: the export to send (renders_list); empty = the newest.",
+            "maxLength": 40,
+            "title": "Render",
+            "type": "string"
+          },
+          "channel": {
+            "default": "",
+            "description": "mercator: where it will be published (youtube, instagram...).",
+            "maxLength": 60,
+            "title": "Channel",
+            "type": "string"
+          },
+          "caption": {
+            "default": "",
+            "maxLength": 4000,
+            "title": "Caption",
+            "type": "string"
+          },
+          "title": {
+            "default": "",
+            "maxLength": 120,
+            "title": "Title",
+            "type": "string"
+          },
+          "atlas_project": {
+            "anyOf": [
+              {
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "{uri, revision} of the Atlas project; empty = the one the production came with.",
+            "title": "Atlas Project"
+          },
+          "request_id": {
+            "default": "",
+            "description": "refresh: the send to ask about.",
+            "maxLength": 200,
+            "title": "Request Id",
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 300,
+            "description": "Required. Why you are making this change, in one sentence the person can read in the history (3-300 characters)."
+          }
+        },
+        "required": [
+          "project",
+          "reason"
+        ],
+        "title": "MontageSendArgs",
         "type": "object"
       }
     },

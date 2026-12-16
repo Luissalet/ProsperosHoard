@@ -1,5 +1,22 @@
 // UI strings. English is the default; an explicit saved language takes precedence.
 const es = {
+  // shots and versions
+  tab_shots: "Planos", sh_none: "Este montaje no viene de un tablero. Aquí están sus versiones y lo que se exportó de cada una.",
+  sh_go: "Ir al plano {n}", sh_replace: "Cambiar imagen", sh_replace_title: "Otra imagen para el plano {n}", sh_replace_help: "El plano conserva su tiempo y su subtítulo. Los demás no se mueven.",
+  sh_replaced: "Plano {n} cambiado: versión {v}.", sh_path: "Ruta de una imagen o un vídeo", sh_use_file: "Usar archivo", sh_no_pictures: "No hay imágenes con ese nombre.",
+  sh_caption: "Subtítulo del plano", sh_caption_edit: "Editar el subtítulo", sh_caption_add: "Añadir subtítulo", sh_changed_here: "Cambiado aquí", sh_gone: "Borrado del montaje",
+  sh_voice: "con voz", sh_voice_cut: "voz recortada", sh_no_open: "Esa aplicación no está disponible ahora.",
+  ver_title: "Versiones", ver_n: "Versión {n}", ver_current: "Abierta", ver_open: "Abrir", ver_opened: "Versión {n} abierta. Deshacer vuelve a la anterior.", ver_save: "Guardar versión",
+  ver_changed: "El montaje tiene cambios que aún no están en ninguna versión. Se guardan solos al exportar.", ver_none: "Cada exportación guarda la versión de la que sale.",
+  ver_changes: "Qué cambió", ver_same: "No hay diferencias.", ver_added: "nuevo", ver_removed: "quitado", ver_media: "«{a}» pasa a «{b}»", ver_text: "«{a}» pasa a «{b}»", ver_time: "{a} pasa a {b}",
+  ver_look: "aspecto", ver_unchanged: "{n} clips sin cambios", ver_exporting: "Exportando la versión {n}…", ver_of: "Versión {n} de {total}",
+  nar_title: "Narrar los subtítulos", nar_help: "Dice el subtítulo de cada plano y pone la voz debajo.", nar_voice: "Voz", nar_default: "La de siempre", nar_fit: "Alargar el plano si la voz dura más",
+  nar_go: "Crear la voz", nar_off: "La aplicación de voz está parada. Arráncala desde el Hub.",
+  send_mercator: "Enviar a Mercator", send_mercator_help: "Crea un borrador de publicación con este vídeo y la versión de la que sale.",
+  send_daguerre: "Álbum de revisión en Daguerre", send_daguerre_help: "Un fotograma por plano, en orden y con su instante.", send_title: "Título", send_channel: "Canal", send_caption: "Texto de la publicación",
+  send_other: "otro", send_project: "Proyecto", send_project_help: "Dónde se guardan los archivos.", send_go: "Enviar", send_sent: "Enviado.", send_failed_why: "No se ha podido enviar ({code}).",
+  send_done: "Entregado", send_pending: "En camino", send_failed: "Sin entregar",
+
   compress_title: "Comprimir vídeo", compress_help: "Crea un MP4 bajo el tamaño máximo. Conserva el original y la resolución; no cambia el volumen. Se usa la primera pista de audio.",
   compress_library: "Vídeo de la biblioteca", compress_pick: "Elige un vídeo o pega su ruta abajo…", compress_path: "Ruta del vídeo",
   compress_limit: "Tamaño máximo (MB)", compress_mb_help: "1 MB = 1.000.000 bytes. Se guarda junto al original con otro nombre.", compress_download: "Descargar MP4",
@@ -228,6 +245,23 @@ copied_n: "{n} clips copiados", copied_n_1: "1 clip copiado", pasted_n: "{n} cli
 };
 
 const en = {
+  // shots and versions
+  tab_shots: "Shots", sh_none: "This edit does not come from a board. Here are its versions and what was exported from each.",
+  sh_go: "Go to shot {n}", sh_replace: "Change picture", sh_replace_title: "Another picture for shot {n}", sh_replace_help: "The shot keeps its time and caption. The others do not move.",
+  sh_replaced: "Shot {n} changed: version {v}.", sh_path: "Path of an image or a video", sh_use_file: "Use file", sh_no_pictures: "No pictures with that name.",
+  sh_caption: "Caption of the shot", sh_caption_edit: "Edit the caption", sh_caption_add: "Add a caption", sh_changed_here: "Changed here", sh_gone: "Deleted from the edit",
+  sh_voice: "with voice", sh_voice_cut: "voice cut", sh_no_open: "That app is not available now.",
+  ver_title: "Versions", ver_n: "Version {n}", ver_current: "Open", ver_open: "Open", ver_opened: "Version {n} is open. Undo goes back.", ver_save: "Save version",
+  ver_changed: "The edit has changes no version holds yet. Exporting keeps them.", ver_none: "Every export keeps the version it was made from.",
+  ver_changes: "What changed", ver_same: "No differences.", ver_added: "new", ver_removed: "removed", ver_media: "“{a}” becomes “{b}”", ver_text: "“{a}” becomes “{b}”", ver_time: "{a} becomes {b}",
+  ver_look: "look", ver_unchanged: "{n} clips unchanged", ver_exporting: "Exporting version {n}…", ver_of: "Version {n} of {total}",
+  nar_title: "Speak the captions", nar_help: "Says the caption of each shot and puts the voice under it.", nar_voice: "Voice", nar_default: "The usual one", nar_fit: "Lengthen the shot when the voice lasts longer",
+  nar_go: "Make the voice", nar_off: "The voice app is stopped. Start it from the Hub.",
+  send_mercator: "Send to Mercator", send_mercator_help: "Makes a post draft with this video and the version it comes from.",
+  send_daguerre: "Review album in Daguerre", send_daguerre_help: "One frame per shot, in order and with its time.", send_title: "Title", send_channel: "Channel", send_caption: "Text of the post",
+  send_other: "other", send_project: "Project", send_project_help: "Where the files are kept.", send_go: "Send", send_sent: "Sent.", send_failed_why: "It could not be sent ({code}).",
+  send_done: "Delivered", send_pending: "On its way", send_failed: "Not delivered",
+
   compress_title: "Compress video", compress_help: "Create an MP4 under the maximum size. Keeps the original and picture size; volume is unchanged. Uses the first audio track.",
   compress_library: "Library video", compress_pick: "Choose a video or paste its path below…", compress_path: "Video path",
   compress_limit: "Maximum size (MB)", compress_mb_help: "1 MB = 1,000,000 bytes. Saved beside the original with a new name.", compress_download: "Download MP4",

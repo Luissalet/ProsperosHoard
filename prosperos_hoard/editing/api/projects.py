@@ -111,6 +111,7 @@ class RenderBody(BaseModel):
     reframe: str = "auto"
     captions_language: str = ""
     captions_dual: bool = False
+    version: Optional[int] = None
 
 
 class TranslateBody(BaseModel):
@@ -424,7 +425,7 @@ def render(request: Request, project_id: str, body: RenderBody):
     end = None if body.end in (None, "") else (parse_time(body.end) if isinstance(body.end, str) else int(body.end))
     return svc.start_render(project_id, preset=body.preset, start=start, end=end, filename=body.filename, folder=body.folder,
                             lufs=body.lufs, subtitles=body.subtitles, mode=body.mode, formats=body.formats or None, reframe=body.reframe,
-                            captions_language=body.captions_language, captions_dual=body.captions_dual)
+                            captions_language=body.captions_language, captions_dual=body.captions_dual, version=body.version)
 
 
 @router.get("/projects/{project_id}/plans")

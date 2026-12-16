@@ -65,9 +65,16 @@ def generation_item(store, kind, key):
     return None
 
 
+def sleeping_item(module, kind, key):
+    """Where an item lives while its module is off: that page offers to start it and then shows the item."""
+    section = {"generation": {"production": "productions", "project": "p", "asset": "asset"},
+               "editing": {"production": "p", "project": "p", "render": "render"}}[module].get(kind)
+    return Item("", f"/{module}/?from=hoard#/{section}/{quote(key, safe='')}") if section else None
+
+
 def editing_item(services, kind, key):
     prefix = "/editing/?from=hoard#/"
-    if kind == "project":
+    if kind in ("project", "production"):
         row = services.db.one("SELECT name FROM projects WHERE id = ?", (key,))
         return Item(row["name"], prefix + "p/" + quote(key, safe="")) if row else None
     if kind == "render":

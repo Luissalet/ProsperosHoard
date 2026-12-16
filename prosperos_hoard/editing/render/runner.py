@@ -18,10 +18,12 @@ from .. import media as media_store
 from .. import projects as project_store
 from ..analysis import audio as audio_an
 from .. import subtitles as subtitles_mod
+from .. import versions
+from ..board_montage import CAPTIONS
 from ..errors import Conflict, LumiereError
 from ..ops import delete_range
 from ..timeline import Project, clone, validate
-from ..util import clip, dumps, ms_to_tc, new_id, safe_filename
+from ..util import clip, dumps, ms_to_tc, new_id, safe_filename, sha256_file
 from . import compiler as C
 from . import formats as F
 from . import sequences
@@ -218,6 +220,8 @@ def render_event(info: dict[str, Any], job_id: str) -> dict[str, Any]:
         event["lufs"] = qc["integrated_lufs"]
     if info.get("variant"):
         event["variant"] = info["variant"]
+    if info.get("version"):
+        event.update(version=info["version"], revision=info["revision"], production=info["production"], sha256=info["sha256"])
     return event
 
 
@@ -251,7 +255,9 @@ def render_job(svc: "Services", ctx: "JobCtx") -> dict[str, Any]:
     spec = dict(EXPORTS[params.get("preset", "final")])
     if params.get("lufs", "default") != "default":
         spec["lufs"] = params.get("lufs")
-    p0 = project_store.doc(svc, pid)
+    number = params.get("version") or versions.pin(svc, pid)["version"]
+    p0 = versions.doc(svc, pid, number)
+    params = {**params, "version": number}
     look = project_store.media_lookup(svc)
     errors = [i for i in validate(p0, look) if i["level"] == "error"]
     if errors:
@@ -435,20 +441,27 @@ def _render_target(svc: "Services", ctx: "JobCtx", params: dict[str, Any], spec:
     qc = quality_check(svc, out_path, total, W if not audio_only else 0, H if not audio_only else 0, audio_only=audio_only,
                        gif=spec["container"] == "gif")
     qc.update(loud_info)
+    made_from = versions.get(svc, pid, params["version"])
     info = {"id": rid, "project": pid, "path": str(out_path), "bytes": out_path.stat().st_size, "duration_ms": total,
+            "version": made_from["version"], "revision": made_from["revision"], "production": made_from["ref"], "sha256": sha256_file(out_path),
             "duration": ms_to_tc(total), "width": W if not audio_only else 0, "height": H if not audio_only else 0, "preset": params.get("preset", "final"),
             "encoder": None if audio_only else encoder, "seconds": round(time.time() - t_start, 1), "qc": qc,
             "url": f"/api/renders/{rid}/file"}
     if tg.key:
         info.update({"variant": tg.key, "format": tg.label, "reframe": (tg.notes or {}).get("reframe"), "framing": tg.notes})
-    svc.db.execute("INSERT INTO renders(id, project_id, job_id, preset, mode, path, bytes, duration_ms, width, height, qc, created_ts, variant) "
-                   "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    svc.db.execute("INSERT INTO renders(id, project_id, job_id, preset, mode, path, bytes, duration_ms, width, height, qc, created_ts, variant, version, sha256) "
+                   "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                    (rid, pid, ctx.id, info["preset"], "final", str(out_path), info["bytes"], total, info["width"], info["height"], dumps(qc), time.time(),
-                    tg.key))
+                    tg.key, info["version"], info["sha256"]))
     lang = params.get("captions_language") or ""
     if params.get("subtitles") and p.captions.enabled and not lang:
         srt = out_path.with_suffix(".srt")
         srt.write_text(build_srt(p, rc.words_for), encoding="utf-8")
+        info["subtitles"] = str(srt)
+    written = next((t for t in p.tracks if t.kind == "text" and t.name == CAPTIONS and t.clips), None)
+    if params.get("subtitles") and written and not p.captions.enabled and not lang:
+        srt = out_path.with_suffix(".srt")
+        srt.write_text(title_subtitles(p, written.id, "srt"), encoding="utf-8")
         info["subtitles"] = str(srt)
     if params.get("subtitles") and lang and cue_lines is not None:
         code = subtitles_mod.resolve_language(lang)[0]
@@ -567,7 +580,8 @@ def copy_cut_job(svc: "Services", ctx: "JobCtx") -> dict[str, Any]:
     """Cut and join without re-encoding: every cut snaps back to the keyframe before it (the result can start up to a few
     frames early per cut). Seconds instead of minutes for long gameplay."""
     pid = ctx.params["project"]
-    p = project_store.doc(svc, pid)
+    made_from = versions.pin(svc, pid, ctx.params.get("version"))
+    p = versions.doc(svc, pid, made_from["version"])
     reasons = copy_cut_check(p)
     if reasons:
         raise LumiereError("This timeline needs a normal render: " + "; ".join(reasons) + ".", code="copy_not_possible")
@@ -603,11 +617,13 @@ def copy_cut_job(svc: "Services", ctx: "JobCtx") -> dict[str, Any]:
             n += 1
         ff.run(tools, ["-f", "concat", "-safe", "0", "-i", "parts.txt", "-c", "copy", "-map", "0", str(out_path)], cwd=work, handle=ctx.handle())
         probe = ff.summarize(ff.probe(tools, out_path), out_path)
-        svc.db.execute("INSERT INTO renders(id, project_id, job_id, preset, mode, path, bytes, duration_ms, width, height, qc, created_ts) "
-                       "VALUES (?, ?, ?, 'copy', 'copy', ?, ?, ?, ?, ?, ?, ?)",
+        digest = sha256_file(out_path)
+        svc.db.execute("INSERT INTO renders(id, project_id, job_id, preset, mode, path, bytes, duration_ms, width, height, qc, created_ts, version, sha256) "
+                       "VALUES (?, ?, ?, 'copy', 'copy', ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                        (rid, pid, ctx.id, str(out_path), out_path.stat().st_size, probe["duration_ms"], probe["width"], probe["height"],
-                        dumps({"ok": True, "snapped": snapped}), time.time()))
-        return {"id": rid, "path": str(out_path), "duration_ms": probe["duration_ms"], "snapped": snapped, "url": f"/api/renders/{rid}/file",
+                        dumps({"ok": True, "snapped": snapped}), time.time(), made_from["version"], digest))
+        return {"id": rid, "version": made_from["version"], "revision": made_from["revision"], "production": made_from["ref"], "sha256": digest,
+                "path": str(out_path), "duration_ms": probe["duration_ms"], "snapped": snapped, "url": f"/api/renders/{rid}/file",
                 "note": "Cuts start at the keyframe before each in point."}
     finally:
         shutil.rmtree(work, ignore_errors=True)
@@ -621,7 +637,8 @@ def renders_list(svc: "Services", project_id: Optional[str] = None, limit: int =
         out.append({"id": r["id"], "project": r["project_id"], "preset": r["preset"], "mode": r["mode"], "path": r["path"], "bytes": r["bytes"],
                     "duration_ms": r["duration_ms"], "width": r["width"], "height": r["height"], "qc": json.loads(r["qc"] or "{}"),
                     "exists": Path(r["path"]).exists(), "created_ts": r["created_ts"], "url": f"/api/renders/{r['id']}/file",
-                    "variant": r["variant"] or None, "job": r["job_id"]})
+                    "variant": r["variant"] or None, "job": r["job_id"], "version": r["version"], "sha256": r["sha256"],
+                    "ref": {"uri": f"hoard://lumiere/render/{r['id']}", "revision": r["sha256"] or str(int(r["created_ts"]))}})
     return out
 
 
