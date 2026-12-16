@@ -24,6 +24,14 @@ Call `studio_pixel_effect` or POST `/generation/api/pixel-effects` with `{"proje
 
 The ZIP contains `atlas.png`, `animation.png` (APNG), `frames/frame-NN.png` and `atlas.json`. Read `frames` in list order. Coordinates start at the top left, `frame` gives x, y, w and h in pixels, and `duration` is the frame time in milliseconds. Use nearest-neighbour scaling. Pass `recipe.params` with the project ID to repeat the effect. Each save creates a fresh asset.
 
+## Montages from a board and versions / Montajes desde un tablero y versiones
+
+`production_from_board` (Daguerre, Cicero), `import_pose_strip` (sprite poses, each with its `duration_ms`) and `apply_style_revision` (a variant with a design's palette and type) take a family delivery and answer `{status, request_id, result, outputs, details}`; `family_delivery_get` recovers the receipt. The editing module starts for them. `result.uri` is `hoard://prospero/production/<project>`, with `shot:<key>` or `version:<n>` as locator. A board that comes back with the same origin updates the same montage: only what the board changed is touched, so times, captions, other shots and hand edits stay. `payload.partial=true` makes a separate montage from some shots.
+
+`montage_shots` lists shots, sources, versions, exports and sends; `montage_shot_replace` changes one picture or caption; `montage_versions` lists, saves, opens or compares versions; `render_start version=<n>` exports an older one; `montage_narrate` speaks the captions through the voice app; `montage_send` hands an export to Mercator or one still per shot to Daguerre (`action=projects` lists the Atlas projects that can keep the files). Renders and `lumiere.render.done` carry `version`, `revision`, `sha256` and `production`.
+
+Limits: originals are read from Atlas by exact revision; a voice longer than its shot is cut unless `montage_narrate fit=true`; a shorter replacement video holds its last frame.
+
 ## Delivery walkthrough / Recorrido de entrega
 
 For direct HTTP integrations, check that GET `/editing/api/presets` reports `delivery_tour: true` before sending a tour. Earlier servers ignore this field and create an empty project. The editor and MCP client perform this check automatically.
