@@ -85,6 +85,36 @@ BUILTIN_STYLE_PRESETS = [
         negative="photorealistic, blurry lines, watermark, text",
         defaults=dict(checkpoint="sd_xl_base_1.0.safetensors", width=1024, height=1024, steps=28, cfg=7.0, sampler="euler_ancestral", scheduler="normal"),
     ),
+    # Two looks written for MOSS-Image, in the plain sentences it reads best;
+    # on "auto" they pick that engine when it is installed (defaults.engine).
+    dict(
+        name="Anime épico",
+        prompt_prefix="Modern anime key visual with an immense sense of scale.",
+        prompt_suffix=". Clean cel shading with crisp fine line art over a painterly hand-painted background, a huge saturated blue sky "
+                      "with towering sunlit white cumulus clouds, strong backlight with a thin rim of light on the edges, soft blue "
+                      "shadows, light haze between the depth planes, cool blue palette with one small warm accent, high contrast, "
+                      "cinematic lighting.",
+        negative="photorealistic, 3d render, flat empty background, text, logo",
+        defaults=dict(engine="moss_turbo", width=864, height=1536),
+        notes="Para ilustraciones anime con cielo enorme y fondo pintado. Escribe la escena con frases: quién está, dónde y qué hay detrás.",
+    ),
+    dict(
+        name="Siluetas colosales",
+        prompt_prefix="Modern anime key visual, vertical poster composition about scale: the main subject is small, seen from behind and "
+                      "standing in the lower centre of a wide empty foreground.",
+        # it says how the giants of the request are drawn; naming "colossal figures" of its own adds men behind the whales asked for
+        prompt_suffix=". The giants of this scene stand far behind the small subject, shoulder to shoulder across the middle of the "
+                      "picture, and there are no other giants; each one keeps the body and the outline of what it is. They are drawn as "
+                      "flat dark slate-blue silhouettes, backlit and almost featureless, with only their narrow eyes glowing white and "
+                      "the base of their bodies lost in low mist; the sun hides exactly behind the central one and outlines it with a "
+                      "thin rim of light. Above "
+                      "them an enormous saturated blue sky with towering sunlit white cumulus clouds. Clean cel shading, crisp fine line "
+                      "art, painterly background, cool blue palette with one small warm accent on the subject, high contrast.",
+        negative="photorealistic, 3d render, close-up, crowded foreground, text, logo",
+        defaults=dict(engine="moss_turbo", width=864, height=1536),
+        notes="Alguien pequeño de espaldas frente a figuras gigantes a contraluz. Di quién es, qué lleva, dónde pisa y qué cuatro o cinco "
+              "figuras se levantan detrás, cada una con su forma.",
+    ),
     dict(
         name="Pastel dream",
         prompt_prefix="soft pastel colour palette, dreamy diffused light, gentle gradients,",

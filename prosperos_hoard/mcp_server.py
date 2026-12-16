@@ -376,7 +376,7 @@ def studio_gpu_memory() -> dict[str, Any]:
 
     Use it when a render is slow or waits for VRAM: servers[] says which model each server keeps
     loaded and whether studio_service_stop may stop it; vram_needed_mb is each engine's estimate
-    (qwen21 ~12 GB). Tell the user what to stop instead of stopping a language model on your own.
+    (qwen21 ~12 GB, moss ~11 GB). Tell the user what to stop instead of stopping a language model on your own.
 
     Keywords: gpu memory, vram, what is loaded, slow render, memoria gpu, que hay cargado, vram libre
     """
@@ -461,7 +461,8 @@ def studio_project_brief(project: str, lang: str = "en") -> dict[str, Any]:
 @tool(_ro(destructiveHint=False, idempotentHint=False))
 def studio_create_project(name: str, brief: Optional[str] = None, image_engine: Optional[str] = None) -> dict[str, Any]:
     """Create a project (one production: a group, a single, a video). Returns its id, used as
-    `project` by every other tool. image_engine: "auto" (default) | "qwen21" | "flux" | "sdxl" - the
+    `project` by every other tool. image_engine: "auto" (default) | "moss" | "moss_turbo" | "qwen21" |
+    "qwen21_turbo" | "flux" | "sdxl" - the
     project's own default for studio_generate_image calls that do not pass their own engine/template
     (see studio_status for which one "auto" currently resolves to). Next: add the cast with studio_cast.
 
@@ -528,11 +529,18 @@ def studio_generate_image(
     as the img2img reference. Mentioned places and objects (studio_cast kind location/prop) with a
     reference image go in as numbered references on Qwen-Image 2.1 (use_element_references=false turns
     that off); with consistent=true a second character gets its own numbered reference too. style: a preset name ("Studio portrait", "Film still 35mm", "Anime cel",
-    "Pastel dream", "Neon night city", "Album art minimal"). aspect: 1:1, 9:16, 16:9, 2:3, 3:2, 4:5.
-    engine: "auto" (default, and the project's own setting when neither is given) | "qwen21" | "flux" | "sdxl" -
-    which image model family to use; "auto" picks Qwen-Image 2.1 when it is installed (best prompt
-    adherence, multi-reference identity, and in-image typography), else Flux schnell (fastest drafts),
-    else SDXL. Ignored once template names an exact one.
+    "Pastel dream", "Neon night city", "Album art minimal", "Anime épico", "Siluetas colosales"). aspect: 1:1, 9:16, 16:9, 2:3, 3:2, 4:5.
+    engine: "auto" (default, and the project's own setting when neither is given) | "moss" | "moss_turbo" |
+    "qwen21" | "qwen21_turbo" | "flux" | "sdxl" - which image model family to use; "auto" picks the engine
+    the style was made for (the anime styles use MOSS-Image), else Qwen-Image 2.1 when it is installed (best
+    prompt adherence, multi-reference identity, and in-image typography), else Flux schnell, else SDXL.
+    Ignored once template names an exact one.
+    Anime, illustration and painted scenes: engine="moss_turbo" (MOSS-Image in 8 steps) or "moss" (25 steps,
+    negative prompt). Write the whole scene in plain English sentences: subject, where it stands and how big
+    it is, what is behind, sky, foreground, light, palette. style="Anime épico" adds the look and
+    style="Siluetas colosales" also the composition (someone small from behind before backlit giants).
+    studio_prompt_from_image writes such a prompt from a reference picture. MOSS-Image draws from text only:
+    with references the render goes to "qwen21_turbo", which edits in 8 steps. Para ilustración anime usa moss_turbo y describe la escena con frases.
     template: an exact built-in name instead of letting engine choose one - qwen21_txt2img, qwen21_edit
     (needs reference_asset_id/reference_asset_ids), sdxl_txt2img, sdxl_img2img, sd15_txt2img (low VRAM),
     sdxl_hires, flux_schnell_txt2img, flux_kontext_edit (needs reference_asset_id), wan22_ti2v, or an
@@ -597,7 +605,7 @@ def studio_generate_image(
     "lens": "telephoto", "light": "rim_light", "composition": "rule_of_thirds"} (+ "move" for clip
     templates); their English terms are added to the prompt.
 
-    Keywords: generate image, txt2img, make a photo, draw, render a portrait, character consistency, same character, qwen, flux, image engine, generar imagen, crear foto, dibujar, hacer una foto, personaje consistente
+    Keywords: generate image, txt2img, make a photo, draw, render a portrait, character consistency, same character, qwen, moss, anime, illustration, key visual, wallpaper, flux, image engine, generar imagen, ilustración anime, fondo de pantalla, crear foto, dibujar, hacer una foto, personaje consistente
     """
     body = {
         "prompt": prompt, "style": style, "negative": negative, "aspect": aspect, "width": width,
@@ -1155,7 +1163,7 @@ def studio_board(project: str, action: str = "list", board_id: Optional[str] = N
 def studio_project_update(project: str, name: Optional[str] = None, brief: Optional[str] = None,
                           cover_asset_id: Optional[str] = None, image_engine: Optional[str] = None) -> dict[str, Any]:
     """Change a project's name, brief, cover image (an image asset id) or default image_engine
-    ("auto" | "qwen21" | "flux" | "sdxl"). Pass only what changes. Returns the project.
+    ("auto" | "moss" | "moss_turbo" | "qwen21" | "qwen21_turbo" | "flux" | "sdxl"). Pass only what changes. Returns the project.
 
     Keywords: rename project, project settings, cover image, image engine, renombrar proyecto, portada, motor de imagen
     """
@@ -2251,15 +2259,34 @@ def studio_spaces(
 
 
 @tool(_ro(readOnlyHint=True))
-def studio_prompt_enhance(text: str, kind: str = "image", project: Optional[str] = None) -> dict[str, Any]:
+def studio_prompt_enhance(text: str, kind: str = "image", project: Optional[str] = None, engine: Optional[str] = None,
+                          style: Optional[str] = None, aspect: Optional[str] = None) -> dict[str, Any]:
     """Improve a prompt with the local language model (keeps @Name and <imageN> tags) / mejorar prompt.
 
     kind: "image" | "video" | "music". With `project`, the mentioned cast's look and negative are given to
-    the model so it does not invent traits they lack (a face on a faceless design). Returns {"text"}.
+    the model so it does not invent traits they lack (a face on a faceless design). engine="moss" or
+    "moss_turbo" asks for the whole-scene description MOSS-Image reads best; style (with project) keeps the
+    rewrite inside the chosen preset; aspect ("9:16") makes the framing it writes fit the picture. Returns {"text"}.
 
     Keywords: enhance prompt, improve prompt, rewrite prompt, mejorar prompt, reescribir prompt
     """
-    return _call("POST", "/api/agent/studio_prompt_enhance", json={"text": text, "kind": kind, "project": project})
+    return _call("POST", "/api/agent/studio_prompt_enhance",
+                 json={"text": text, "kind": kind, "project": project, "engine": engine, "style": style, "aspect": aspect})
+
+
+@tool(_ro(readOnlyHint=True))
+def studio_prompt_from_image(asset_id: str, subject: Optional[str] = None) -> dict[str, Any]:
+    """Write a prompt that draws something else the way a picture is drawn / prompt a partir de una imagen.
+
+    The vision model reads the picture's framing, scale, light, palette and technique (never who is in it)
+    and describes a new scene made that way. subject: what the new picture shows ("a small robot and its
+    cat before five sleeping giants"); original figures are invented when it is empty. Import the picture
+    first (studio_import_asset). Pass the returned text to studio_generate_image(engine="moss_turbo") with
+    no style. Returns {"text", "asset_id", "vision"}.
+
+    Keywords: prompt from image, copy the style, same style, describe picture, style reference, copiar estilo, imagen de este estilo, describir imagen
+    """
+    return _call("POST", "/api/agent/studio_prompt_from_image", json={"asset_id": asset_id, "subject": subject})
 
 
 @tool(_ro(readOnlyHint=True))

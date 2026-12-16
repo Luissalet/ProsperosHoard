@@ -139,8 +139,9 @@ input, select, textarea { min-width: 0; max-width: 100%; }
 .gen-layout > .stack { display: contents; }
 .gen-layout > .stack > .card:first-child { grid-area: prompt; }
 .gen-layout > .stack > .card:nth-child(2) { grid-area: results; min-width: 0; }
-.gen-layout > aside { grid-area: params; position: static !important; min-width: 0; }
+.gen-layout > aside.stack { display: flex; flex-direction: column; grid-area: params; position: static !important; min-width: 0; }
 .gen-layout .card { padding: 16px; }
+.gen-layout .final-prompt { max-height: 150px; overflow: auto; }
 .gen-layout .grid-2, .gen-layout .params { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .gen-layout .field { min-width: 0; }
 .gen-layout .field > input, .gen-layout .field > select { width: 100%; max-width: 100%; }

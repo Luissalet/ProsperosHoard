@@ -40,6 +40,9 @@ DEFAULT_VRAM_ESTIMATES_MB = {
     "ace": 8000,
     "qwen21": 12000,
     "krea2": 15000,
+    # MOSS-Image int8 (5 GB) and its 9B text encoder (7 GB) load one after the
+    # other; measured on a 16 GB card at 864x1536
+    "moss": 11000,
     "esrgan": 2500,
     "birefnet": 3500,
     # Wan 2.2 14B i2v: two 14 GB fp8 experts loaded one at a time (ComfyUI

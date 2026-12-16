@@ -283,6 +283,7 @@ function SheetTab({ character, kit, onChanged }: {
           <select value={engine} onChange={(e) => setEngine(e.target.value)}>
             <option value="auto">{t("kitEngineAuto")}</option>
             <option value="qwen21">Qwen-Image 2.1</option>
+            <option value="qwen21_turbo">Qwen-Image 2.1 Turbo</option>
             <option value="flux">Flux Kontext</option>
           </select></label>
         <button className="btn primary" disabled={Boolean(busy) || views.length === 0} onClick={render} style={{ alignSelf: "flex-end" }}>

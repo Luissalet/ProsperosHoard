@@ -59,6 +59,26 @@ Check `summary.start_ms`, `end_ms`, `src_in_ms`, `src_out_ms`, `shots` and `audi
 * Sound is preserved by default. To use the video's first and only audio stream, add `args.audio_clip` with the ID of one plain, independent sound clip that spans the cue. The new sound uses the same source interval as the picture. The selected track retains its original sound on either side. Other tracks keep playing. Choose a clip without filters, fades, time changes or links and leave at least 40 ms on each side that remains.
 * One undo restores the picture, text and sound. No media file is overwritten.
 
+## MOSS-Image: anime, ilustración y escenas grandes
+
+Para un dibujo anime, un fondo de pantalla o una portada ilustrada usa
+`studio_generate_image(project=…, engine="moss_turbo", aspect="9:16", prompt=…)`. Son 8 pasos. `engine="moss"` son 25
+pasos con prompt negativo y tarda más del triple. `GET /api/image-engines` dice en `installed` y `missing` qué hay y qué falta.
+
+Escribe la escena entera en inglés y con frases: quién aparece, en qué parte del cuadro, de qué tamaño y con qué ropa; qué
+hay detrás y cuánto ocupa; cielo, primer término, luz, paleta y acento de color. Da el número exacto de figuras y una forma
+distinta a cada una. `studio_prompt_enhance(text, engine="moss_turbo", style=…, aspect="9:16", project=…)` hace esa ampliación.
+
+- `style="Anime épico"` añade el aspecto: sombreado plano, línea fina, fondo pintado, cielo enorme y contraluz.
+- `style="Siluetas colosales"` añade además la composición: alguien pequeño de espaldas ante figuras gigantes a contraluz.
+- Con el motor en `auto`, esos dos estilos eligen MOSS-Image Turbo si está instalado.
+- Para copiar el aspecto de una imagen, impórtala y llama a `studio_prompt_from_image(asset_id, subject="lo que debe salir")`.
+  Pasa el texto a `studio_generate_image` sin estilo.
+- MOSS-Image dibuja solo a partir de texto. Si la llamada trae referencias o `consistent=true`, el render pasa a
+  `qwen21_turbo` (8 pasos, hasta 10 referencias); `qwen21` es la versión de 25 pasos.
+
+For an anime or illustrated picture use `engine="moss_turbo"` and describe the whole scene in English sentences.
+
 ## Krea 2 Turbo
 
 Check `GET /api/image-engines` for `krea2.ready`, `krea2.missing` and `live`. Cached readiness can be stale.

@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import contextlib
+import io
 import json
 import logging
 import mimetypes
@@ -29,6 +30,8 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
+from PIL import Image
+
 from . import __version__
 from . import mv_planner
 from . import media_download, pixel_effects
@@ -37,6 +40,7 @@ from . import audio as audio_mod
 from . import charkit
 from . import charpack
 from . import clip_edit as clip_edit_mod
+from . import image_prompts
 from . import interpolate as interpolate_mod
 from . import character_keys, comfy_driver, engine, hub_piece, portrait, procutil, template_engines
 from . import qr_video, regional_edit
@@ -303,6 +307,14 @@ class EnhancePromptBody(BaseModel):
     text: str
     kind: str = "image"   # image | video | music
     project: Optional[str] = None  # its cast's looks keep the @Names as designed
+    engine: Optional[str] = None   # the image engine it is for: MOSS-Image gets a whole-scene description
+    style: Optional[str] = None    # the style preset chosen with it (needs project)
+    aspect: Optional[str] = Field(default=None, pattern=r"^\d{1,4}:\d{1,4}$")  # the picture's shape, so the framing written fits it
+
+
+class PromptFromImageBody(BaseModel):
+    asset_id: str
+    subject: Optional[str] = None  # what the new picture shows; original figures when empty
 
 
 class CanvasBody(BaseModel):
@@ -338,14 +350,14 @@ class DeleteProjectBody(BaseModel):
 class CreateProjectBody(BaseModel):
     name: str
     brief: Optional[str] = None
-    image_engine: Optional[str] = None  # "auto" (default) | "qwen21" | "flux" | "sdxl"
+    image_engine: Optional[str] = None  # "auto" (default) or another of engine.IMAGE_ENGINES
 
 
 class UpdateProjectBody(BaseModel):
     name: Optional[str] = None
     brief: Optional[str] = None
     cover_asset_id: Optional[str] = None
-    image_engine: Optional[str] = None  # "auto" | "qwen21" | "flux" | "sdxl" - see engine.IMAGE_ENGINES
+    image_engine: Optional[str] = None  # one of engine.IMAGE_ENGINES
 
 
 class CastBody(BaseModel):
@@ -409,7 +421,7 @@ class GenerateImageBody(BaseModel):
     driving_asset_id: Optional[str] = None
     driving_start_s: Optional[float] = None
     template_params: Optional[dict[str, Any]] = None  # the template's own knobs (see its params.json map)
-    engine: Optional[str] = None  # "auto" | "qwen21" | "flux" | "sdxl" - defaults to the project's
+    engine: Optional[str] = None  # one of engine.IMAGE_ENGINES; defaults to the project's, and on "auto" to the style's
     use_character_reference: bool = False
     # mentioned locations/props with a reference image go in as numbered
     # references (an edit) on engines that read several (Qwen-Image 2.1)
@@ -1736,8 +1748,10 @@ def create_app(data_dir: Path, static_dir: Optional[Path] = None, port: int = 88
             object_info = engine._object_info(backend, autostart=True)  # legacy backend autostart
         # an edit needs the engine's edit model (Kontext for Flux), not only its txt2img one
         is_edit_call = bool(body.consistent or body.reference_asset_id or any(body.reference_asset_ids or []))
-        engine_name = engine.resolve_image_engine(object_info, body.engine or proj.get("image_engine"),
-                                                  "edit" if is_edit_call else "txt2img")
+        image_op = "edit" if is_edit_call else "txt2img"
+        wanted_engine = engine.preferred_engine(store, project, None if body.template else body.style,
+                                                body.engine or proj.get("image_engine"), object_info or {}, image_op)
+        engine_name = engine.resolve_image_engine(object_info, wanted_engine, image_op)
         if body.template == "auto_clip":
             from .video_engines import catalog as video_catalog
             ready = video_catalog(backend, object_info)
@@ -1826,7 +1840,7 @@ def create_app(data_dir: Path, static_dir: Optional[Path] = None, port: int = 88
             character_keys.validate(store, project, body.template_params or {}, all_refs)
         reference = all_refs[0] if all_refs else None
         strength = body.strength
-        if template in ("qwen21_edit", "flux_kontext_edit"):
+        if template in ("qwen21_edit", "qwen21_turbo_edit", "flux_kontext_edit"):
             # these edits read the references through the text encoder and
             # sample a fresh latent: a partial denoise only turns the empty
             # canvas into noise, so an img2img strength never applies here
@@ -1863,14 +1877,15 @@ def create_app(data_dir: Path, static_dir: Optional[Path] = None, port: int = 88
             if adapters["triggers"]:
                 composed["positive_prompt"] = charkit.with_triggers(composed["positive_prompt"], adapters["triggers"])
         seed = body.seed if body.seed is not None else engine.random_seed()
+        template_family = engine.engine_family(engine.TEMPLATE_TO_ENGINE.get(template))
         params = {
             "prompt": body.prompt, "positive_prompt": composed["positive_prompt"], "negative_prompt": composed["negative_prompt"],
             "width": width, "height": height, "steps": body.steps, "cfg": body.cfg, "sampler": body.sampler,
             "scheduler": body.scheduler, "seed": seed, "count": body.count, "reference_asset_id": reference,
             "reference_asset_ids": all_refs or None,
             "strength": strength, "template": template,
-            "checkpoint": body.checkpoint or (body.model if engine.TEMPLATE_TO_ENGINE.get(template) != "qwen21" else None),
-            **({"unet_name": body.model} if body.model and engine.TEMPLATE_TO_ENGINE.get(template) == "qwen21" else {}),
+            "checkpoint": body.checkpoint or (body.model if template_family not in ("qwen21", "moss") else None),
+            **({"unet_name": body.model} if body.model and template_family in ("qwen21", "moss") else {}),
             "style": composed["style"], "style_defaults": composed["style_defaults"],
             "matched_characters": composed["matched_characters"],
             **({"matched_elements": composed["matched_elements"]} if composed.get("matched_elements") else {}),
@@ -2180,8 +2195,10 @@ def create_app(data_dir: Path, static_dir: Optional[Path] = None, port: int = 88
                 info = engine.object_info_live_or_cached(backend)
             except Exception:  # noqa: BLE001
                 info = {}
-        installed = {name: engine.resolve_image_engine(info, name) == name for name in ("qwen21", "flux", "sdxl")} \
-            if info else {"qwen21": False, "flux": False, "sdxl": True}
+        named = [name for name in engine.IMAGE_ENGINES if name != "auto"]
+        installed = {name: engine.resolve_image_engine(info, name) == name for name in named} \
+            if info else {name: name == "sdxl" for name in named}
+        missing = {name: engine.engine_missing(info or {}, name) for name in engine.FILE_CHECKED_ENGINES}
         default = "auto"
         if project:
             default = (store.get_project(project).get("image_engine") or "auto")
@@ -2194,7 +2211,8 @@ def create_app(data_dir: Path, static_dir: Optional[Path] = None, port: int = 88
         ckpts = files("CheckpointLoaderSimple", "ckpt_name")
         not_image = ("svd", "ace_step", "ace-step", "wan", "ltx", "stable_audio")
         models = {
-            "qwen21": [u for u in files("UNETLoader", "unet_name") if "qwen" in u.lower() and "edit" not in u.lower()],
+            "qwen21": [u for u in files("UNETLoader", "unet_name") if "qwen" in u.lower() and not any(k in u.lower() for k in ("edit", "turbo"))],
+            "moss": [u for u in files("UNETLoader", "unet_name") if "moss" in u.lower()],
             "flux": [c for c in ckpts if "flux" in c.lower()],
             "sdxl": [c for c in ckpts if "flux" not in c.lower() and not any(k in c.lower() for k in not_image)
                      and "v1-5" not in c.lower() and "sd15" not in c.lower() and "sd_1" not in c.lower()],
@@ -2203,9 +2221,10 @@ def create_app(data_dir: Path, static_dir: Optional[Path] = None, port: int = 88
         krea_missing = engine.krea_missing(info or {})
         return {"krea2": {"template": engine.KREA_TEMPLATE, "ready": not krea_missing, "missing": krea_missing},
                 "engines": list(engine.IMAGE_ENGINES), "auto_resolves_to": engine.resolve_image_engine(info or {}, "auto"),
-                "installed": installed, "project_default": default, "live": live,
+                "installed": installed, "missing": missing, "project_default": default, "live": live,
                 "templates": engine.ENGINE_TEMPLATES, "models": models,
-                "vram_mb": {"krea2": est.get("krea2"), "qwen21": est.get("qwen21"), "flux": est.get("flux"), "sdxl": est.get("sdxl"),
+                "vram_mb": {"krea2": est.get("krea2"), "qwen21": est.get("qwen21"), "qwen21_turbo": est.get("qwen21"),
+                            "moss": est.get("moss"), "moss_turbo": est.get("moss"), "flux": est.get("flux"), "sdxl": est.get("sdxl"),
                             "sd15": est.get("sd15"), "kontext": est.get("kontext")}}
 
     @app.get("/api/backend/memory")
@@ -4560,9 +4579,6 @@ def create_app(data_dir: Path, static_dir: Optional[Path] = None, port: int = 88
         text = body.text.strip()
         if not text:
             raise engine.EngineError("empty_prompt", "write something to improve first")
-        what = {"image": "a still image (subject, setting, framing, lens, light, colour)",
-                "video": "a short video clip (subject, action, camera move, light; one continuous shot)",
-                "music": "a song for a music model (genre, tempo, instruments, voice, mood, as comma-separated tags)"}.get(body.kind, "an image")
         cast = ""
         if body.project:
             # the mentioned cast as designed, so the rewrite does not invent a face on a faceless design
@@ -4576,16 +4592,43 @@ def create_app(data_dir: Path, static_dir: Optional[Path] = None, port: int = 88
             if lines:
                 cast = ("\n\nThe @names are designed like this; describe them only with these traits and never add "
                         "features they lack:\n" + "\n".join(lines))
-        messages = [{"role": "system", "content": "You rewrite prompts for local image, video and music models. Answer with the "
-                                                  "improved prompt only, in English, one paragraph, no quotes, no preamble."},
-                    {"role": "user", "content": f"Improve this prompt for {what}. Keep every name written as @Name and every "
-                                                f"<imageN> tag exactly as it is; keep the idea, add concrete visual detail "
-                                                f"about the scene, camera and light.{cast}\n\n{text}"}]
+        look = ""
+        if body.style and body.project:
+            card = engine._find_style(store, body.project, body.style)
+            look = " ".join(x.strip(" ,") for x in (card.get("prompt_prefix"), card.get("prompt_suffix")) if x and x.strip(" ,"))
+        family = engine.engine_family(body.engine)
+        messages = image_prompts.rewrite_messages(text, body.kind, cast, family, look, body.aspect)
         # a rewrite needs no reasoning: a thinking model would spend the budget thinking and answer nothing
-        out = studio.chat(messages, 600, 0.6, effort="off").strip().strip('"')
+        out = image_prompts.clean(studio.chat(messages, 900 if family == "moss" else 600, 0.6, effort="off"))
         if not out:
             raise engine.EngineError("empty_answer", "the local model gave no answer: try again or use another model")
         return {"text": out}
+
+    def op_prompt_from_image(body: PromptFromImageBody) -> dict[str, Any]:
+        """A prompt that draws something else the way a picture is drawn: its framing, light, palette and technique."""
+        asset = store.get_asset(body.asset_id)
+        if asset["kind"] != "image":
+            raise engine.EngineError("reference_not_image", f"asset {asset['id']} is {asset['kind']}, not an image")
+        ask, name = vision_for_qa(max_tokens=900)
+        if ask is None:
+            raise engine.EngineError("vision_unavailable", "reading a picture's look needs a vision model and none is running")
+        with Image.open(store.data_dir / asset["file_path"]) as img:
+            img = img.convert("RGB")
+            img.thumbnail((1280, 1280))
+            buf = io.BytesIO()
+            img.save(buf, "JPEG", quality=90)
+        text = image_prompts.clean(ask([buf.getvalue()], image_prompts.look_request(body.subject)))
+        if not text:
+            raise engine.EngineError("empty_answer", "the vision model gave no answer: try again or use another model")
+        return {"text": text[:3900], "asset_id": asset["id"], "vision": name}
+
+    @app.post("/api/prompt/from-image")
+    def prompt_from_image(body: PromptFromImageBody):
+        return op_prompt_from_image(body)
+
+    @app.post("/api/agent/studio_prompt_from_image")
+    def agent_prompt_from_image(body: PromptFromImageBody):
+        return agent("studio_prompt_from_image", body.asset_id, lambda: op_prompt_from_image(body))
 
     @app.post("/api/prompt/enhance")
     def enhance_prompt(body: EnhancePromptBody):
@@ -7208,7 +7251,7 @@ def create_app(data_dir: Path, static_dir: Optional[Path] = None, port: int = 88
                                                "models": [m.get("name") for m in x["models"]] or None,
                                                "held_mb": x["held_mb"], "stoppable": x["stoppable"]}.items() if v not in (None, [])}
                             for x in mem["services"]],
-                "vram_needed_mb": {k: v for k, v in mem["vram_estimates_mb"].items() if k in ("qwen21", "flux", "sdxl", "wan", "ace")},
+                "vram_needed_mb": {k: v for k, v in mem["vram_estimates_mb"].items() if k in ("qwen21", "moss", "flux", "sdxl", "wan", "ace")},
             }
         return agent("studio_gpu_memory", "", run)
 

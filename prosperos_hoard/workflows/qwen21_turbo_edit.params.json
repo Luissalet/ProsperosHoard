@@ -1,0 +1,51 @@
+{
+  "template": "qwen21_turbo_edit",
+  "kind": "image",
+  "vram_class": "qwen21",
+  "arch": "qwen_image",
+  "map": {
+    "positive_prompt": "4.prompt",
+    "negative_prompt": "4.negative_prompt",
+    "resolution": "4.resolution",
+    "width": "5.width",
+    "height": "5.height",
+    "batch_size": "5.batch_size",
+    "seed": "8.noise_seed",
+    "cfg": "7.cfg",
+    "sampler": "9.sampler_name",
+    "unet_name": "1.unet_name",
+    "clip_name": "2.clip_name",
+    "vae_name": "3.vae_name",
+    "custom_size": "14.switch"
+  },
+  "output_node": "13",
+  "model_params": [
+    "unet_name",
+    "clip_name",
+    "vae_name"
+  ],
+  "fixed_steps": 8,
+  "requires_reference": true,
+  "reference_group": {
+    "encode_node": "4",
+    "prefix": "images.image_",
+    "nodes": [
+      "20"
+    ],
+    "min": 1,
+    "max": 10
+  },
+  "defaults": {
+    "denoise": 1,
+    "width": 1024,
+    "height": 1024,
+    "steps": 8,
+    "cfg": 1,
+    "sampler": "euler",
+    "scheduler": "manual_sigmas",
+    "resolution": 1024,
+    "negative_prompt": "",
+    "custom_size": false
+  },
+  "notes": "Qwen-Image 2.1 Turbo (int8), edit with up to 10 references in 8 steps: <image1> is the picture being edited, the rest follow in order. custom_size false sizes the canvas from <image1>; true uses width and height."
+}

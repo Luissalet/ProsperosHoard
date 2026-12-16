@@ -35,7 +35,7 @@ MAX_JSON_DEPTH = 12
 
 OUTPUT_CLASSES = {"SaveImage": "image", "SaveImageAdvanced": "image", "SaveAnimatedWEBP": "video",
                   "VHS_VideoCombine": "video", "SaveVideo": "video", "SaveAudioMP3": "audio", "SaveAudio": "audio"}
-VRAM_CLASSES = ("sdxl", "sd15", "svd", "flux", "kontext", "wan", "ace", "qwen21", "esrgan", "birefnet")
+VRAM_CLASSES = ("sdxl", "sd15", "svd", "flux", "kontext", "wan", "ace", "qwen21", "moss", "esrgan", "birefnet")
 
 # Inputs we know how to recognise when importing a custom workflow, and the
 # friendly parameter each maps to. Text-encoder prompts are resolved to
@@ -273,7 +273,7 @@ def _vram_class_for(workflow: dict[str, Any]) -> Optional[str]:
         for key in ("unet_name", "ckpt_name"):
             if isinstance(inputs.get(key), str):
                 names.append(inputs[key].lower())
-    for tag, vram_class in (("kontext", "kontext"), ("wan", "wan"), ("qwen", "qwen21"), ("flux", "flux"),
+    for tag, vram_class in (("moss_image", "moss"), ("kontext", "kontext"), ("wan", "wan"), ("qwen", "qwen21"), ("flux", "flux"),
                             ("ace_step", "ace"), ("svd", "svd")):
         if any(tag in name for name in names):
             return vram_class
@@ -801,7 +801,8 @@ MODEL_LOADERS = ("UNETLoader", "CheckpointLoaderSimple", "CheckpointLoader", "Un
 # the same one (a Qwen-Image LoRA does nothing useful on Flux).
 TEMPLATE_ARCH = {
     "qwen21_txt2img": "qwen_image", "qwen21_edit": "qwen_image", "qwen21_depth": "qwen_image",
-    "qwen21_character_key": "qwen_image",
+    "qwen21_character_key": "qwen_image", "qwen21_turbo_txt2img": "qwen_image", "qwen21_turbo_edit": "qwen_image",
+    "moss_txt2img": "moss_image", "moss_turbo_txt2img": "moss_image",
     "flux_schnell_txt2img": "flux1", "flux_kontext_edit": "flux1",
     "sdxl_txt2img": "sdxl", "sdxl_img2img": "sdxl", "sdxl_inpaint": "sdxl", "sdxl_hires": "sdxl",
     "sd15_txt2img": "sd15", "wan22_ti2v": "wan22_5b",

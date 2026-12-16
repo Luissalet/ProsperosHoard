@@ -72,7 +72,8 @@ SHEET_VIEWS: dict[str, str] = {
 DEFAULT_SHEET = ["front", "three_quarter", "profile", "back", "closeup", "happy", "scared", "action"]
 
 # engine name (engine.ENGINE_TEMPLATES) -> adapter architecture
-ENGINE_ARCH = {"qwen21": "qwen_image", "flux": "flux1", "sdxl": "sdxl"}
+ENGINE_ARCH = {"qwen21": "qwen_image", "qwen21_turbo": "qwen_image", "flux": "flux1", "sdxl": "sdxl",
+               "moss": "moss_image", "moss_turbo": "moss_image"}
 
 
 # ------------------------------------------------------------------ kit --
@@ -300,7 +301,7 @@ def with_triggers(prompt: str, triggers: list[str]) -> str:
 
 def sheet_instruction(view: str, engine_name: str) -> str:
     phrase = SHEET_VIEWS[view]
-    if engine_name == "qwen21":
+    if engine_name in ("qwen21", "qwen21_turbo"):
         return (f"Keep the character from <image1> exactly the same (face, hair, silhouette, colours, outfit, props); "
                 f"redraw them {phrase}")
     return (f"the same character from the reference image, with exactly the same design, proportions, colours, outfit "
@@ -360,7 +361,7 @@ def sheet_job(store: Store, backend: Backend, job: dict[str, Any], progress) -> 
     if not canonical:
         raise engine.EngineError("no_canonical", f"{char['name']} has no canonical image to draw the sheet from")
     object_info = engine._object_info(backend)
-    engine_name = engine.resolve_image_engine(object_info, requested_engine)
+    engine_name = engine.resolve_image_engine(object_info, requested_engine, "edit")
     if engine_name == "sdxl":
         raise engine.EngineError("sheet_needs_edit_engine",
                                  "the model sheet needs an edit engine that keeps identity (Qwen-Image 2.1 or Flux "
@@ -423,7 +424,7 @@ def sheet_job(store: Store, backend: Backend, job: dict[str, Any], progress) -> 
             values["loras"] = adapters["loras"]
         if params.get("width") and params.get("height"):
             values["width"], values["height"] = int(params["width"]), int(params["height"])
-            if template == "qwen21_edit":
+            if template in engine.QWEN_EDIT_TEMPLATES:
                 values["custom_size"] = True
         elif spec.get("size_from_reference"):
             ref = store.get_asset(canonical)

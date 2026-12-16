@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Box, Columns2, Dices, ImagePlus, Loader2, Lock, LockOpen, MapPin, Upload, Wand2, X } from "lucide-react";
-import { api, fileUrl, thumbUrl, type AppInput, type Asset, type Character, type Composed, type Job, type WorkflowSpec } from "../api";
+import { Box, Columns2, Dices, ImagePlus, Loader2, Lock, LockOpen, MapPin, Palette, Upload, Wand2, X } from "lucide-react";
+import { api, ENGINE_NAMES, fileUrl, thumbUrl, type AppInput, type Asset, type Character, type Composed, type Job, type WorkflowSpec } from "../api";
 import { useT } from "../i18n";
 import { AssetPicker, AssetTile, Empty, JobState, Progress, useApp, useAsync, useDebounced } from "../components/ui";
 import { EngineBar } from "./EngineBar";
@@ -12,17 +12,30 @@ import { Trash2 } from "lucide-react";
 const ASPECTS: Record<string, [number, number]> = {
   "1:1": [1024, 1024], "4:5": [896, 1120], "2:3": [832, 1216], "9:16": [768, 1344], "3:2": [1216, 832], "16:9": [1344, 768],
 };
+const nearestAspect = (ratio: number) => Object.keys(ASPECTS).reduce((best, k) =>
+  Math.abs(Math.log(ASPECTS[k][0] / ASPECTS[k][1] / ratio)) < Math.abs(Math.log(ASPECTS[best][0] / ASPECTS[best][1] / ratio)) ? k : best, "1:1");
+// Engines that draw well above one megapixel, and the sizes offered for them.
+const BIG_ENGINES = new Set(["moss", "moss_turbo", "qwen21", "qwen21_turbo", "krea2"]);
+const MEGAPIXELS = [1, 1.5, 2];
+function sized([w, h]: [number, number], megapixels: number): [number, number] {
+  if (megapixels <= 1) return [w, h];
+  const k = Math.sqrt((megapixels * 1024 * 1024) / (w * h));
+  return [Math.min(2048, Math.round((w * k) / 16) * 16), Math.min(2048, Math.round((h * k) / 16) * 16)];
+}
 // What each engine's own template uses when a field is left empty (shown as
 // placeholders; nothing is sent unless you type a value).
 const ENGINE_DEFAULTS: Record<string, { steps: number; cfg: number; sampler: string; scheduler: string }> = {
+  moss: { steps: 25, cfg: 2.5, sampler: "er_sde", scheduler: "simple" },
+  moss_turbo: { steps: 8, cfg: 1, sampler: "euler", scheduler: "simple" },
   qwen21: { steps: 25, cfg: 1, sampler: "euler", scheduler: "simple" },
+  qwen21_turbo: { steps: 8, cfg: 1, sampler: "euler", scheduler: "simple" },
   flux: { steps: 4, cfg: 1, sampler: "euler", scheduler: "simple" },
   sdxl: { steps: 30, cfg: 6.5, sampler: "dpmpp_2m", scheduler: "karras" },
   krea2: { steps: 8, cfg: 1, sampler: "euler", scheduler: "simple" },
   sd15: { steps: 30, cfg: 6.5, sampler: "dpmpp_2m", scheduler: "karras" },
 };
-const ENGINE_LABELS: Record<string, string> = { qwen21: "Qwen-Image 2.1", flux: "FLUX.1", sdxl: "SDXL", sd15: "SD 1.5", krea2: "Krea 2 Turbo" };
-const MAX_REFS: Record<string, number> = { qwen21: 10, flux: 1, sdxl: 1, sd15: 0, krea2: 0, custom: 1 };
+const ENGINE_LABELS: Record<string, string> = { ...ENGINE_NAMES, flux: "FLUX.1", sd15: "SD 1.5", krea2: "Krea 2 Turbo" };
+const MAX_REFS: Record<string, number> = { moss: 10, moss_turbo: 10, qwen21: 10, qwen21_turbo: 10, flux: 1, sdxl: 1, sd15: 0, krea2: 0, custom: 1 };
 // an app's inputs the page already has its own control for (prompt, negative,
 // seed, size, pictures and clips), so the app form leaves them out
 const APP_SKIP_KEYS = new Set(["positive_prompt", "negative_prompt", "seed", "width", "height", "reference_asset_id",
@@ -81,7 +94,7 @@ function writeSession(key: string, value: string) {
   try { sessionStorage.setItem(key, value); } catch { /* storage disabled */ }
 }
 
-const SAMPLERS = ["euler", "dpmpp_2m", "dpmpp_2m_sde", "euler_ancestral", "dpmpp_sde", "heun", "uni_pc", "ddim"];
+const SAMPLERS = ["euler", "er_sde", "dpmpp_2m", "dpmpp_2m_sde", "euler_ancestral", "dpmpp_sde", "heun", "uni_pc", "ddim"];
 const SCHEDULERS = ["simple", "karras", "normal", "exponential", "sgm_uniform"];
 
 function highlight(text: string, names: string[], fragments: string[]) {
@@ -122,6 +135,10 @@ export function GenerateView({ onAnimate }: { onAnimate?: (asset: Asset) => void
   // "ref" = an edit keeps the canvas of <image1> (nothing sent, the template
   // sizes it from the first reference); any ratio forces that exact size
   const [aspect, setAspect] = useState("1:1");
+  const [megapixels, setMegapixels] = useState(1);
+  // reading a picture's look: choosing it, then waiting for the vision model
+  const [lookPicking, setLookPicking] = useState(false);
+  const [lookBusy, setLookBusy] = useState(false);
   // empty = the engine template's own value
   const [steps, setSteps] = useState("");
   const [cfg, setCfg] = useState("");
@@ -185,11 +202,18 @@ export function GenerateView({ onAnimate }: { onAnimate?: (asset: Asset) => void
   }, [engines.data, engineSel]);
   const sel = engineSel || "auto";
   const customTemplate = sel.startsWith("tmpl:") ? sel.slice(5) : null;
+  // on "auto" a style can bring the engine it was made for (the server does the same)
+  const styleEngine = String(styles.data?.items.find((s) => s.id === style)?.defaults.engine || "");
+  const autoEngine = styleEngine && !refs.length && !useCharRef && engines.data?.installed[styleEngine]
+    ? styleEngine : engines.data?.auto_resolves_to || "qwen21";
   // the engine this render really gets ("custom" = an imported workflow)
   const krea = customTemplate === "krea2_turbo_txt2img";
   const kreaUnavailable = krea && !engines.data?.krea2?.ready;
   const resolved = krea ? "krea2" : customTemplate ? (customTemplate === "sd15_txt2img" ? "sd15" : "custom")
-    : sel === "auto" ? (engines.data?.auto_resolves_to || "qwen21") : sel;
+    : sel === "auto" ? autoEngine
+    // MOSS-Image draws from text: with references the server edits with Qwen-Image 2.1
+    : (sel === "moss" || sel === "moss_turbo") && (refs.length > 0 || useCharRef) ? (engines.data?.installed.qwen21_turbo ? "qwen21_turbo" : "qwen21")
+    : sel;
   const sdLike = resolved === "sdxl" || resolved === "sd15" || resolved === "custom";
   // an imported workflow app: its own form, and as many pictures as it has image inputs
   const customApp = customTemplate ? (workflows.data?.custom || []).find((w) => w.template === customTemplate) : undefined;
@@ -199,6 +223,8 @@ export function GenerateView({ onAnimate }: { onAnimate?: (asset: Asset) => void
   const defaults = ENGINE_DEFAULTS[resolved] || ENGINE_DEFAULTS.sdxl;
   const referencesOverflow = refs.length > maxRefs;
   const refSized = !sdLike && refs.length > 0;
+  const bigEngine = BIG_ENGINES.has(resolved);
+  const [outW, outH] = sized(ASPECTS[aspect] || ASPECTS["1:1"], bigEngine ? megapixels : 1);
   useEffect(() => {
     if (!dPrompt.trim()) { setComposed(null); return; }
     api.compose(pid, dPrompt, krea ? "" : dNegative, krea ? null : style || null, { engine: resolved, references: refs.length })
@@ -218,8 +244,11 @@ export function GenerateView({ onAnimate }: { onAnimate?: (asset: Asset) => void
   // a style preset is tuned for SDXL: its sampler settings only fill the panel there
   useEffect(() => {
     const preset = styles.data?.items.find((s) => s.id === style);
-    if (!preset || !sdLike) return;
+    if (!preset) return;
     const d = preset.defaults;
+    // a style composed for one shape (a vertical poster) brings it along
+    if (d.engine && d.width && d.height && !refs.length) setAspect(nearestAspect(Number(d.width) / Number(d.height)));
+    if (!sdLike) return;
     if (d.steps) setSteps(String(d.steps));
     if (d.cfg) setCfg(String(d.cfg));
     if (d.sampler) setSampler(String(d.sampler));
@@ -300,7 +329,7 @@ export function GenerateView({ onAnimate }: { onAnimate?: (asset: Asset) => void
       prompt: effectivePrompt, negative: krea ? null : negative || null, style: krea ? null : style || null, seed, count,
     };
     if (aspect !== "ref" || !refSized) {
-      const [w, h] = ASPECTS[aspect] || ASPECTS["1:1"];
+      const [w, h] = sized(ASPECTS[aspect] || ASPECTS["1:1"], bigEngine ? megapixels : 1);
       body.width = w;
       body.height = h;
     }
@@ -359,6 +388,21 @@ export function GenerateView({ onAnimate }: { onAnimate?: (asset: Asset) => void
     if (refs.length >= maxRefs && maxRefs > 1) { app.toast(lang === "es" ? "Has llegado al límite de referencias de este motor." : "This engine's reference limit is reached.", "bad"); return; }
     setRefs((cur) => cur.some((x) => x.id === a.id) ? cur : maxRefs <= 1 ? [a] : [...cur, a].slice(0, maxRefs));
   };
+  const copyLook = async (a: Asset) => {
+    if (a.kind !== "image") return;
+    setLookBusy(true);
+    try {
+      const r = await api.promptFromImage(a.id, prompt.trim() || undefined);
+      setPrompt(r.text);
+      // the prompt already carries the look: a preset on top would fight it
+      setStyle("");
+      const now = await api.imageEngines(pid);  // the list may still have been loading when the picture was chosen
+      if (now.installed.moss_turbo) setEngineSel((cur) => (!cur || cur === "auto" ? "moss_turbo" : cur));
+      const ratio = a.width && a.height ? a.width / a.height : 0;
+      if (ratio) setAspect(nearestAspect(ratio));
+      app.toast(t("lookDone"), "ok");
+    } catch (e) { app.toast((e as Error).message, "bad"); } finally { setLookBusy(false); }
+  };
   const engineLine = [
     ENGINE_LABELS[resolved] || customTemplate || resolved,
     refs.length ? (sdLike ? t("genModeImg2img") : t("genModeEdit", { n: refs.length })) : useCharRef && !krea && !sdLike ? t("genModeConsistent") : t("genModeTxt2img"),
@@ -382,7 +426,7 @@ export function GenerateView({ onAnimate }: { onAnimate?: (asset: Asset) => void
         </div>
       </div>
       <div style={{ marginBottom: 14 }}>
-        <EngineBar sel={sel} setSel={setEngineSel} model={model} setModel={setModel} resolved={resolved}
+        <EngineBar sel={sel} setSel={setEngineSel} model={model} setModel={setModel} resolved={resolved} autoEngine={autoEngine}
           customs={customs} engines={engines.data} />
       </div>
       <div className="gen-layout">
@@ -404,7 +448,7 @@ export function GenerateView({ onAnimate }: { onAnimate?: (asset: Asset) => void
           )}
           <div className="card stack">
             <div className="prompt-wrap">
-              <textarea ref={textRef} value={prompt} placeholder={t("promptPlaceholder")} aria-label={t("prompt")}
+              <textarea ref={textRef} value={prompt} placeholder={t("promptPlaceholder")} aria-label={t("prompt")} className={prompt.length > 320 ? "long" : undefined}
                 onChange={(e) => onPromptChange(e.target.value, e.target.selectionStart)}
                 onKeyDown={(e) => {
                   if (slash.onKeyDown(e)) return;
@@ -416,7 +460,6 @@ export function GenerateView({ onAnimate }: { onAnimate?: (asset: Asset) => void
                   } else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); queue(); }
                 }} />
               {slash.menu}
-              <div className="prompt-enhance"><Enhance text={prompt} kind="image" onDone={(v) => setPrompt(v)} className="btn xs" /></div>
               {menu?.kind === "<" && refSuggestions.length > 0 && (
                 <div className="mention-menu">
                   {refSuggestions.map((r, i) => (
@@ -440,14 +483,17 @@ export function GenerateView({ onAnimate }: { onAnimate?: (asset: Asset) => void
                 </div>
               )}
             </div>
-            <div className="row wrap">
+            <div className="prompt-tools"><Enhance text={prompt} kind="image" engine={resolved} style={style} aspect={ASPECTS[aspect] ? aspect : undefined} onDone={(v) => setPrompt(v)} className="btn xs" />
+                <button className="btn xs" disabled={lookBusy} title={t("lookFromImageHint")} onClick={() => setLookPicking(true)}>
+                  {lookBusy ? <Loader2 size={12} className="spin" /> : <Palette size={12} />} {t("lookFromImage")}</button></div>
+            {characters.length > 0 && <div className="row wrap">
               <span className="muted small">{t("mention")}:</span>
               {characters.map((c) => (
                 <button key={c.id} className="btn sm ghost" title={c.element === "location" ? t("elementLocation") : c.element === "prop" ? t("elementProp") : c.role || ""}
                   onClick={() => setPrompt((p) => `${p}${p && !p.endsWith(" ") ? " " : ""}@${c.name} `)}>
                   {c.element === "location" ? <MapPin size={12} /> : c.element === "prop" ? <Box size={12} /> : null}@{c.name}</button>
               ))}
-            </div>
+            </div>}
             {krea ? <p className="hint" role="status">
               {lang === "es"
                 ? "Solo texto positivo · 8 pasos · Euler · CFG 1. Los estilos, negativos y ajustes avanzados se conservan para los demás motores."
@@ -538,8 +584,14 @@ export function GenerateView({ onAnimate }: { onAnimate?: (asset: Asset) => void
               </div>
               <span className="hint mono block">{aspect === "ref" && refSized
                 ? (refs[0].width && refs[0].height ? t("aspectRefSize", { w: refs[0].width, h: refs[0].height }) : t("aspectRefHint"))
-                : `${(ASPECTS[aspect] || ASPECTS["1:1"])[0]} x ${(ASPECTS[aspect] || ASPECTS["1:1"])[1]}`}</span>
+                : `${outW} x ${outH}`}</span>
             </div>
+            {bigEngine && !(aspect === "ref" && refSized) && <div className="field" style={{ gridColumn: "1 / -1" }}>{t("imageSize")}
+              <div className="segmented">
+                {MEGAPIXELS.map((m) => <button key={m} className={megapixels === m ? "on" : ""} aria-pressed={megapixels === m} title={t("imageSizeHint")}
+                  onClick={() => setMegapixels(m)}>{m.toLocaleString(lang === "es" ? "es-ES" : "en")} MP</button>)}
+              </div>
+            </div>}
             <div className="field" style={{ gridColumn: "1 / -1" }}>{t("seed")}
               <div className="seed-row">
                 <input type="number" value={seed} onChange={(e) => setSeed(Number(e.target.value))} className="mono" />
@@ -632,6 +684,7 @@ export function GenerateView({ onAnimate }: { onAnimate?: (asset: Asset) => void
           </button>
         </aside>
       </div>
+      {lookPicking && <AssetPicker projectId={pid} upload title={t("lookFromImage")} onClose={() => setLookPicking(false)} onPick={(a) => { setLookPicking(false); copyLook(a); }} />}
       {picking && <AssetPicker projectId={pid} onClose={() => setPicking(false)} onPick={(a) => { addRef(a); setPicking(false); }} />}
     </>
   );

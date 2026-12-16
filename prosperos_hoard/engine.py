@@ -291,7 +291,7 @@ def add_element_references(composed: dict[str, Any], refs: list[str], engine_nam
     prompt - on Qwen-Image 2.1 only, which reads several references; the
     same rule for a real render and for the Generate screen's preview.
     Mutates `composed["positive_prompt"]`; returns the references added."""
-    if not use or engine_name != "qwen21" or (template and template != "qwen21_edit"):
+    if not use or engine_family(engine_name) != "qwen21" or (template and template not in QWEN_EDIT_TEMPLATES):
         return []
     added = [r for r in composed.get("element_references") or [] if r["asset_id"] not in refs]
     added = added[:max(0, 10 - len(refs))]
@@ -321,7 +321,8 @@ def compose_prompt(store: Store, project_id: str, prompt: str, negative: Optiona
         defaults = style.get("defaults") or {}
     positive = " ".join(p for p in (prefix.strip(), expansion["expanded_prompt"].strip()) if p)
     if suffix.strip():
-        positive = positive.rstrip(" ,") + (suffix if suffix.startswith(",") else " " + suffix)
+        # a preset written in sentences closes the caller's own with a full stop
+        positive = positive.rstrip(" ,." if suffix.startswith(".") else " ,") + (suffix if suffix.startswith((",", ".")) else " " + suffix)
     positive = re.sub(r"\s*,(\s*,)+", ",", positive)
     negative_parts: list[str] = []
     for part in (negative, expansion["negative_extra"], style_negative):
@@ -426,7 +427,7 @@ def build_kontext_instruction(store: Store, project_id: str, prompt: str, engine
     pieces, matched, unknown = _scan_mentions(store, project_id, prompt)
     chars = [m for m in matched if element_of(m) == "character"]
     primary = next((m for m in chars if m.get("canonical_asset_id")), None)
-    multi = engine == "qwen21"
+    multi = engine_family(engine) == "qwen21"
     numbered: dict[str, int] = {}
     refs: list[str] = []
     if multi:
@@ -2417,14 +2418,28 @@ def _size_from_reference(mode: str, ref_w: int, ref_h: int) -> tuple[int, int]:
 
 # Friendly per-project/per-call image engine choice (spec item 3). "auto"
 # is the default everywhere a caller does not name one explicitly.
-IMAGE_ENGINES = ("auto", "qwen21", "flux", "sdxl")
+IMAGE_ENGINES = ("auto", "qwen21", "qwen21_turbo", "moss", "moss_turbo", "flux", "sdxl")
 ENGINE_TEMPLATES = {
     "qwen21": {"txt2img": "qwen21_txt2img", "edit": "qwen21_edit"},
+    "qwen21_turbo": {"txt2img": "qwen21_turbo_txt2img", "edit": "qwen21_turbo_edit"},
+    # MOSS-Image draws from text only: a call that brings references goes to
+    # the Qwen-Image 2.1 edit (see EDIT_ENGINE)
+    "moss": {"txt2img": "moss_txt2img", "edit": "qwen21_turbo_edit"},
+    "moss_turbo": {"txt2img": "moss_turbo_txt2img", "edit": "qwen21_turbo_edit"},
     "flux": {"txt2img": "flux_schnell_txt2img", "edit": "flux_kontext_edit"},
     "sdxl": {"txt2img": "sdxl_txt2img", "edit": "sdxl_img2img"},
 }
-TEMPLATE_TO_ENGINE = {tmpl: engine for engine, ops in ENGINE_TEMPLATES.items() for tmpl in ops.values()}
+# the engines that are ready only when every file their template names is on
+# disk; a fast variant shares its family's prompts, references and adapters
+FILE_CHECKED_ENGINES = ("qwen21_turbo", "moss", "moss_turbo")
+ENGINE_FAMILY = {"qwen21_turbo": "qwen21", "moss_turbo": "moss"}
+EDIT_ENGINE = {"moss": "qwen21_turbo", "moss_turbo": "qwen21_turbo"}
+TEMPLATE_TO_ENGINE: dict[str, str] = {}
+for _engine, _ops in ENGINE_TEMPLATES.items():
+    for _template in _ops.values():
+        TEMPLATE_TO_ENGINE.setdefault(_template, _engine)
 KREA_TEMPLATE = "krea2_turbo_txt2img"
+QWEN_EDIT_TEMPLATES = ("qwen21_edit", "qwen21_turbo_edit")
 TEMPLATE_TO_ENGINE.update({KREA_TEMPLATE: "krea2", "qwen21_depth": "qwen21", character_keys.TEMPLATE: "qwen21"})
 # Generic per-call overrides for template-specific knobs that are not part
 # of every template's shape (resolution/custom_size, QwenImage21Cache's
@@ -2433,6 +2448,45 @@ TEMPLATE_TO_ENGINE.update({KREA_TEMPLATE: "krea2", "qwen21_depth": "qwen21", cha
 # generation fields below do not already own.
 _CORE_GENERATION_KEYS = {"checkpoint", "positive_prompt", "negative_prompt", "width", "height", "batch_size",
                          "seed", "steps", "cfg", "sampler", "scheduler", "denoise"}
+
+
+def engine_family(engine_name: Optional[str]) -> str:
+    """The model family of an engine: a fast variant behaves like the model
+    it was distilled from everywhere but the sampler."""
+    return ENGINE_FAMILY.get(engine_name or "", engine_name or "")
+
+
+def template_missing(info: dict[str, Any], template: str) -> list[str]:
+    """What a built-in template lacks on this ComfyUI: node classes, or the
+    exact model files and modes its loaders name ("UNETLoader.unet_name=x")."""
+    graph, _ = comfy_driver.load_template(template)
+    missing = {n["class_type"] for n in graph.values() if n["class_type"] not in info}
+    for node in graph.values():
+        cls = node["class_type"]
+        for field in ("unet_name", "clip_name", "vae_name", "lora_name", "type", "sampler_name", "scheduler"):
+            if field in node["inputs"] and cls in info:
+                value = node["inputs"][field]
+                if value not in comfy_driver.combo_choices(info, cls, field):
+                    missing.add(f"{cls}.{field}={value}")
+    return sorted(missing)
+
+
+def engine_missing(info: dict[str, Any], engine_name: str, op: str = "txt2img") -> list[str]:
+    """`template_missing` for the template an engine runs for `op`."""
+    return template_missing(info or {}, ENGINE_TEMPLATES[engine_name][op])
+
+
+def preferred_engine(store: Store, project_id: str, style_id: Optional[str], requested: Optional[str],
+                     info: dict[str, Any], op: str = "txt2img") -> Optional[str]:
+    """The engine to ask for: the caller's or the project's choice, and on
+    "auto" the one the style was made for (an anime style renders on
+    MOSS-Image) when everything it needs is installed."""
+    if (requested or "auto").lower() != "auto" or not style_id or op != "txt2img":
+        return requested
+    wanted = (_find_style(store, project_id, style_id).get("defaults") or {}).get("engine")
+    if wanted in ENGINE_TEMPLATES and (wanted not in FILE_CHECKED_ENGINES or not engine_missing(info, wanted, op)):
+        return wanted
+    return requested
 
 
 def _has_model_file(object_info: dict[str, Any], class_type: str, input_name: str, needle: str) -> bool:
@@ -2531,8 +2585,9 @@ def clip_template(object_info: dict[str, Any], motion_ref: bool = False) -> str:
 
 
 def resolve_image_engine(object_info: dict[str, Any], requested: Optional[str] = None, op: str = "txt2img") -> str:
-    """`auto|qwen21|flux|sdxl` (spec item 3) -> the engine this call
-    actually gets. `auto` picks Qwen-Image 2.1 when its node class
+    """The requested engine (one of IMAGE_ENGINES) -> the engine this call
+    actually gets. The turbo and MOSS-Image engines need every file of their
+    template and fall back to their family, then to `auto`. `auto` picks Qwen-Image 2.1 when its node class
     (`TextEncodeQwenImage21`) *and* a matching model file are installed,
     else Flux schnell, else SDXL - the last two always work, since they
     ship as built-in checkpoints/templates. An engine requested by name
@@ -2543,6 +2598,15 @@ def resolve_image_engine(object_info: dict[str, Any], requested: Optional[str] =
     Flux an edit engine."""
     requested = (requested or "auto").lower()
     if requested not in IMAGE_ENGINES:
+        requested = "auto"
+    if op == "edit":
+        requested = EDIT_ENGINE.get(requested, requested)
+    if requested in FILE_CHECKED_ENGINES:
+        if not engine_missing(object_info, requested, op):
+            return requested
+        parent = engine_family(requested)
+        if parent != requested:
+            return resolve_image_engine(object_info, parent, op)
         requested = "auto"
     has_qwen = "TextEncodeQwenImage21" in object_info and _has_model_file(object_info, "UNETLoader", "unet_name", "qwen")
     if op == "edit":
@@ -2572,16 +2636,7 @@ def _has_text_encoder(template: str, store: Store) -> bool:
 
 def krea_missing(info: dict[str, Any]) -> list[str]:
     """Krea is an explicit preset. Older CLIPLoader versions lack the required encoder mode."""
-    graph, _ = comfy_driver.load_template(KREA_TEMPLATE)
-    missing = {n["class_type"] for n in graph.values() if n["class_type"] not in info}
-    for node in graph.values():
-        cls = node["class_type"]
-        for field in ("unet_name", "clip_name", "vae_name", "type", "sampler_name", "scheduler"):
-            if field in node["inputs"] and cls in info:
-                value = node["inputs"][field]
-                if value not in comfy_driver.combo_choices(info, cls, field):
-                    missing.add(f"{cls}.{field}={value}")
-    return sorted(missing)
+    return template_missing(info, KREA_TEMPLATE)
 
 
 def validate_krea(params: dict[str, Any], spec: dict[str, Any]) -> None:
@@ -2614,6 +2669,12 @@ def generate_image(store: Store, backend: Backend, job: dict[str, Any], progress
     except comfy_driver.WorkflowError as exc:
         raise EngineError("unknown_template", str(exc)) from exc
     values = _generation_values(params, spec.get("defaults"))
+    if spec.get("negative_base") and params.get("negative_prompt"):
+        # a model whose stock negative carries its quality and safety terms
+        # keeps them next to whatever the caller or the style adds
+        values["negative_prompt"] = ", ".join(dict.fromkeys(
+            piece.strip() for text in (spec["defaults"]["negative_prompt"], params["negative_prompt"])
+            for piece in text.split(",") if piece.strip()))
     if template == KREA_TEMPLATE:
         validate_krea(params, spec)
     if template in ("ltx23_i2v", "ltx23_i2v_hq"):
@@ -2644,7 +2705,7 @@ def generate_image(store: Store, backend: Backend, job: dict[str, Any], progress
         unet = animate2_unet(_object_info(backend))
         if unet:
             values["unet_name"] = unet
-    if template == "qwen21_edit" and params.get("custom_size") is None and (params.get("width") or params.get("height")):
+    if template in QWEN_EDIT_TEMPLATES and params.get("custom_size") is None and (params.get("width") or params.get("height")):
         values["custom_size"] = True
     if spec.get("chunks"):
         # one generation is `length` frames; a longer line chains extend steps
@@ -2868,7 +2929,7 @@ def _opaque_share(store: Store, asset_id: str) -> Optional[float]:
 
 
 _SD_TEMPLATES = {"sdxl_txt2img", "sdxl_img2img", "sdxl_inpaint", "sdxl_hires", "sd15_txt2img"}
-_INSTRUCTION_TEMPLATES = {"flux_kontext_edit", "qwen21_edit", "qwen21_depth"}
+_INSTRUCTION_TEMPLATES = {"flux_kontext_edit", "qwen21_edit", "qwen21_turbo_edit", "qwen21_depth"}
 
 
 def _is_sd_family(store: Store, recipe: dict[str, Any]) -> bool:

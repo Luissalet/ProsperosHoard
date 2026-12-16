@@ -1,0 +1,39 @@
+{
+  "template": "qwen21_turbo_txt2img",
+  "kind": "image",
+  "vram_class": "qwen21",
+  "arch": "qwen_image",
+  "map": {
+    "positive_prompt": "4.prompt",
+    "negative_prompt": "4.negative_prompt",
+    "resolution": "4.resolution",
+    "width": "5.width",
+    "height": "5.height",
+    "batch_size": "5.batch_size",
+    "seed": "8.noise_seed",
+    "cfg": "7.cfg",
+    "sampler": "9.sampler_name",
+    "unet_name": "1.unet_name",
+    "clip_name": "2.clip_name",
+    "vae_name": "3.vae_name"
+  },
+  "output_node": "13",
+  "model_params": [
+    "unet_name",
+    "clip_name",
+    "vae_name"
+  ],
+  "fixed_steps": 8,
+  "defaults": {
+    "denoise": 1,
+    "width": 1024,
+    "height": 1024,
+    "steps": 8,
+    "cfg": 1,
+    "sampler": "euler",
+    "scheduler": "manual_sigmas",
+    "resolution": 1024,
+    "negative_prompt": ""
+  },
+  "notes": "Qwen-Image 2.1 Turbo (int8), text to image in 8 steps. The distilled checkpoint runs on its own fixed list of sigmas, so the step count and the scheduler cannot change. Same text encoder and VAE as qwen21_txt2img."
+}

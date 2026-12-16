@@ -941,17 +941,27 @@ def _wait(studio: Any, jobs: list[str], poll_s: float, timeout_s: float,
 # ----------------------------------------------------------- estimate
 
 # seconds per render when this computer has no history of the template yet
-DEFAULT_SECONDS = {"qwen21_txt2img": 60, "qwen21_edit": 90, "wan22_ti2v": 180, "wan22_i2v_14b": 300, "wan22_flf2v": 320,
+DEFAULT_SECONDS = {"qwen21_txt2img": 60, "qwen21_edit": 90, "qwen21_turbo_txt2img": 30, "qwen21_turbo_edit": 45,
+                   "moss_txt2img": 120, "moss_turbo_txt2img": 40, "wan22_ti2v": 180, "wan22_i2v_14b": 300, "wan22_flf2v": 320,
                    "flashhead_lite": 65, "wan22_s2v": 380, "wan21_infinitetalk": 700, "ace15_song": 60, "esrgan_upscale": 15,
                    "birefnet_remove_background": 15, "control_pose": 20, "control_depth": 20, "wan21_bernini_edit": 240,
                    "wan22_bernini_edit": 420, "ltx23_i2v": 180, "ltx23_i2v_hq": 240, "ltx23_control": 240}
 TEMPLATE_VRAM = {"flashhead_lite": "flashhead_lite", "qwen21_txt2img": "qwen21", "qwen21_edit": "qwen21", "wan22_ti2v": "wan", "wan22_i2v_14b": "wan14b",
+                 "qwen21_turbo_txt2img": "qwen21", "qwen21_turbo_edit": "qwen21", "moss_txt2img": "moss", "moss_turbo_txt2img": "moss",
                  "wan22_flf2v": "wan14b", "wan22_s2v": "wan_s2v", "wan21_infinitetalk": "wan14b", "ace15_song": "ace",
                  "esrgan_upscale": "esrgan", "birefnet_remove_background": "birefnet", "control_pose": "control",
                  "control_depth": "control", "wan21_bernini_edit": "wan", "wan22_bernini_edit": "wan14b", "ltx23_i2v": "wan14b",
                  "ltx23_i2v_hq": "wan14b", "ltx23_control": "wan14b"}
 _EDIT_OP_TEMPLATE = {"upscale": "esrgan_upscale", "remove_background": "birefnet_remove_background",
                      "pose_map": "control_pose", "depth_map": "control_depth"}
+
+
+def _image_template(engine_name: Optional[str], edit: bool) -> str:
+    """The template a picture runs on with the engine its node names
+    (Qwen-Image 2.1, what "auto" resolves to, when it names none)."""
+    from .engine import ENGINE_TEMPLATES
+
+    return ENGINE_TEMPLATES.get(engine_name or "", ENGINE_TEMPLATES["qwen21"])["edit" if edit else "txt2img"]
 
 
 def _op_template(op: dict[str, Any]) -> tuple[str, float]:
@@ -984,7 +994,7 @@ def _op_template(op: dict[str, Any]) -> tuple[str, float]:
         return t, n * float((b.get("template_params") or {}).get("length", 121)) / 121
     if t:
         return t, n
-    return ("qwen21_edit" if b.get("reference_asset_ids") or b.get("reference_asset_id") else "qwen21_txt2img"), n
+    return _image_template(b.get("engine"), bool(b.get("reference_asset_ids") or b.get("reference_asset_id"))), n
 
 
 def _rough_estimate(graph: dict[str, Any], nid: str, per_node: dict[str, int]) -> Optional[tuple[str, float]]:
@@ -1006,7 +1016,7 @@ def _rough_estimate(graph: dict[str, Any], nid: str, per_node: dict[str, int]) -
     handles = {e.get("target_handle") for e in wires}
     kind = node["type"]
     if kind == "image":
-        tpl = "qwen21_edit" if handles & {"refs", "pose", "layout"} else "qwen21_txt2img"
+        tpl = _image_template(d.get("engine"), bool(handles & {"refs", "pose", "layout"}))
         return tpl, max(1, int(d.get("count") or 1))
     if kind == "video":
         if "audio" in handles:
@@ -1183,6 +1193,7 @@ Each node is an object with an "id" (short, letters/digits), a "type" and fields
 - {"id","type":"cast","name"}: a character, place or object of the project's cast by name
 - {"id","type":"asset","asset_id"}: a picture, clip or song already in the project (from the list given)
 - {"id","type":"image","prompt","aspect":"1:1|16:9|9:16","count":1-4,"sheet":true|false,
+   "engine":"moss_turbo" only for an anime or illustration picture without refs (its prompt describes the whole scene in sentences),
    "prompt_from":[ids of text/cast/assistant/list nodes],"refs":[ids of image/cast/variations nodes]}
 - {"id","type":"variations","mode":"angles|expressions|ages|lighting|storyboard","count":4,"image":[ids]}
 - {"id","type":"video","prompt","quality":"draft|final","start":[ids of image nodes],"after":"id of a video node to continue from its last frame","end":"id of an image node to end on","audio":"id of a music node","prompt_from":[ids]}
@@ -1202,6 +1213,9 @@ def _cast_by_name(store: Store, project_id: str) -> dict[str, str]:
     return {c["name"].lower(): c["id"] for c in store.list_characters(project_id)}
 
 
+_PLAN_ENGINES = ("moss", "moss_turbo", "qwen21", "qwen21_turbo", "flux", "sdxl")
+
+
 def plan_to_ops(store: Store, project_id: str, plan: dict[str, Any], existing: set[str]) -> list[dict[str, Any]]:
     """The assistant's compact plan as graph edit ops: nodes laid out in
     columns by dependency, wires from its fields; unknown ids, unknown cast
@@ -1218,7 +1232,7 @@ def plan_to_ops(store: Store, project_id: str, plan: dict[str, Any], existing: s
     ops: list[dict[str, Any]] = []
     wires: list[tuple[str, Optional[str], str, str]] = []
     types = {ids[str(n.get("id") or n["type"])]: n["type"] for n in raw}
-    data_keys = {"text": ("text",), "image": ("prompt", "aspect", "count"), "video": ("prompt", "quality", "seconds"),
+    data_keys = {"text": ("text",), "image": ("prompt", "aspect", "count", "engine"), "video": ("prompt", "quality", "seconds"),
                  "music": ("tags", "lyrics", "duration", "bpm"), "assistant": ("prompt", "as_list", "items"),
                  "variations": ("mode", "count", "orbit_step", "orbit_elevation", "orbit_distance"), "note": ("text",), "combine": ("audio_start_s",),
                  "clip_edit": ("prompt", "mode", "quality"), "frame": ("at_s",)}
@@ -1227,6 +1241,8 @@ def plan_to_ops(store: Store, project_id: str, plan: dict[str, Any], existing: s
         nid = ids[str(n.get("id") or n["type"])]
         t = n["type"]
         data = {k: n[k] for k in data_keys.get(t, ()) if n.get(k) not in (None, "")}
+        if data.get("engine") not in (None, *_PLAN_ENGINES):
+            data.pop("engine")  # a name the model made up
         if t == "image" and n.get("sheet"):
             data["preset"] = "sheet"
         if t == "cast":

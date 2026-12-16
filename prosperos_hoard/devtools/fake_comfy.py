@@ -88,7 +88,8 @@ def _replace_choices(node_info: dict[str, Any], input_name: str, choices: list[s
 
 
 def real_object_info() -> dict[str, Any]:
-    """A real ComfyUI 0.37.0 `/object_info` dump (962 node classes),
+    """A real ComfyUI 0.37.0 `/object_info` dump (962 node classes) plus the
+    MOSS-Image text-encoder mode of a 0.49.1 server,
     with the checkpoint/model files of the production example
     merged in (a no-op for the Flux/Wan/ACE files this dump already lists;
     the Qwen-Image 2.1 int8 files are added here since this particular dump
@@ -165,9 +166,26 @@ KREA_FILES = {
 }
 
 
+# MOSS-Image and the Qwen-Image 2.1 Turbo checkpoint, optional like Krea 2
+STILL_FILES = {
+    ("UNETLoader", "unet_name"): ["moss_image_sft_int8_convrot.safetensors", "qwen_image_2.1_turbo_int8_convrot.safetensors"],
+    ("CLIPLoader", "clip_name"): ["qwen3.5_9b_w4a8_gptq.safetensors"],
+    ("VAELoader", "vae_name"): ["flux2-vae_small.safetensors"],
+    ("LoraLoaderModelOnly", "lora_name"): ["moss_image_sft_8steps_dmd_lora.safetensors"],
+}
+
+
+def with_still_models(info: dict[str, Any]) -> dict[str, Any]:
+    """A copy of an object_info with the MOSS-Image and Qwen Turbo files listed too."""
+    out = json.loads(json.dumps(info))
+    for (cls, inp), files in STILL_FILES.items():
+        _set_choices(out, cls, inp, files)
+    return out
+
+
 def with_builtin_models(info: dict[str, Any]) -> dict[str, Any]:
     """Include optional model files on a copy, preserving the server's nodes and modes."""
-    out = with_motion_models(info)
+    out = with_still_models(with_motion_models(info))
     for (cls, inp), filename in KREA_FILES.items():
         _set_choices(out, cls, inp, [filename])
     return out
@@ -422,6 +440,7 @@ class FakeComfyServer:
         self.bg_removal_models: list[str] = list(BG_REMOVAL_FILES)
         self.devices_override: Optional[list[dict]] = None  # tests: a custom /system_stats device list
         self.motion_models = False  # tests: list the Wan 14B / Animate / S2V files as installed
+        self.still_models = False  # tests: list the MOSS-Image and Qwen Turbo files as installed
         self.history_delay_s = 0.0  # tests: how long a prompt "renders" before /history shows it
         self._ready_at: dict[str, float] = {}
         self._server = None
@@ -432,6 +451,8 @@ class FakeComfyServer:
     # ------------------------------------------------------------------
     def _object_info(self, node: Optional[str] = None) -> dict[str, Any]:
         full = with_motion_models(real_object_info()) if self.motion_models else real_object_info()
+        if self.still_models:
+            full = with_still_models(full)
         loras = sorted(p.relative_to(self.lora_dir).as_posix() for p in self.lora_dir.rglob("*.safetensors")) \
             if self.lora_dir.is_dir() else []
         if loras and "LoraLoaderModelOnly" in full:
@@ -535,11 +556,13 @@ class FakeComfyServer:
     def _render_image(self, prompt_id: str, workflow: dict[str, Any], save_node: dict, outputs: dict) -> str:
         ksampler = _first(workflow, "KSampler")
         k_inputs = (ksampler or {}).get("inputs", {})
-        seed = int(k_inputs.get("seed", 0))
+        noise = (_first(workflow, "RandomNoise") or {}).get("inputs", {})  # a custom sampler keeps its seed there
+        seed = int(k_inputs.get("seed", noise.get("noise_seed", 0)))
         denoise = float(k_inputs.get("denoise", 1.0))
         prompt_text = self._positive_prompt_text(workflow, k_inputs)
         reference = self._find_reference(workflow)
-        empty_latent = _first(workflow, "EmptyLatentImage") or _first(workflow, "EmptySD3LatentImage") or {}
+        empty_latent = (_first(workflow, "EmptyLatentImage") or _first(workflow, "EmptySD3LatentImage")
+                        or _first(workflow, "EmptyFlux2LatentImage") or {})
         if reference is not None and not empty_latent:
             width, height = reference.size
         else:

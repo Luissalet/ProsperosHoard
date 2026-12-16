@@ -467,8 +467,8 @@ so the graph queued never carries an unused reference socket.
 
 ## Image engine choice
 
-`engine.resolve_image_engine(object_info, requested)` turns `auto | qwen21
-| flux | sdxl` into the engine a call actually gets: `auto` (the default,
+`engine.resolve_image_engine(object_info, requested)` turns a name of
+`engine.IMAGE_ENGINES` into the engine a call actually gets: `auto` (the default,
 everywhere) picks Qwen-Image 2.1 when both its node class
 (`TextEncodeQwenImage21`) and a model file containing "qwen" are in
 `/object_info`'s `UNETLoader.unet_name` list, else Flux schnell when a
@@ -476,7 +476,15 @@ everywhere) picks Qwen-Image 2.1 when both its node class
 always works, since both ship as built-in checkpoints/templates. An engine
 requested by name that turns out not to be installed falls back the same
 way, so a project already set to `qwen21` keeps rendering before the model
-finishes downloading, instead of failing. `engine.ENGINE_TEMPLATES` maps
+finishes downloading, instead of failing. `moss`, `moss_turbo` and
+`qwen21_turbo` are ready only when every file their template names is
+listed (`engine.engine_missing`); a turbo falls back to its family and then
+to `auto`. `engine.engine_family` is what the prompt, reference and adapter
+code asks, so a turbo reads `<image1>` and loads LoRAs like the model it
+was distilled from. On `auto`, `engine.preferred_engine` first looks at the
+style preset: `defaults.engine` is the engine it was written for, used for
+text-to-image when installed. MOSS-Image only draws from text, so
+`engine.EDIT_ENGINE` sends its calls with references to the Qwen edit. `engine.ENGINE_TEMPLATES` maps
 each engine to its `txt2img`/`edit` built-in template name;
 `engine.generate_image` resolves this once per call (skipped entirely when
 the caller names an exact `template`) and records which engine was used in

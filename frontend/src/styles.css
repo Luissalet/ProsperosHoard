@@ -846,9 +846,9 @@ table.list tr.selected td { background: var(--accent-soft); }
 .cover-card:hover .cover-pick, .cover-card .cover-pick:focus-visible { opacity: 1; }
 .cover-card .cover-img { max-height: 520px; object-fit: cover; }
 
-/* "improve prompt" in the Generate prompt box */
-.prompt-wrap { position: relative; }
-.prompt-wrap .prompt-enhance { position: absolute; right: 10px; bottom: 10px; }
+/* "improve" and "style from a picture", under the Generate prompt box */
+.prompt-wrap textarea.long { min-height: 260px; }
+.prompt-tools { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
 
 /* workflow checklist (preflight), treatment tab, edit plans and verification */
 .wf-check { font-size: 12.5px; padding: 6px 8px; border-radius: 8px; background: var(--surface); }

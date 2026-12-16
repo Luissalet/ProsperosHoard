@@ -38,7 +38,10 @@ Usos típicos:
 - Kit de personaje: hoja de modelo redibujada desde hasta 12 vistas con reanudación de las vistas pendientes, dataset con pies de foto e informe de preparación, entrenamiento local de LoRA con un entrenador configurable, tomas con puntuación de identidad, paquetes `.hoardchar` portables y biblioteca global de reparto con versiones.
 
 **Imágenes**
-- Flujos de Qwen-Image 2.1 (texto a imagen, edición con entre 1 y 10 referencias y claves de borrador guiadas por profundidad e identidad), FLUX.1 schnell, edición FLUX.1 Kontext, SDXL (imagen a imagen, inpainting y ampliación en dos pasadas) y SD 1.5. En la selección automática, `auto` busca Qwen-Image 2.1 y luego el flujo FLUX adecuado a la operación. Si no están disponibles, elige el flujo SDXL. El resultado identifica el motor utilizado.
+- MOSS-Image para anime, ilustración y fondos pintados: texto a imagen en 25 pasos o en 8 con **MOSS-Image Turbo**. Con referencias, el render pasa a Qwen-Image 2.1 Turbo. Lee la escena entera descrita con frases. Los estilos **Anime épico** (el aspecto) y **Siluetas colosales** (también la composición: alguien pequeño de espaldas ante figuras gigantes a contraluz) lo eligen solos cuando el motor está en Auto.
+- **Estilo de una imagen**: el modelo de visión lee el encuadre, la escala, la luz, la paleta y la técnica de una imagen y escribe el prompt de una nueva con tu tema. **Mejorar** convierte una idea corta en la descripción completa que pide el motor elegido.
+- Tamaño de 1, 1,5 o 2 megapíxeles en los motores que lo admiten.
+- Flujos de Qwen-Image 2.1 (texto a imagen, edición con entre 1 y 10 referencias y claves de borrador guiadas por profundidad e identidad), Qwen-Image 2.1 Turbo (texto a imagen y edición con referencias en 8 pasos), FLUX.1 schnell, edición FLUX.1 Kontext, SDXL (imagen a imagen, inpainting y ampliación en dos pasadas) y SD 1.5. En la selección automática, `auto` usa el motor del estilo elegido si lo tiene; si no, busca Qwen-Image 2.1 y luego el flujo FLUX adecuado a la operación. Si no están disponibles, elige el flujo SDXL. El resultado identifica el motor utilizado.
 - La edición regional usa referencias de Qwen o proyecta un dibujo existente en perspectiva. La máscara y el recibo permiten comprobar cada píxel del exterior. [Guía de edición regional](docs/regional-edit.md).
 - Las claves guiadas por profundidad conservan la silueta de los objetos mediante capas transparentes y repintan los agarres declarados. El papel puede llevar un dibujo de referencia adaptado a la luz de la escena. La revisión de identidad compara cada clave con la hoja del personaje y repite las tomas que quedan por debajo del umbral, hasta un límite.
 - Ampliación con modelo (x2 o x4), eliminación de fondo a PNG transparente, mapas de pose y profundidad, outpainting sobre un lienzo mayor, y reencuadre de cualquier imagen o clip a 9:16, 16:9, 1:1, 4:5, 2:3, 3:2 o 21:9 sin regenerar.
@@ -98,6 +101,8 @@ No se incluye ninguno. Prospero usa lo que tengas instalado en tu ComfyUI e info
 
 | Familia | Uso |
 | --- | --- |
+| MOSS-Image SFT (int8) y LoRA de 8 pasos | Anime, ilustración y fondos pintados. Necesita ComfyUI 0.42 o posterior. [Archivos](docs/MCP.md#moss-image) |
+| Qwen-Image 2.1 Turbo (int8) | Texto a imagen y ediciones con referencias en 8 pasos |
 | Qwen-Image 2.1 (int8) | Imágenes guiadas por el prompt, texto dentro de la imagen, identidad multirreferencia |
 | FLUX.1 schnell / Kontext dev | Borradores rápidos / ediciones con una referencia |
 | SDXL, SD 1.5 | Flujos de imagen con checkpoints instalados, incluidos borradores con poca VRAM |

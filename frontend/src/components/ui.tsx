@@ -1,5 +1,5 @@
 import { Component, createContext, useCallback, useContext, useEffect, useRef, useState, type ErrorInfo, type ReactNode, type RefObject } from "react";
-import { AudioLines, FileText, Film, Heart, RefreshCw, Star, Type, X } from "lucide-react";
+import { AudioLines, FileText, Film, Heart, Loader2, RefreshCw, Star, Type, Upload, X } from "lucide-react";
 import { api, thumbUrl, type Asset, type Job } from "../api";
 import { closeOpenSlashMenus, dialogOwnsEscape } from "../escapePriority";
 import { useT, type MessageKey } from "../i18n";
@@ -382,8 +382,10 @@ export function AssetTile({ asset, onClick, selected, focused, square, draggable
 /** A searchable library menu: type to filter, click a tile to see it in the
  * preview (image, video playing, song playing), "Use" or a double click to
  * take it. `allProjects` adds the "all projects" scope. */
-export function AssetPicker({ projectId, kind = "image", onPick, onClose, title, allProjects = false }: {
+export function AssetPicker({ projectId, kind = "image", onPick, onClose, title, allProjects = false, upload = false }: {
   projectId: string; kind?: string; onPick: (a: Asset) => void; onClose: () => void; title?: string; allProjects?: boolean;
+  /** offer a file from this computer too: it joins the project and is picked at once */
+  upload?: boolean;
 }) {
   const { t, lang } = useT();
   const app = useApp();
@@ -392,6 +394,7 @@ export function AssetPicker({ projectId, kind = "image", onPick, onClose, title,
   const [items, setItems] = useState<(Asset & { project_name?: string })[]>([]);
   const [next, setNext] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [focus, setFocus] = useState<(Asset & { project_name?: string }) | null>(null);
   const [loadError, setLoadError] = useState("");
   const request = useRef(0);
@@ -427,6 +430,14 @@ export function AssetPicker({ projectId, kind = "image", onPick, onClose, title,
     <Modal title={title || t("pickImage")} onClose={onClose} wide footer={(
       <>
         <span className="hint grow">{t("pickerHint")}</span>
+        {upload && <label className="btn upload-label">{uploading ? <Loader2 size={14} className="spin" /> : <Upload size={14} />} {t("pickerUpload")}
+          <input hidden type="file" accept={`${kind}/*`} disabled={uploading} onChange={async (e) => {
+            const file = e.target.files?.[0]; e.target.value = "";
+            if (!file) return;
+            setUploading(true);
+            try { const asset = await api.upload(projectId, file); app.bump(); onPick(asset); }
+            catch (err) { app.toast((err as Error).message, "bad"); setUploading(false); }
+          }} /></label>}
         <button className="btn" onClick={onClose}>{t("cancel")}</button>
         <button className="btn primary" disabled={!selectionReady} onClick={() => selectionReady && focus && onPick(focus)}>{t("pickerUse")}</button>
       </>

@@ -17,7 +17,7 @@ import {
   Grid3x3, Frame, LogIn, Star, AppWindow, Clock, Wand2, Layers2, ListEnd, Download, Upload, Search, ChevronRight, ChevronUp, ChevronDown, Undo2, Redo2, Save,
 } from "lucide-react";
 import {
-  ApiError, api, fileUrl, type Character, type Space, type SpaceApp, type SpaceEdge, type SpaceEstimate, type SpaceGraph, type SpaceNodeState,
+  ApiError, api, ENGINE_NAMES, fileUrl, IMAGE_ENGINES, type Character, type ImageEngines, type Space, type SpaceApp, type SpaceEdge, type SpaceEstimate, type SpaceGraph, type SpaceNodeState,
   type SpaceNodeType, type SpaceSummary,
 } from "../api";
 import { useT, type MessageKey } from "../i18n";
@@ -170,6 +170,7 @@ interface Ctx {
   touched: () => void;
   exportTechnique: (group?: string) => void;
   videoEngines: Awaited<ReturnType<typeof api.videoEngines>> | null;
+  imageEngines: ImageEngines | null;
   refreshEngines: () => void;
   makeImage: (id: string) => void;
 }
@@ -344,8 +345,8 @@ function StatusChip({ st }: { st?: SpaceNodeState }) {
   );
 }
 
-function PromptBox({ value, onChange, kind, placeholder, rows = 3, label }: {
-  value: string; onChange: (s: string) => void; kind: "image" | "video" | "music"; placeholder: string; rows?: number; label?: string;
+function PromptBox({ value, onChange, kind, placeholder, rows = 3, label, engine, aspect }: {
+  value: string; onChange: (s: string) => void; kind: "image" | "video" | "music"; placeholder: string; rows?: number; label?: string; engine?: string; aspect?: string;
 }) {
   const inputId = useId();
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -357,7 +358,7 @@ function PromptBox({ value, onChange, kind, placeholder, rows = 3, label }: {
         onChange={(e) => { onChange(e.target.value); if (kind !== "music") slash.update(e.target.value, e.target.selectionStart); }}
         onKeyDown={(e) => { slash.onKeyDown(e); }} onBlur={() => setTimeout(slash.close, 150)} />
       {slash.menu}
-      <div className="sp-prompt-foot"><Enhance text={value} kind={kind} onDone={onChange} /></div>
+      <div className="sp-prompt-foot"><Enhance text={value} kind={kind} engine={engine} aspect={aspect} onDone={onChange} /></div>
     </div>
   );
 }
@@ -619,7 +620,7 @@ const SpaceNodeView = memo(function SpaceNodeView({ id, data: nd, selected }: No
   } else if (kind === "image") {
     body = (
       <>
-        <PromptBox value={data.prompt || ""} onChange={(v) => set({ prompt: v })} kind="image" label={words("Descripción de la imagen", "Image description")} placeholder={t("spImagePh")} />
+        <PromptBox value={data.prompt || ""} onChange={(v) => set({ prompt: v })} kind="image" engine={data.engine || undefined} aspect={data.aspect || "1:1"} label={words("Descripción de la imagen", "Image description")} placeholder={t("spImagePh")} />
         <div className="sp-opts nodrag">
           <select value={data.aspect || "1:1"} onChange={(e) => set({ aspect: e.target.value })} title={t("spAspect")}>
             {["1:1", "16:9", "9:16", "2:3", "3:2", "4:5"].map((a) => <option key={a}>{a}</option>)}
@@ -632,6 +633,13 @@ const SpaceNodeView = memo(function SpaceNodeView({ id, data: nd, selected }: No
             <option value="sheet">{t("spPresetSheet")}</option>
           </select>
         </div>
+        <label className="sp-engine-select">{words("Modelo", "Model")}
+          <select aria-label={words("Modelo de imagen", "Image model")} value={data.engine || "auto"} onChange={(e) => set({ engine: e.target.value === "auto" ? null : e.target.value })}>
+            <option value="auto">{words("Automático", "Automatic")}{ctx.imageEngines ? ` · ${ENGINE_NAMES[ctx.imageEngines.auto_resolves_to as keyof typeof ENGINE_NAMES] || ""}` : ""}</option>
+            {IMAGE_ENGINES.filter((id) => id !== "auto").map((id) => <option key={id} value={id} disabled={!!ctx.imageEngines && !ctx.imageEngines.installed[id]}>
+              {ENGINE_NAMES[id as keyof typeof ENGINE_NAMES]}{ctx.imageEngines && !ctx.imageEngines.installed[id] ? words(" · sin instalar", " · not installed") : ""}</option>)}
+          </select>
+        </label>
         {data.preset !== "sheet" && <CameraPicker value={data.camera} onChange={(c) => set({ camera: c })} clips={false} />}
       </>
     );
@@ -1163,6 +1171,7 @@ function Editor({ spaceId, onBack }: { spaceId: string; onBack: () => void }) {
   const updateInternals = useUpdateNodeInternals();
   const [space, setSpace] = useState<Space | null>(null);
   const engineCatalog = useAsync(() => api.videoEngines(), [spaceId]);
+  const imageCatalog = useAsync(() => api.imageEngines(), [spaceId]);
   const [nodes, setNodes] = useState<SpNode[]>([]);
   const [edges, setEdges] = useState<Edge[]>([]);
   const [state, setState] = useState<Record<string, SpaceNodeState>>({});
@@ -1507,6 +1516,7 @@ function Editor({ spaceId, onBack }: { spaceId: string; onBack: () => void }) {
       markDirty();
     },
     videoEngines: engineCatalog.data || null,
+    imageEngines: imageCatalog.data || null,
     refreshEngines: engineCatalog.reload,
     makeImage: (id) => {
       const source = latest.current.nodes.find(n => n.id === id);

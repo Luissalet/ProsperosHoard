@@ -1,0 +1,40 @@
+{
+  "template": "moss_txt2img",
+  "kind": "image",
+  "vram_class": "moss",
+  "arch": "moss_image",
+  "map": {
+    "positive_prompt": "4.text",
+    "negative_prompt": "5.text",
+    "seed": "7.seed",
+    "width": "6.width",
+    "height": "6.height",
+    "batch_size": "6.batch_size",
+    "steps": "7.steps",
+    "cfg": "7.cfg",
+    "sampler": "7.sampler_name",
+    "scheduler": "7.scheduler",
+    "denoise": "7.denoise",
+    "unet_name": "1.unet_name",
+    "clip_name": "2.clip_name",
+    "vae_name": "3.vae_name"
+  },
+  "output_node": "9",
+  "model_params": [
+    "unet_name",
+    "clip_name",
+    "vae_name"
+  ],
+  "defaults": {
+    "denoise": 1,
+    "width": 1024,
+    "height": 1024,
+    "steps": 25,
+    "cfg": 2.5,
+    "sampler": "er_sde",
+    "scheduler": "simple",
+    "negative_prompt": "nsfw, worst quality, bad anatomy, watermark, jpeg artifact"
+  },
+  "notes": "MOSS-Image SFT (5B, int8), text to image: anime, illustration and painted backgrounds. Same loaders, sampler (er_sde, simple, 25 steps, CFG 2.5) and negative prompt as the official text-to-image template, without its prompt writer. It reads long natural-language descriptions; write the whole scene in sentences. 1 to 2 megapixels, sizes in multiples of 16. Needs ComfyUI 0.42 or later.",
+  "negative_base": true
+}

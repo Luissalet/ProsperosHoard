@@ -39,7 +39,10 @@ Typical uses:
 - Character kit: a model sheet redrawn from up to 12 set views, with retries resuming the missing views, a captioned training dataset with a readiness report, local LoRA training through a configurable trainer, identity-scored takes, portable `.hoardchar` packs and a global casting library with versions.
 
 **Images**
-- Workflows for Qwen-Image 2.1 (txt2img, edits with 1–10 references and draft keys guided by depth and identity), FLUX.1 schnell, FLUX.1 Kontext edits, SDXL (img2img, inpaint and two-pass hires fix) and SD 1.5. For automatic engine selection, `auto` checks for Qwen-Image 2.1, then the FLUX workflow for the operation, and falls back to the SDXL workflow. Results identify the engine used.
+- MOSS-Image for anime, illustration and painted backgrounds: text to image in 25 steps or in 8 with **MOSS-Image Turbo**. With references the render goes to Qwen-Image 2.1 Turbo. It reads the whole scene described in sentences. The **Anime épico** style (the look) and **Siluetas colosales** (also the composition: someone small from behind before giant backlit figures) pick it on their own when the engine is on Auto.
+- **Style from a picture**: the vision model reads the framing, scale, light, palette and technique of a picture and writes the prompt for a new one with your subject. **Improve** turns a short idea into the full description the chosen engine reads best.
+- 1, 1.5 or 2 megapixel sizes on the engines that support them.
+- Workflows for Qwen-Image 2.1 (txt2img, edits with 1–10 references and draft keys guided by depth and identity), Qwen-Image 2.1 Turbo (text to image and reference edits in 8 steps), FLUX.1 schnell, FLUX.1 Kontext edits, SDXL (img2img, inpaint and two-pass hires fix) and SD 1.5. For automatic engine selection, `auto` uses the engine of the chosen style when it has one, then checks for Qwen-Image 2.1, then the FLUX workflow for the operation, and falls back to the SDXL workflow. Results identify the engine used.
 - Regional image edits use Qwen references or project existing artwork in perspective. The mask and receipt let you verify every exterior pixel. [Regional editing guide](docs/regional-edit.md).
 - Depth-guided draft keys preserve prop silhouettes with transparent layers and repaint declared hand contacts. A paper layer can use a reference drawing lit to match the scene. Identity review compares each draft with the character sheet and retries below-threshold results within a set limit.
 - Model upscale (x2 or x4), background removal to a transparent PNG, pose and depth maps, outpainting onto a larger canvas, reframing any picture or clip to 9:16, 16:9, 1:1, 4:5, 2:3, 3:2 or 21:9 without regenerating.
@@ -98,6 +101,8 @@ Nothing is bundled. Prospero uses whatever is installed in your ComfyUI and repo
 
 | Family | Used for |
 | --- | --- |
+| MOSS-Image SFT (int8) and 8-step LoRA | Anime, illustration and painted backgrounds. Needs ComfyUI 0.42 or later. [Files](docs/MCP.md#moss-image) |
+| Qwen-Image 2.1 Turbo (int8) | Text to image and reference edits in 8 steps |
 | Qwen-Image 2.1 (int8) | Prompt-guided images, in-image text, multi-reference identity |
 | FLUX.1 schnell / Kontext dev | Fast drafts / single-reference edits |
 | SDXL, SD 1.5 | Image workflows using installed checkpoints, including low-VRAM drafts |

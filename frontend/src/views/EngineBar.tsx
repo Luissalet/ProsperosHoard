@@ -1,19 +1,21 @@
 import { useEffect, useState } from "react";
 import { Cpu, Loader2, MemoryStick, Play, Power, Trash2 } from "lucide-react";
-import { api, GpuMemory, ImageEngines, ServicesStatus } from "../api";
+import { api, ENGINE_NAMES, GpuMemory, ImageEngines, ServicesStatus } from "../api";
 import { useT } from "../i18n";
 import { ConfirmButton, useApp } from "../components/ui";
 
-const LABELS: Record<string, string> = { qwen21: "Qwen-Image 2.1", flux: "FLUX.1", sdxl: "SDXL", sd15: "SD 1.5", krea2: "Krea 2 Turbo" };
+const LABELS: Record<string, string> = { ...ENGINE_NAMES, flux: "FLUX.1", sd15: "SD 1.5", krea2: "Krea 2 Turbo" };
 const gb = (mb: number | null | undefined) => (mb == null ? "?" : `${(mb / 1024).toFixed(1)} GB`);
 
 // The Generate screen's model header: engine and model file, where ComfyUI
 // runs, whether the engine fits in the free VRAM, and what is holding the
 // GPUs - with the actions to change it (start ComfyUI, free it, stop a
 // language model) right here.
-export function EngineBar({ sel, setSel, model, setModel, resolved, customs, engines }: {
+export function EngineBar({ sel, setSel, model, setModel, resolved, customs, engines, autoEngine }: {
   sel: string; setSel: (v: string) => void; model: string; setModel: (v: string) => void; resolved: string;
   customs: { template: string; name?: string | null }[]; engines: ImageEngines | null;
+  /** what "auto" gives right now: the chosen style can bring its own engine */
+  autoEngine?: string;
 }) {
   const { t } = useT();
   const app = useApp();
@@ -70,10 +72,12 @@ export function EngineBar({ sel, setSel, model, setModel, resolved, customs, eng
   const target = comfyGpu != null ? gpus.find((g) => g.index === comfyGpu)
     : [...gpus].sort((a, b) => b.free_mb - a.free_mb)[0];
   const need = resolved === "custom" ? null : (engines?.vram_mb[resolved] ?? mem?.vram_estimates_mb[resolved] ?? null);
-  const usable = target ? target.free_mb + (comfyMem?.held_mb || 0) : null;
+  // alone on its card, an idle ComfyUI drops its warm models for the next render: they are room, not a holder
+  const ownCard = !!target && !!comfyMem && target.others <= 1 && target.services.every((id) => id === mainId) && comfyGpu === target.index;
+  const usable = target ? Math.max(target.free_mb + (comfyMem?.held_mb || 0), ownCard ? target.total_mb - 800 : 0) : null;
   const fit = need == null || usable == null ? "unknown" : usable >= need ? "ok" : usable >= need * 0.45 ? "slow" : "tight";
   const holders = (mem?.services || []).filter((x) => x.id !== mainId && target && x.gpus.includes(target.index));
-  const models = engines?.models[resolved] || [];
+  const models = engines?.models[resolved === "moss_turbo" ? "moss" : resolved] || [];
   const startable = (svc?.items || []).filter((x) => x.startable && x.kind !== "comfyui");
 
   return (
@@ -81,8 +85,11 @@ export function EngineBar({ sel, setSel, model, setModel, resolved, customs, eng
       <div className="row wrap" style={{ gap: 10, alignItems: "flex-end" }}>
         <label className="field" style={{ minWidth: 220 }}>{t("imageEngine")}
           <select value={sel} onChange={(e) => { setSel(e.target.value); setModel(""); }}>
-            <option value="auto">{t("engineAuto", { name: LABELS[engines?.auto_resolves_to || "qwen21"] })}</option>
-            <option value="qwen21" disabled={engines ? !engines.installed.qwen21 : false}>Qwen-Image 2.1{engines && !engines.installed.qwen21 ? ` (${t("notInstalled")})` : ""}</option>
+            <option value="auto">{t("engineAuto", { name: LABELS[autoEngine || engines?.auto_resolves_to || "qwen21"] })}</option>
+            {(["moss_turbo", "moss", "qwen21", "qwen21_turbo"] as const).map((id) => (
+              <option key={id} value={id} disabled={engines ? !engines.installed[id] : false} title={(engines?.missing?.[id] || []).join(", ")}>
+                {LABELS[id]} · {t(`engineFor_${id}`)}{engines && !engines.installed[id] ? ` (${t("notInstalled")})` : ""}</option>
+            ))}
             <option value="flux" disabled={engines ? !engines.installed.flux : false}>FLUX.1 schnell / Kontext{engines && !engines.installed.flux ? ` (${t("notInstalled")})` : ""}</option>
             <option value="tmpl:krea2_turbo_txt2img" disabled={!engines?.krea2?.ready}
               title={engines?.krea2?.missing.join(", ")}>Krea 2 Turbo · 8 {t("steps").toLocaleLowerCase()}{engines?.krea2?.ready ? "" : ` (${t("notInstalled")})`}</option>

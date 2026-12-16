@@ -1,0 +1,40 @@
+{
+  "template": "moss_turbo_txt2img",
+  "kind": "image",
+  "vram_class": "moss",
+  "arch": "moss_image",
+  "map": {
+    "positive_prompt": "4.text",
+    "negative_prompt": "5.text",
+    "seed": "7.seed",
+    "width": "6.width",
+    "height": "6.height",
+    "batch_size": "6.batch_size",
+    "steps": "7.steps",
+    "cfg": "7.cfg",
+    "sampler": "7.sampler_name",
+    "scheduler": "7.scheduler",
+    "denoise": "7.denoise",
+    "unet_name": "1.unet_name",
+    "clip_name": "2.clip_name",
+    "vae_name": "3.vae_name"
+  },
+  "output_node": "9",
+  "model_params": [
+    "unet_name",
+    "clip_name",
+    "vae_name"
+  ],
+  "defaults": {
+    "denoise": 1,
+    "width": 1024,
+    "height": 1024,
+    "steps": 8,
+    "cfg": 1,
+    "sampler": "euler",
+    "scheduler": "simple",
+    "negative_prompt": "nsfw, worst quality, bad anatomy, watermark, jpeg artifact"
+  },
+  "notes": "MOSS-Image SFT with the 8-step distillation LoRA: Euler, CFG 1, so the negative prompt has no effect. About six times faster than moss_txt2img at the same size.",
+  "negative_base": true
+}

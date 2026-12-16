@@ -150,7 +150,7 @@ export interface Project {
   brief: string | null;
   cover_asset_id: string | null;
   auto_cover_asset_id?: string | null;   // the newest favourite / image when no cover was chosen
-  /** "auto" (default) | "qwen21" | "flux" | "sdxl": what Generate and productions use unless a run overrides it */
+  /** one of IMAGE_ENGINES ("auto" by default): what Generate and productions use unless a run overrides it */
   image_engine?: ImageEngine | null;
   created_at: string;
   updated_at: string;
@@ -163,10 +163,12 @@ export interface TrashedProject extends Pick<Project, "id" | "name" | "brief" | 
   productions: string[];
 }
 
-export type ImageEngine = "auto" | "qwen21" | "flux" | "sdxl";
-export const IMAGE_ENGINES: ImageEngine[] = ["auto", "qwen21", "flux", "sdxl"];
+export type ImageEngine = "auto" | "moss_turbo" | "moss" | "qwen21" | "qwen21_turbo" | "flux" | "sdxl";
+export const IMAGE_ENGINES: ImageEngine[] = ["auto", "moss_turbo", "moss", "qwen21", "qwen21_turbo", "flux", "sdxl"];
 /** Model names are not translated; "auto" is (see i18n engineAuto). */
-export const ENGINE_NAMES: Record<Exclude<ImageEngine, "auto">, string> = { qwen21: "Qwen-Image 2.1", flux: "Flux", sdxl: "SDXL" };
+export const ENGINE_NAMES: Record<Exclude<ImageEngine, "auto">, string> = {
+  moss_turbo: "MOSS-Image Turbo", moss: "MOSS-Image", qwen21: "Qwen-Image 2.1", qwen21_turbo: "Qwen-Image 2.1 Turbo", flux: "Flux", sdxl: "SDXL",
+};
 
 export interface Voice {
   backend?: string;
@@ -650,7 +652,9 @@ export interface ImageEngines {
   krea2?: { template: string; ready: boolean; missing: string[] };
   engines: string[];
   auto_resolves_to: string;
-  installed: { qwen21: boolean; flux: boolean; sdxl: boolean };
+  installed: Record<string, boolean>;
+  /** what each file-checked engine still lacks ("UNETLoader.unet_name=x") */
+  missing?: Record<string, string[]>;
   project_default: string;
   live: boolean;
   models: Record<string, string[]>;
@@ -2041,8 +2045,10 @@ export const api = {
   stopSpace: (id: string) => request<{ stopped: string[] }>("POST", `/generation/api/spaces/${id}/stop`),
   spaceNode: (id: string, nodeId: string, patch: { excluded?: string[]; outputs?: string[] }) =>
     request<Space>("PATCH", `/generation/api/spaces/${id}/nodes/${nodeId}`, patch),
-  enhancePrompt: (text: string, kind: "image" | "video" | "music", project?: string) =>
-    request<{ text: string }>("POST", "/generation/api/prompt/enhance", { text, kind, project }),
+  enhancePrompt: (text: string, kind: "image" | "video" | "music", project?: string, opts: { engine?: string; style?: string; aspect?: string } = {}) =>
+    request<{ text: string }>("POST", "/generation/api/prompt/enhance", { text, kind, project, ...opts }),
+  promptFromImage: (assetId: string, subject?: string) =>
+    request<{ text: string; vision: string }>("POST", "/generation/api/prompt/from-image", { asset_id: assetId, subject: subject || null }),
   cinema: () => request<CinemaGuide>("GET", "/generation/api/cinema"),
   libraryPreviewUrl: (libId: string) => `/generation/api/library/characters/${libId}/preview`,
 };
