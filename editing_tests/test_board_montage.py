@@ -17,6 +17,7 @@ from prosperos_hoard.editing import board_montage as bm
 from prosperos_hoard.editing import ffmpeg as ff
 from prosperos_hoard.editing import media, projects, versions
 from prosperos_hoard.editing.agent_tools import call_tool
+from prosperos_hoard.editing.errors import LumiereError
 
 BLUE, GREEN, RED, GOLD = (40, 90, 200), (30, 160, 80), (200, 40, 40), (220, 180, 40)
 
@@ -173,12 +174,15 @@ def test_replace_here_add_voice_and_send_the_version(services, family, media_dir
     pid = call_tool(services, "production_from_board", board(shots))["details"]["project_id"]
     pic = media.import_path(services, str(media_dir / "pic.png"))["id"]
     was = clips(services, pid)
+    old = was[projects.doc(services, pid).main_track().clips[1].id][2]
     done = call_tool(services, "montage_shot_replace", {"project": pid, "shot": "2", "media": pic})
     assert (done["shot"], done["version"], done["start_ms"], done["duration_ms"]) == ("b", 2, 1000, 2000)
     assert sum(1 for k, v in clips(services, pid).items() if v != was[k]) == 1
     view = call_tool(services, "montage_shots", {"project": pid})
     assert [s["replaced_here"] for s in view["shots"]] == [False, True, False] and view["current"] == 2
     assert call_tool(services, "montage_shot_replace", {"project": pid, "shot": "b", "media": pic})["unchanged"]
+    with pytest.raises(LumiereError, match="older versions"):       # version 1 still shows the picture that was replaced
+        media.delete(services, old)
 
     job = services.jobs.wait(call_tool(services, "montage_narrate", {"project": pid, "voice": "sol"})["job"])
     assert job["state"] == "done", job["error"]

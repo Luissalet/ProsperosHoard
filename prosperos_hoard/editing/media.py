@@ -271,9 +271,13 @@ def delete(svc: "Services", media_id: str, *, force: bool = False) -> dict[str, 
     if users and not force:
         raise LumiereError(f"{info['name']} is used in {len(users)} project(s): {', '.join(users)}. Pass force=true to remove it anyway.",
                            code="media_in_use")
+    kept = [f"{r['project_id']} v{r['version']}" for r in svc.db.query("SELECT project_id, version FROM project_versions WHERE instr(doc, ?)", (f'"{media_id}"',))]
+    if kept and not force:
+        raise LumiereError(f"{info['name']} is needed to export older versions again ({', '.join(kept[:6])}). Pass force=true to remove it anyway.",
+                           code="media_in_use")
     svc.db.execute("DELETE FROM media WHERE id = ?", (media_id,))
     shutil.rmtree(svc.config.cache_dir / media_id, ignore_errors=True)
-    if info["origin"] in ("upload", "derived", "frame"):
+    if info["origin"] in ("upload", "derived", "frame", "family"):
         try:
             Path(info["path"]).unlink(missing_ok=True)
         except OSError:
