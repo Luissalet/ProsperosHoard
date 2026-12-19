@@ -13,6 +13,7 @@ import secrets
 from typing import Any
 
 from .studio_projects import Projects
+from .compat_mcp import LINK_HEALTH
 from .studio_contract import DELIVERIES, NAMES as HOST_TOOLS
 from .cancellation import join_tasks
 from .resources import generation_ui, app_icon
@@ -310,6 +311,16 @@ class Studio:
             return await FileResponse(receipt['file'], media_type='application/xml',filename='timeline.xml')(scope,receive,send)
         if path == '/api/agent/call' and method == 'POST':
             body = await self.body(receive)
+            probe = LINK_HEALTH['name']
+            if probe in (body.get('name'), body.get('tool')):
+                if not scope.get('lumiere.link_health'):
+                    return await self.json(send, {'error': 'unknown_tool'}, 404)
+                authorized, _ = self.bridge_access(scope)
+                if not authorized:
+                    return await self.json(send, {'error': 'unauthorized'}, 401)
+                if any(body.get(key, {}) != {} for key in ('arguments', 'args')):
+                    return await self.json(send, {'error': 'invalid_arguments'}, 400)
+                return await self.json(send, {'ok': True, 'app': 'lumiere', 'status': 'ready'})
             name = str(body.get('tool') or body.get('name') or '')
             if name in HOST_TOOLS:
                 return await self.host_call(name, body, scope, send)
@@ -393,15 +404,21 @@ class Studio:
         result.update(url='/editing/#/p/'+result['project_id'], studio_project=project)
         return {'ok':True,'result':result}
 
-    async def host_call(self, name, body, scope, send):
+    def bridge_access(self, scope):
         from .hoard_link.tokens import check_bearer, bearer_of, lookup_agent_token
-        from .hoard_link.agent_journal import Journal, clean_identity, summarize_args, digest_args, result_ids, mask_text
-        headers = dict(scope.get('headers', []))
-        given = headers.get(b'authorization', b'').decode()
+        given = dict(scope.get('headers', [])).get(b'authorization', b'').decode()
         path = self.root / 'mcp-token'
         token = path.read_text(encoding='utf-8').strip() if path.is_file() else ''
-        access = None if check_bearer(given, token) else lookup_agent_token(self.root, bearer_of(given))
-        if not check_bearer(given, token) and not access:
+        if check_bearer(given, token):
+            return True, None
+        access = lookup_agent_token(self.root, bearer_of(given))
+        return bool(access), access
+
+    async def host_call(self, name, body, scope, send):
+        from .hoard_link.agent_journal import Journal, clean_identity, summarize_args, digest_args, result_ids, mask_text
+        headers = dict(scope.get('headers', []))
+        authorized, access = self.bridge_access(scope)
+        if not authorized:
             return await self.json(send, {'error':'Invalid MCP token.','code':'unauthorized'}, 401)
         meta = next(t for t in self.catalogs['host'] if t['name'] == name)
         arguments = dict(body.get('arguments') or {})

@@ -18,6 +18,13 @@ DEFAULT_URL = 'http://127.0.0.1:8815'
 SERVICE = 'prosperos-hoard'
 CATALOG = 'studio_catalog.json'
 MODULES = ('generation', 'editing')
+LINK_HEALTH = {
+    'name': 'lumiere_link_health',
+    'description': 'Comprueba el enlace con Lumiere. / Check the Lumiere link.',
+    'inputSchema': {'type': 'object', 'properties': {}, 'additionalProperties': False},
+    'annotations': {'readOnlyHint': True, 'idempotentHint': True,
+                    'destructiveHint': False, 'openWorldHint': False},
+}
 
 
 def entries(module):
@@ -66,15 +73,23 @@ class Compatibility:
 
     async def __call__(self, scope, receive, send):
         path = scope.get('path', '')
-        if scope['type'] != 'http' or not path.startswith('/compat/'):
+        if scope['type'] != 'http':
             return await self.app(scope, receive, send)
+        namespace = path.lstrip('/').partition('/')[0].casefold()
+        if namespace != 'compat':
+            return await self.app(scope, receive, send)
+        if not path.startswith('/compat/'):
+            return await json_response(send, {'error': 'not_found'}, 404)
         parts = path.split('/', 3)
         module = parts[2] if len(parts) > 2 else ''
         tail = '/' + parts[3] if len(parts) == 4 else '/'
         if module not in MODULES:
             return await json_response(send, {'error': 'unknown_module'}, 404)
         if scope['method'] == 'GET' and tail == '/api/agent/tools':
-            return await json_response(send, {'service': SERVICE, 'module': module, 'tools': native_catalog(module),
+            tools = native_catalog(module)
+            if module == 'editing':
+                tools.append(LINK_HEALTH)
+            return await json_response(send, {'service': SERVICE, 'module': module, 'tools': tools,
                                              'instructions': 'Native module names. Discovery starts nothing. Enable the module explicitly in the owner before calling its tools.'})
         if scope['method'] == 'GET' and tail == '/api/health':
             return await json_response(send, {'ok': True, 'service': SERVICE, 'owner': OWNER, 'module': module, 'demand_only': True})
@@ -89,13 +104,25 @@ class Compatibility:
             if not message.get('more_body', False):
                 break
         try:
-            body = translate(module, json.loads(b''.join(chunks)))
+            payload = json.loads(b''.join(chunks))
+            name = LINK_HEALTH['name']
+            is_probe = isinstance(payload, dict) and name in (payload.get('name'), payload.get('tool'))
+            if is_probe:
+                if module != 'editing':
+                    raise LookupError('Unknown native tool')
+                if any(payload.get(key, name) != name for key in ('name', 'tool')):
+                    raise ValueError('Conflicting tool names')
+                body = dict(payload, name=name)
+            else:
+                body = translate(module, payload)
         except (ValueError, TypeError):
             return await json_response(send, {'error': 'invalid_request'}, 422)
         except LookupError:
             return await json_response(send, {'error': 'unknown_tool'}, 404)
         data = json.dumps(body).encode('utf-8')
         child = dict(scope, path='/api/agent/call', raw_path=b'/api/agent/call')
+        if is_probe:
+            child['lumiere.link_health'] = True
         child['headers'] = [(key, value) for key, value in scope.get('headers', []) if key != b'content-length'] + [(b'content-length', str(len(data)).encode())]
         delivered = False
         async def replay():

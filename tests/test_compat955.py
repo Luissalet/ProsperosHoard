@@ -31,7 +31,10 @@ def test_cold_schema_is_native_and_does_not_dispatch(module, tmp_path, monkeypat
     before = set(sys.modules)
     response = asyncio.run(request(compat.Compatibility(forbidden), 'GET', '/compat/' + module + '/api/agent/tools'))
     assert response.status_code == 200
-    assert response.json()['tools'] == compat.native_catalog(module)
+    expected = compat.native_catalog(module)
+    if module == 'editing':
+        expected.append(compat.LINK_HEALTH)
+    assert response.json()['tools'] == expected
     for native, row in zip(response.json()['tools'], compat.entries(module)):
         assert native['name'] == row.get('native_name', row['name'])
         assert native['inputSchema'] == row['inputSchema']
@@ -226,7 +229,10 @@ def test_real_owner_factory_keeps_native_modules_off(tmp_path, monkeypatch):
             base = '/compat/' + module
             listed = await request(app, 'GET', base + '/api/agent/tools')
             assert listed.status_code == 200
-            assert listed.json()['tools'] == compat.native_catalog(module)
+            expected = compat.native_catalog(module)
+            if module == 'editing':
+                expected.append(compat.LINK_HEALTH)
+            assert listed.json()['tools'] == expected
             native = next((row for row in compat.native_catalog(module) if not row['inputSchema'].get('required')), None)
             if native:
                 response = await request(app, 'POST', base + '/api/agent/call', {'name': native['name'], 'arguments': {}},
@@ -236,3 +242,42 @@ def test_real_owner_factory_keeps_native_modules_off(tmp_path, monkeypatch):
         rejected = await request(app, 'GET', '/compat/' + compat.MODULES[0] + '/api/agent/tools', headers={'host': 'unrelated.invalid'})
         assert rejected.status_code in (400, 403)
     asyncio.run(run())
+
+
+def test_lumiere_link_health_keeps_cold_owner_read_only(tmp_path, monkeypatch):
+    from prosperos_hoard.studio import create_app
+
+    async def forbidden(*args, **kwargs):
+        raise AssertionError('A link probe reached a native engine or host tool')
+
+    app = create_app(tmp_path, port=64852, factories={'generation': forbidden, 'editing': forbidden})
+    headers = {'Authorization': 'Bearer ' + app.studio.token()}
+    monkeypatch.setattr(app.studio, 'native', forbidden)
+    monkeypatch.setattr(app.studio, 'host_tool', forbidden)
+
+    async def check():
+        name = compat.LINK_HEALTH['name']
+        prefix = '/compat/editing/api/agent'
+        payload = {'name': name, 'tool': name, 'arguments': {}, 'caller': 'hub-link-check'}
+        tools = await request(app, 'GET', prefix + '/tools')
+        assert tools.json()['tools'] == [*compat.native_catalog('editing'), compat.LINK_HEALTH]
+        for suffix in ('/call', '/call?probe=1', '/%63all'):
+            answer = await request(app, 'POST', prefix + suffix, payload, headers)
+            assert answer.status_code == 200
+            assert answer.json() == {'ok': True, 'app': 'lumiere', 'status': 'ready'}
+        for path in (prefix + '/call/', prefix.upper() + '/CALL', '/COMPAT/editing/api/agent/call',
+                     '/compat//editing/api/agent/call', '/compat/generation/api/agent/call', '/api/agent/call'):
+            answer = await request(app, 'POST', path, payload, headers)
+            assert answer.status_code == 404, (path, answer.text)
+        assert (await request(app, 'POST', prefix + '/call', payload)).status_code == 401
+        foreign = {**headers, 'Origin': 'https://example.invalid'}
+        assert (await request(app, 'POST', prefix + '/call', payload, foreign)).status_code == 403
+        bad_args = {**payload, 'arguments': {'extra': 1}}
+        assert (await request(app, 'POST', prefix + '/call', bad_args, headers)).status_code == 400
+        assert (await request(app, 'POST', prefix + '/call', {**payload, 'args': []}, headers)).status_code == 400
+        mixed = {**payload, 'name': 'studio_module_set'}
+        assert (await request(app, 'POST', prefix + '/call', mixed, headers)).status_code == 422
+
+    asyncio.run(check())
+    assert all(module.phase == 'off' for module in app.studio.modules.values())
+    assert list(tmp_path.iterdir()) == [tmp_path / 'mcp-token']

@@ -64,3 +64,15 @@ The common home and module bar are in Spanish. The Generation and Editing
 clients offer English and Spanish.
 
 CAS2 correction: repeated caller cancellation now retains owned cleanup until its task finishes before publishing OFF. Response URL scoping applies only to known derived link fields and native media URL maps; native documents, snapshots, manifests, text and disk paths remain exact.
+
+
+### Sonda HTTP de Lumiere / Lumiere HTTP link probe
+
+`GET /compat/editing/api/agent/tools` anuncia `lumiere_link_health`.
+La llamada a `POST /compat/editing/api/agent/call` pide token del puente y un
+objeto de argumentos vacío. El propietario responde con el módulo apagado,
+sin delegar en el motor ni registrar una operación.
+
+The compatibility HTTP catalogue advertises the probe. The owner answers
+the authenticated call with empty arguments even while the module is off,
+without dispatching to the engine or logging a workload.
