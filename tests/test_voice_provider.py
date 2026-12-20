@@ -568,3 +568,34 @@ def test_generation_resume_releases_held_voice_jobs_without_resetting_new_work(
             await app.studio.close()
 
     asyncio.run(check())
+
+def test_voice_routes_do_not_read_or_wait_for_image_jobs(tmp_path, monkeypatch):
+    async def check():
+        app = create_app(tmp_path / "profile", port=64949)
+        try:
+            await app.studio.voice.set(True)
+            state = app.studio.voice.app.state
+            image_id = state.store.create_job("generate_image", "gpu", {})["id"]
+
+            def forbidden(*args, **kwargs):
+                pytest.fail("A voice lookup waited for an image job")
+
+            monkeypatch.setattr(state.queue, "wait_for", forbidden)
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),
+                                         base_url="http://127.0.0.1:64949",
+                                         headers={"Authorization": "Bearer " + app.studio.token()}) as client:
+                for prefix in ("", "/generation"):
+                    for kind in ("audiobook", "dub"):
+                        for suffix in ("", "/download"):
+                            path = f"{prefix}/api/voice/{kind}/{image_id}{suffix}"
+                            assert (await client.get(path)).status_code == 404
+                    for wait in (0, 3):
+                        reply = await client.get(prefix + "/api/agent/voice_job",
+                                                 params={"job_id": image_id, "wait_s": wait})
+                        assert reply.status_code == 404
+                assert app.studio.modules["generation"].phase == "off"
+                assert state.store.get_job(image_id)["state"] == "queued"
+        finally:
+            await app.studio.close()
+
+    asyncio.run(check())

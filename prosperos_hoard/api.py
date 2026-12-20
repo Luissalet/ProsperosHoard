@@ -2011,9 +2011,15 @@ def _install_voice_routes(app, store, backend, queue, agent, wait, job_result):
     def voice_audiobook(body: VoiceAudiobookBody):
         return op_voice_audiobook(body)
 
+    def voice_job_record(job_id: str, expected: str | None = None):
+        job = store.get_job(job_id)
+        if job["type"] not in VOICE_JOB_TYPES or (expected is not None and job["type"] != expected):
+            raise NotFound("voice job", job_id)
+        return job
+
     @app.get("/api/voice/audiobook/{job_id}")
     def voice_audiobook_status(job_id: str):
-        job = store.get_job(job_id)
+        job = voice_job_record(job_id, "audiobook")
         result = job_result(job)
         if job.get("outputs") and "narration" in job["outputs"]:
             result["outputs"] = vp.audiobook_outputs_view(job["outputs"])
@@ -2021,7 +2027,7 @@ def _install_voice_routes(app, store, backend, queue, agent, wait, job_result):
 
     @app.get("/api/voice/audiobook/{job_id}/download")
     def voice_audiobook_download(job_id: str, file: str = "final"):
-        job = store.get_job(job_id)
+        job = voice_job_record(job_id, "audiobook")
         outputs = job.get("outputs") or {}
         key = {"final": "final_file", "srt": "srt_file", "lrc": "lrc_file"}.get(file)
         if not key or not outputs.get(key):
@@ -2077,11 +2083,11 @@ def _install_voice_routes(app, store, backend, queue, agent, wait, job_result):
 
     @app.get("/api/voice/dub/{job_id}")
     def voice_dub_status(job_id: str):
-        return job_result(store.get_job(job_id))
+        return job_result(voice_job_record(job_id, "dub"))
 
     @app.get("/api/voice/dub/{job_id}/download")
     def voice_dub_download(job_id: str, file: str = "video"):
-        job = store.get_job(job_id)
+        job = voice_job_record(job_id, "dub")
         outputs = job.get("outputs") or {}
         key = {"video": "final_video", "subtitles": "subtitles"}.get(file)
         if not key or not outputs.get(key):
@@ -2090,7 +2096,7 @@ def _install_voice_routes(app, store, backend, queue, agent, wait, job_result):
         return FileResponse(path, filename=path.name)
 
     def _dub_job(job_id: str) -> dict[str, Any]:
-        job = store.get_job(job_id)
+        job = voice_job_record(job_id)
         if job["type"] != "dub":
             raise engine.EngineError("not_dub_job", f"job {job_id} is a {job['type']} job, not a dub")
         return job
@@ -2143,18 +2149,14 @@ def _install_voice_routes(app, store, backend, queue, agent, wait, job_result):
     @app.get("/api/agent/voice_job")
     def agent_voice_job(job_id: str, wait_s: float = 0):
         def run():
-            job = queue.wait_for(job_id, min(wait_s, MAX_WAIT_S)) if wait_s > 0 else store.get_job(job_id)
+            job = voice_job_record(job_id)
+            if wait_s > 0:
+                job = queue.wait_for(job_id, min(wait_s, MAX_WAIT_S))
             return _voice_job_view(job)
         return agent("voice_job", job_id, run)
 
     family_api.install_voice_tts(app, store, agent, _tts_engines)
     if queue.voice_only:
-        def voice_job_record(job_id: str):
-            job = store.get_job(job_id)
-            if job["type"] not in VOICE_JOB_TYPES:
-                raise NotFound("voice job", job_id)
-            return job
-
         def cancel_voice_job(job_id: str):
             voice_job_record(job_id)
             return queue.cancel(job_id)
