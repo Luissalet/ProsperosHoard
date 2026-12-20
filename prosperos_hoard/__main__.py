@@ -106,7 +106,11 @@ def main() -> None:
         print(f"[prosperos-hoard] port {args.port} is already in use; pick another with --port.", file=sys.stderr)
         raise SystemExit(1)
 
-    app = create_app(data_dir, port=args.port, demo=args.demo)
+    from .hoard_link._hubclient import hub_url
+    from .voice_provider import VoiceProvider
+
+    speech = None if args.demo else VoiceProvider.through_hub(hub_url(), data_dir / "mcp-token")
+    app = create_app(data_dir, port=args.port, demo=args.demo, voice_provider=speech)
 
     if args.demo:
         from .devtools.demo_seed import seed_demo_data

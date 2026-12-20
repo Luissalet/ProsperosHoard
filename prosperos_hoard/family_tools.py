@@ -178,8 +178,8 @@ def production_from_storyboard(store: Store, backend: Any, *, title: str, shots:
 
 # ---------------------------------------------------------------- voice_tts
 
-def tts(store: Store, tts_engines: list[Any], *, text: str, voice: Optional[str], lang: Optional[str],
-        engine_id: Optional[str] = None, speed: Optional[float] = None) -> dict[str, Any]:
+def tts(store: Store, tts_engines, *, text: str, voice: Optional[str], lang: Optional[str],
+        engine_id: Optional[str] = None, speed: Optional[float] = None, local_only: bool = False) -> dict[str, Any]:
     """Speak `text` with a library voice (id or name), an engine's own voice id, or the best engine installed; the audio is a WAV file
     in the data folder and `path` says where. `engine_id` picks the engine (a library voice's own engine wins; `unknown_engine` when
     it is not one of ours) and `speed` (0.5..2.0) is passed to the engine."""
@@ -210,6 +210,14 @@ def tts(store: Store, tts_engines: list[Any], *, text: str, voice: Optional[str]
             spec["voice_id"] = library["id"]
         else:
             spec["voice_ref"] = wanted
+    from .voice_provider import VERSION
+
+    if "voice_id" not in spec and wanted_engine:
+        spec["engine_id"] = wanted_engine
+    remote = voice_lab.delegate_speech(store, {**spec, "local_only": local_only}, text)
+    if remote is not None:
+        return _save_speech(store, remote.wav, remote.engine_id, via=remote.via, version=VERSION)
+    tts_engines = tts_engines() if callable(tts_engines) else tts_engines
     if "voice_id" not in spec and wanted_engine:
         try:
             chosen = ve.get_engine(tts_engines, wanted_engine)
@@ -223,9 +231,16 @@ def tts(store: Store, tts_engines: list[Any], *, text: str, voice: Optional[str]
         if picked is None:
             raise engine.EngineError("tts_not_installed", "no text-to-speech engine is installed (Voice > Engines installs Piper or another)")
         spec["engine_id"] = picked.id
-    wav, used_engine = voice_lab.synthesize_with_spec(store, tts_engines, spec, text)
+        if spec.get("voice_ref") == "default":
+            spec.pop("voice_ref")
+    wav, used_engine = voice_lab.synthesize_with_spec(store, tts_engines, {**spec, "local_only": True}, text)
+    return _save_speech(store, wav, used_engine, via="prospero", version=VERSION)
+
+
+def _save_speech(store: Store, wav: bytes, engine_id: str, *, via: str, version: str) -> dict[str, Any]:
     folder = store.data_dir / "exports" / "tts"
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / f"{new_id('tts')}.wav"
     path.write_bytes(wav)
-    return {"ok": True, "path": str(path), "engine_id": used_engine, "bytes": len(wav)}
+    return {"ok": True, "path": str(path.resolve()), "engine_id": engine_id, "bytes": len(wav),
+            "via": via, "version": version}

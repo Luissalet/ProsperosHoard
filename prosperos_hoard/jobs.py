@@ -49,6 +49,7 @@ ProgressFn = Callable[..., None]
 
 GPU_WAIT_POLL_S = 15.0
 ORCHESTRATOR_TYPES = ("production", "production_qa", "space_run", "continuity_regenerate")
+VOICE_JOB_TYPES = ("download_voice", "install_voice_engine", "audiobook", "dub")
 GPU_WAIT_TIMEOUT_S = 30 * 60.0
 
 
@@ -115,7 +116,8 @@ class JobQueue:
                  bind: Optional[Callable[[Optional[str]], None]] = None,
                  target_ready: Optional[Callable[[str], bool]] = None,
                  accepts: Optional[Callable[[dict[str, Any]], bool]] = None,
-                 events: Any = None, gpu_guard: Optional[Callable[[dict[str, Any]], Any]] = None):
+                 events: Any = None, gpu_guard: Optional[Callable[[dict[str, Any]], Any]] = None,
+                 voice_only: bool = False, external_voice_jobs: bool = False):
         """`events` (jobevents.JobEvents) hears queued / started / progress and the end of every job and tells the family hub;
         `gpu_guard(job)` returns a context manager held while a GPU-lane job runs (the hub's GPU lease). Both are optional hints:
         a failing one never reaches the job. `gpu_targets`: one GPU worker per entry (None = the main ComfyUI,
@@ -139,6 +141,9 @@ class JobQueue:
         self._held_jobs: set[str] = set()
         self.events = events
         self._gpu_guard = gpu_guard
+        self.voice_only = voice_only
+        self._types = VOICE_JOB_TYPES if voice_only else ()
+        self._excluded_types = VOICE_JOB_TYPES if external_voice_jobs else ()
 
     def _event(self, name: str, *args: Any) -> None:
         if self.events is None:
@@ -153,17 +158,33 @@ class JobQueue:
 
     def start(self, *, resume_pending: bool = True) -> None:
         if resume_pending:
-            self.store.requeue_running_jobs()
+            if self._types or self._excluded_types:
+                self.store.requeue_running_jobs(types=self._types, exclude_types=self._excluded_types)
+            else:
+                self.store.requeue_running_jobs()
         else:
-            self._held_jobs = {row['id'] for row in self.store.conn.execute(
-                "SELECT id FROM jobs WHERE state IN ('queued','running','waiting_gpu')")}
+            pending = self.store.conn.execute("SELECT id, type FROM jobs WHERE state IN ('queued','running','waiting_gpu')")
+            self._held_jobs = {row["id"] for row in pending
+                               if (not self._types or row["type"] in self._types) and row["type"] not in self._excluded_types}
         workers: list[tuple[str, Optional[str]]] = ([("gpu", target) for target in self._gpu_targets]
                                                     + [("cpu", None), ("orchestrator", None)])
+        if self.voice_only:
+            workers = [("cpu", None)]
         for i, (lane, target) in enumerate(workers):
             name = f"job-worker-{lane}" + (f"-{i}" if lane == "gpu" and i else "")
             t = threading.Thread(target=self._worker_loop, args=(lane, target), daemon=True, name=name)
             t.start()
             self._threads.append(t)
+
+    def resume_held(self) -> None:
+        """Recover only the jobs this worker deliberately left alone at startup."""
+        with self._claim_lock:
+            if self._held_jobs:
+                self.store.requeue_running_jobs(types=self._types, exclude_types=self._excluded_types,
+                                                only_ids=self._held_jobs)
+                self._held_jobs.clear()
+        for event in self._wake.values():
+            event.set()
 
     def stop(self) -> None:
         self._stop.set()
@@ -225,15 +246,18 @@ class JobQueue:
         """Take the oldest queued job of a lane (that this GPU worker accepts);
         with several GPU workers the read and the state change happen under
         one lock, so no two workers start the same job."""
-        skipped: set[str] = set(self._held_jobs)
         with self._claim_lock:
+            skipped = set(self._held_jobs)
             while True:
                 if lane == "orchestrator":
                     job = self.store.next_queued_job("cpu", types=ORCHESTRATOR_TYPES, skip_ids=skipped or None)
                 elif lane == "cpu":
-                    job = self.store.next_queued_job("cpu", exclude_types=ORCHESTRATOR_TYPES, skip_ids=skipped or None)
+                    job = self.store.next_queued_job("cpu", types=self._types,
+                                                    exclude_types=ORCHESTRATOR_TYPES + self._excluded_types,
+                                                    skip_ids=skipped or None)
                 else:
-                    job = self.store.next_queued_job(lane, skip_ids=skipped or None)
+                    job = self.store.next_queued_job(lane, types=self._types, exclude_types=self._excluded_types,
+                                                    skip_ids=skipped or None)
                 if job is None or not gpu_worker or self._accepts is None or len(skipped) >= 50:
                     break
                 try:

@@ -497,8 +497,18 @@ def audiobook_job(store: Store, backend: Backend, job: dict[str, Any], progress:
 
     # resumable: keyed by a hash of the request so retrying the exact same
     # book (after a crash or a cancel) picks up chapters already rendered
-    work_dir = store.data_dir / "voice_studio" / "audiobooks" / _content_key(job, store)
+    books = store.data_dir / "voice_studio" / "audiobooks"
+    work_dir = books / _content_key(job, store)
+    if voice_spec.get("legacy_links_default") and not work_dir.exists():
+        # Resume older Piper chapters with their original voice. New automatic
+        # and explicitly local jobs keep separate caches.
+        original_voice = {key: value for key, value in voice_spec.items() if key != "legacy_links_default"}
+        original_job = {**job, "params": {**params, "voice": original_voice}}
+        original = books / _content_key(original_job, store)
+        if any(original.glob("ch*.wav")):
+            work_dir = original
     work_dir.mkdir(parents=True, exist_ok=True)
+    voice_spec = voice_lab.pin_speech(store, voice_spec, work_dir, legacy_audio=any(work_dir.glob("ch*.wav")))
 
     reader = None
     if params.get("cast") is not None:

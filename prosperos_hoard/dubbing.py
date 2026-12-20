@@ -709,9 +709,10 @@ def dub_job(store: Store, backend: Backend, job: dict[str, Any], progress: Any) 
     seg_dir = work_dir / "segments"
     seg_dir.mkdir(parents=True, exist_ok=True)
     qc_engine = stt_engine if options["qc"] else None
+    synthesis_voice = voice_lab.pin_speech(store, voice_spec, work_dir, legacy_audio=any(seg_dir.glob("seg*.fit.wav")))
     for i, seg in enumerate(segments):
         progress(0.3 + 0.5 * (i / len(segments)), f"voicing segment {i + 1}/{len(segments)}")
-        _synthesize_and_fit_segment(store, tts_engines, voice_spec, seg, seg_dir, borrow_gap=options["plan"],
+        _synthesize_and_fit_segment(store, tts_engines, synthesis_voice, seg, seg_dir, borrow_gap=options["plan"],
                                     fit_mode=fit_mode)
         if options["qc"]:
             run_qc(qc_engine, seg, target_lang, options["qc_threshold"])
@@ -1115,6 +1116,8 @@ def _resynthesize_segment(
     if voice_spec is not None:
         seg["voice"] = voice_spec  # this segment only; manifest["voice"] stays the dub's default
     spec = voice_spec_for_language(seg.get("voice") or manifest["voice"], manifest.get("target_language"))
+    if not seg.get("voice"):
+        spec = voice_lab.pin_speech(store, spec, work_dir, legacy_audio=True)
 
     tts_engines = ve.default_tts_engines(voices_dir=store.data_dir / "voices")
     _synthesize_and_fit_segment(store, tts_engines, spec, seg, seg_dir, borrow_gap=plan_on, fit_mode=fit_mode)

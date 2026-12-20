@@ -1,13 +1,57 @@
 # Voice studio
 
-A local voice pipeline sitting next to the rest of Prospero: an engine
-registry, a voice library, transcription/dictation, long-form narration and
-video dubbing - all on engines that run on your own machine, installed only
-when you ask, never downloaded silently. `voices.py`/`studio_voice` (Piper
-for quick character narration) is untouched; the voice studio is the
-separate, opt-in layer built on top for cloning, dictation, audiobooks and
-dubbing. Routes: `/api/voice/*` ([API.md](API.md)); MCP tools: `voice_*`
-([MCP.md](MCP.md)); UI: the **Voice** screen.
+The voice studio provides a voice library, transcription, narration and dubbing.
+It keeps the documents, assets, subtitles, chapters, progress and job IDs.
+For default speech in Spanish and English it asks the family voice provider.
+
+## Family speech and local reserve
+
+The normal agent and HTTP routes work with the Generation module switched
+off. Prospero calls `voice_tts` on `boltagon` (or `cyrano` in older
+registries), after checking the `cyrano.voice/v0` resident engine. It copies the
+finished WAV into the normal Prospero output. The reply includes `via`,
+`engine_id` and the WAV path. A provider WAV path must be visible to both apps.
+
+Saved voices, explicit local engines, additional languages, presets and
+custom pronunciation settings use the existing voice engines. Set
+`local_only: true` on `voice_tts` or in a voice specification to choose that
+reserve directly. An unavailable app or missing tool also selects the
+reserve. A known pending job is polled by its receipt. An uncertain
+submission is reported with `voice_outcome_unknown` and the job ID when
+available. A request forwarded back from the voice provider stays local.
+
+Links can submit `voice_audiobook`, poll `voice_job`, cancel through
+`studio_cancel_job`, and download MP3, SRT or LRC at the existing routes.
+The legacy default Piper selection from Links prefers the family voice
+when compatible. An audiobook or dub keeps the selected voice through
+its remaining segments and on resume. In-progress local chapters keep
+the local voice. Generation still owns music, image and video operations.
+
+### Voz común y reserva local
+
+Las rutas de agente y HTTP de voz siguen operativas con Generación apagada.
+Prospero usa Boltagon para la voz por defecto en español e inglés y guarda
+el WAV con los recursos y trabajos habituales. Las voces guardadas, los
+motores solicitados expresamente, otros idiomas y los ajustes específicos
+usan los motores locales. `local_only: true` selecciona la reserva.
+
+Los audiolibros, el doblaje y sus descargas conservan sus identificadores,
+tiempos y formatos. Si la síntesis ya se aceptó, Prospero consulta ese trabajo
+en vez de repetirlo. Cada audiolibro o doblaje conserva el proveedor y el
+motor elegidos al reanudar.
+
+Los recursos guardados por voz se pueden escuchar y descargar por ID con
+Generación apagada, también por las rutas con prefijo `/generation`.
+La opción «Reanudar trabajos anteriores» al activar Generación recupera
+también los trabajos de voz retenidos, con su mismo identificador.
+La llamada común de agente admite `name` y el sobre anterior con solo `tool`.
+
+Saved voice assets can be played and downloaded by ID with Generation off,
+including routes prefixed with `/generation`. Enabling Generation with
+“Resume previous jobs” also resumes held voice jobs under their original IDs.
+The shared agent endpoint accepts `name` and the legacy `tool`-only envelope.
+
+See the [HTTP routes](API.md) and [agent tools](MCP.md).
 
 ## Consent
 

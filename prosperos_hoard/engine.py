@@ -3872,7 +3872,8 @@ def voice_line(store: Store, backend: Backend, project_id: str, text: str, chara
         wav_bytes, provider = _studio_voice_line(store, backend, voice_cfg, text.strip())
     else:
         try:
-            wav_bytes, provider = voices_mod.synthesize(backend, voices_dir, text.strip(), voice_cfg)
+            wav_bytes, provider = voices_mod.synthesize(backend, voices_dir, text.strip(), voice_cfg,
+                                                          voice_provider=getattr(store, "voice_provider", None))
         except voices_mod.VoiceError as exc:
             raise EngineError(exc.code, str(exc)) from None
     asset_id = new_id("a")

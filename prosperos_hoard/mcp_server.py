@@ -2824,17 +2824,17 @@ def production_discard_dossier(project: str, production: str, receipt: str) -> d
 
 @tool(ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False))
 def voice_tts(text: str, voice: Optional[str] = None, lang: Optional[str] = None, engine: Optional[str] = None,
-              speed: Optional[float] = None) -> dict[str, Any]:
+              speed: Optional[float] = None, local_only: bool = False) -> dict[str, Any]:
     """Speak a text and get the audio file's path / leer un texto en voz alta y obtener la ruta del audio.
 
-    voice: a library voice (id or name) or an engine's own voice id; empty = the best installed engine. lang is
-    the language code (es, en...). engine: an engine id such as piper (a library voice's own engine wins; unknown_engine
-    when it is not installed); speed: 0.5 to 2.0, 1.0 normal. The WAV is saved in the data folder: ok, path, engine_id. Use voice_speak to
-    save the audio as a project asset instead.
+    The default Spanish and English voice uses the family provider. A saved voice (id or name), an explicit
+    local engine, or local_only=true uses Prospero's reserve. Speed ranges from 0.5 to 2.0. The reply includes
+    the WAV path, engine_id and via. Use voice_speak to save the audio as a project asset.
 
     Keywords: tts, text to speech, narrate, speak, family, narration, texto a voz, narrar, locución, audio de un texto
     """
-    return _call("POST", "/api/agent/voice_tts", json={"text": text, "voice": voice, "lang": lang, "engine": engine, "speed": speed})
+    return _call("POST", "/api/agent/voice_tts", json={"text": text, "voice": voice, "lang": lang, "engine": engine,
+                                                       "speed": speed, "local_only": local_only})
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=True, destructiveHint=False))

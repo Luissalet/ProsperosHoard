@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 from contextlib import asynccontextmanager
 import json
+from functools import partial
 from pathlib import Path
 import secrets
 from typing import Any
@@ -17,6 +18,7 @@ from .compat_mcp import LINK_HEALTH
 from .studio_contract import DELIVERIES, NAMES as HOST_TOOLS
 from .cancellation import join_tasks
 from .resources import generation_ui, app_icon
+from .voice_provider import CALLER as VOICE_CALLER, origin as voice_origin
 
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG_PATH = Path(__file__).with_name('studio_catalog.json')
@@ -35,11 +37,18 @@ def catalog():
     return json.loads(CATALOG_PATH.read_text(encoding='utf-8'))
 
 
-async def generation(root, port, demo, automatic):
+async def generation(root, port, demo, automatic, *, voice_provider=None):
     from .api import create_app
     app = await asyncio.to_thread(create_app, root, generation_ui(), port, demo,
-                                  resume_pending=automatic, url_prefix='/generation')
+                                  resume_pending=automatic, url_prefix='/generation',
+                                  voice_provider=voice_provider, external_voice_jobs=True)
     return app
+
+
+async def voice_runtime(root, port, demo, automatic, *, voice_provider=None):
+    from .api import create_app
+    return await asyncio.to_thread(create_app, root, port=port, demo=demo,
+                                   resume_pending=automatic, voice_only=True, voice_provider=voice_provider)
 
 
 async def editing(root, port, demo, automatic):
@@ -101,6 +110,11 @@ class Module:
                     await asyncio.to_thread(app.state.shutdown)
                 self.phase = 'off'
                 raise
+        elif enabled and automatic and not self.automatic:
+            resume = getattr(self.app.state, 'resume_held_jobs', None)
+            if resume is not None:
+                await asyncio.to_thread(resume)
+                self.automatic = True
         elif not enabled and self.app is not None:
             self.phase = 'stopping'
             # Disconnect active response bodies, then wait for their finally blocks.
@@ -180,17 +194,25 @@ class Module:
             raise
 
 
+def voice_tool(name: str) -> bool:
+    return name == 'studio_voice' or name.startswith('voice_')
+
+
 class Studio:
-    def __init__(self, data_dir, *, port=8815, demo=False, factories=None):
+    def __init__(self, data_dir, *, port=8815, demo=False, factories=None, voice_provider=None):
         self.root, self.port = Path(data_dir).resolve(), port
-        factories = factories or {'generation': generation, 'editing': editing}
+        owns_generation = not factories
+        factories = factories or {'generation': partial(generation, voice_provider=voice_provider), 'editing': editing}
         self.modules = {name: Module(name, factory, self.root, port, demo) for name, factory in factories.items()}
+        self.voice = Module('voice', partial(voice_runtime, voice_provider=voice_provider), self.root, port, demo)
         self.projects = Projects(self.root)
         self.editing_handoff_lock = asyncio.Lock()
         if 'generation' in self.modules:
             original = self.modules['generation'].factory
-            async def owned_generation(*args):
-                native = await original(*args)
+            async def owned_generation(data_dir, port, demo, automatic):
+                if owns_generation and (self.voice.phase != 'on' or automatic):
+                    await self.voice.set(True, automatic)
+                native = await original(data_dir, port, demo, automatic)
                 loop = asyncio.get_running_loop()
                 native.state.editing_handoff = lambda payload, context: asyncio.run_coroutine_threadsafe(
                     self.editing_handoff(native, payload, context), loop).result()
@@ -213,7 +235,7 @@ class Studio:
         return value
 
     async def close(self):
-        await asyncio.gather(*(module.set(False) for module in self.modules.values()))
+        await asyncio.gather(*(module.set(False) for module in (*self.modules.values(), self.voice)))
 
     async def __call__(self, scope, receive, send):
         if scope['type'] == 'lifespan':
@@ -252,8 +274,55 @@ class Studio:
             if not message.get('more_body'):
                 return json.loads(b''.join(parts) or b'{}')
 
+    @staticmethod
+    def json_request(scope, receive, body):
+        raw = json.dumps(body).encode()
+        headers = [(key, value) for key, value in scope['headers'] if key != b'content-length']
+        headers.append((b'content-length', str(len(raw)).encode()))
+        sent = False
+
+        async def replay():
+            nonlocal sent
+            if not sent:
+                sent = True
+                return {'type': 'http.request', 'body': raw}
+            return await receive()
+
+        return dict(scope, headers=headers), replay
+
+    async def voice_request(self, scope, receive, send, path, body=None):
+        if path == '/api/agent/call' and not self.bridge_access(scope)[0]:
+            return await self.json(send, {'error': 'Invalid MCP token.', 'code': 'unauthorized'}, 401)
+        if self.voice.phase != 'on':
+            await self.voice.set(True)
+        if body is not None:
+            scope, receive = self.json_request(scope, receive, body)
+        child = dict(scope, path=path, raw_path=path.encode(), root_path='')
+        mark = VOICE_CALLER.set(voice_origin(dict(scope.get('headers', [])), body))
+        try:
+            await self.voice.request(child, receive, send)
+        finally:
+            VOICE_CALLER.reset(mark)
+
     async def http(self, scope, receive, send):
         path, method = scope['path'], scope['method']
+        voice_path = path.removeprefix('/generation') if path.startswith('/generation/') else path
+        gen = self.modules.get('generation')
+        generation_on = gen is not None and gen.phase == 'on'
+        if not generation_on and method == 'GET':
+            parts = voice_path.split('/')
+            if len(parts) == 5 and parts[1:3] == ['api', 'assets'] and parts[4] == 'file':
+                from .store import Store
+                if await asyncio.to_thread(Store.has_voice_asset, self.root, parts[3]):
+                    return await self.voice_request(scope, receive, send, voice_path)
+        direct_tool = voice_path.removeprefix('/api/agent/').rstrip('/') if voice_path.startswith('/api/agent/') else ''
+        if ((voice_tool(direct_tool) and direct_tool in self.tools)
+                or voice_path.startswith(('/api/voice/', '/api/voices/'))
+                or voice_path in ('/api/voice', '/api/voices')
+                or (voice_path.startswith('/api/projects/') and voice_path.endswith('/voice'))
+                or (not generation_on and (direct_tool == 'studio_cancel_job'
+                                             or voice_path.startswith('/api/jobs/')))):
+            return await self.voice_request(scope, receive, send, voice_path)
         if path.startswith(('/api/copilot/', '/api/family/', '/family/')):
             if self.copilot is None:
                 from .studio_ui.api import create_app as family_app
@@ -309,8 +378,10 @@ class Studio:
                 return await self.json(send, {'error':'not_found'}, 404)
             from starlette.responses import FileResponse
             return await FileResponse(receipt['file'], media_type='application/xml',filename='timeline.xml')(scope,receive,send)
-        if path == '/api/agent/call' and method == 'POST':
+        if voice_path == '/api/agent/call' and method == 'POST':
             body = await self.body(receive)
+            if not isinstance(body, dict):
+                return await self.json(send, {'error': 'invalid_arguments'}, 422)
             probe = LINK_HEALTH['name']
             if probe in (body.get('name'), body.get('tool')):
                 if not scope.get('lumiere.link_health'):
@@ -321,7 +392,14 @@ class Studio:
                 if any(body.get(key, {}) != {} for key in ('arguments', 'args')):
                     return await self.json(send, {'error': 'invalid_arguments'}, 400)
                 return await self.json(send, {'ok': True, 'app': 'lumiere', 'status': 'ready'})
+            if 'tool' in body and 'name' not in body:
+                body['name'] = body.pop('tool')
             name = str(body.get('tool') or body.get('name') or '')
+            if (voice_tool(name) and name in self.tools) or (name == 'studio_cancel_job' and not generation_on):
+                return await self.voice_request(scope, receive, send, voice_path, body)
+            if voice_path != path:
+                scope, replay = self.json_request(scope, receive, body)
+                return await self.native('generation', scope, replay, send, voice_path)
             if name in HOST_TOOLS:
                 return await self.host_call(name, body, scope, send)
             module = self.tools.get(name)
@@ -331,8 +409,6 @@ class Studio:
                 self.token()
                 await self.modules[module].set(True)
             # Native routers retain schemas, reasons, journal and per-agent token semantics.
-            if 'tool' in body and 'name' not in body:
-                body['name'] = body.pop('tool')
             headers = dict(scope.get('headers', []))
             if module == 'editing' and self.modules[module].app is not None:
                 given = headers.get(b'authorization', b'').decode()
@@ -342,14 +418,7 @@ class Studio:
                     native_token = self.modules[module].app.state.services.token
                     scope = dict(scope, headers=[(k,v) for k,v in scope['headers'] if k != b'authorization'] +
                         [(b'authorization', ('Bearer '+native_token).encode())])
-            raw = json.dumps(body).encode()
-            sent = False
-            async def replay():
-                nonlocal sent
-                if not sent:
-                    sent = True
-                    return {'type': 'http.request', 'body': raw}
-                return await receive()
+            scope, replay = self.json_request(scope, receive, body)
             return await self.native(module, scope, replay, send, '/api/agent/call')
         for module in self.modules:
             prefix = '/' + module

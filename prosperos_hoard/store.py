@@ -8,6 +8,7 @@ contract's "compact tool outputs" rule.
 
 from __future__ import annotations
 
+from contextlib import closing
 import functools
 import re
 import shutil
@@ -17,7 +18,7 @@ import threading
 from typing import Any, Callable, Iterable, Optional
 
 from . import style_cards
-from .db import connect, dumps, loads, row_to_dict
+from .db import DATABASE_NAME, connect, dumps, loads, row_to_dict
 from .ids import new_id
 from .util import now_iso
 
@@ -216,10 +217,18 @@ BUILTIN_STYLE_PRESETS = [
 _CARD_FIELDS = ("technique", "palette", "motion", "signature_transition", "quality", "pitfalls", "typography")
 
 
+def is_voice_asset(kind: str, recipe: dict[str, Any] | None) -> bool:
+    operation = recipe.get("operation") if isinstance(recipe, dict) else None
+    return ((kind == "audio" and operation in ("voice", "voice_speak", "voice_retake_words", "audiobook"))
+            or (kind == "video" and operation == "dub"))
+
+
 class Store:
-    def __init__(self, data_dir: Path):
+    def __init__(self, data_dir: Path, *, connection_owner: object | None = None, voice_provider=None):
         self.data_dir = Path(data_dir)
-        connect(self.data_dir)  # create the schema up front
+        self.connection_owner = connection_owner
+        self.voice_provider = voice_provider
+        connect(self.data_dir, owner=connection_owner)  # create the schema up front
         self.assets_dir = self.data_dir / "assets"
         self.thumbs_dir = self.data_dir / "thumbs"
         self.projects_dir = self.data_dir / "projects"
@@ -234,7 +243,7 @@ class Store:
         """The calling thread's own connection. The API handlers (a thread
         pool) and the two job workers each get theirs: one sqlite3
         connection shared between threads interleaves transactions."""
-        return connect(self.data_dir)
+        return connect(self.data_dir, owner=self.connection_owner)
 
     # ---------------------------------------------------------------- misc
     def _seed_builtin_presets(self) -> None:
@@ -502,6 +511,16 @@ class Store:
         self.conn.commit()
         self.touch_project(project_id)
         return self.get_asset(aid)
+
+    @staticmethod
+    def has_voice_asset(data_dir: Path, asset_id: str) -> bool:
+        """Recognize a persisted voice output without booting a runtime."""
+        path = data_dir / DATABASE_NAME
+        if not path.is_file():
+            return False
+        with closing(sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)) as conn:
+            row = conn.execute("SELECT kind, recipe_json FROM assets WHERE id=?", (asset_id,)).fetchone()
+        return row is not None and is_voice_asset(row[0], loads(row[1], None))
 
     def get_asset(self, asset_id: str) -> dict[str, Any]:
         row = self.conn.execute("SELECT * FROM assets WHERE id=?", (asset_id,)).fetchone()
@@ -1492,32 +1511,41 @@ class Store:
             self.conn.rollback()
             raise
 
-    def requeue_running_jobs(self) -> int:
-        """Hold possibly submitted images; requeue only work safe to restart. A job the user
-        had asked to cancel is cancelled, not requeued."""
+    def requeue_running_jobs(self, *, types: tuple[str, ...] = (), exclude_types: tuple[str, ...] = (),
+                             only_ids: Iterable[str] | None = None) -> int:
+        """Recover interrupted work belonging to this runtime only."""
         ts = now_iso()
-        self.conn.execute(
-            "UPDATE jobs SET state='cancelled', message='cancelled', finished_at=?, updated_at=? "
-            "WHERE state IN ('running','waiting_gpu') AND cancel_requested=1 "
-            # an image job that may already be on the GPU is held below, whatever the user asked
-            "AND NOT (type IN ('generate_image','edit_image') AND comfy_submission_json IS NOT NULL)",
-            (ts, ts),
-        )
-        # Legacy running image jobs have no receipt: absence is not proof that
-        # their POST never happened. Keep the old state enum for UI compatibility.
-        self.conn.execute(
-            "UPDATE jobs SET state='failed', message='outcome_unknown: interrupted image job; "
-            "not resubmitted automatically', finished_at=?, updated_at=? "
-            "WHERE type IN ('generate_image','edit_image') AND "
-            "(state='running' OR (state IN ('queued','waiting_gpu') AND comfy_submission_json IS NOT NULL))",
-            (ts, ts),
-        )
-        cur = self.conn.execute(
-            "UPDATE jobs SET state='queued', progress=0.0, message='requeued after restart', cancel_requested=0, updated_at=? "
-            "WHERE state IN ('running','waiting_gpu')",
-            (ts,),
-        )
-        self.conn.commit()
+        scope = ""
+        if types:
+            scope += f" AND type IN ({','.join('?' * len(types))})"
+        if exclude_types:
+            scope += f" AND type NOT IN ({','.join('?' * len(exclude_types))})"
+        limits = (*types, *exclude_types)
+        if only_ids is not None:
+            scope += " AND id IN (SELECT value FROM json_each(?))"
+            limits += (dumps(sorted(only_ids)),)
+        with self.conn as conn:
+            conn.execute(
+                "UPDATE jobs SET state='cancelled', message='cancelled', finished_at=?, updated_at=? "
+                "WHERE state IN ('running','waiting_gpu') AND cancel_requested=1 "
+                # an image job that may already be on the GPU is held below, whatever the user asked
+                "AND NOT (type IN ('generate_image','edit_image') AND comfy_submission_json IS NOT NULL)" + scope,
+                (ts, ts, *limits),
+            )
+            # Legacy running image jobs have no receipt: absence is not proof that
+            # their POST never happened. Keep the old state enum for UI compatibility.
+            conn.execute(
+                "UPDATE jobs SET state='failed', message='outcome_unknown: interrupted image job; "
+                "not resubmitted automatically', finished_at=?, updated_at=? "
+                "WHERE type IN ('generate_image','edit_image') AND "
+                "(state='running' OR (state IN ('queued','waiting_gpu') AND comfy_submission_json IS NOT NULL))" + scope,
+                (ts, ts, *limits),
+            )
+            cur = conn.execute(
+                "UPDATE jobs SET state='queued', progress=0.0, message='requeued after restart', cancel_requested=0, updated_at=? "
+                "WHERE state IN ('running','waiting_gpu')" + scope,
+                (ts, *limits),
+            )
         return cur.rowcount
 
     def request_cancel(self, job_id: str) -> dict[str, Any]:

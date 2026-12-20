@@ -89,9 +89,10 @@ from .hoard_link.waiting import MAX_WAIT_S
 from .hoard_link.errors import BackendError, HoardLinkError, Unavailable
 from .family_settings import FamilySettings
 from .ids import new_id
-from .jobs import ORCHESTRATOR_TYPES, JobQueue, WaitingForResources
-from .store import AssetInUse, NotFound, ProjectBusy, Store
+from .jobs import ORCHESTRATOR_TYPES, VOICE_JOB_TYPES, JobQueue, WaitingForResources
+from .store import AssetInUse, NotFound, ProjectBusy, Store, is_voice_asset
 from .voice_lab import VoiceLabError
+from .voice_provider import CALLER as VOICE_CALLER, VoiceProviderError, remote_arguments
 
 logger = logging.getLogger("prosperos_hoard.api")
 
@@ -164,6 +165,11 @@ def error_payload(exc: Exception) -> tuple[int, dict[str, str]]:
         return 409, {"error": "project_busy", "message": str(exc)}
     if isinstance(exc, NotFound):
         return 404, {"error": "not_found", "message": str(exc)}
+    if isinstance(exc, VoiceProviderError):
+        payload = {"error": exc.code, "message": str(exc)}
+        if exc.job_id:
+            payload["job_id"] = exc.job_id
+        return (504 if exc.code == "voice_outcome_unknown" else 502), payload
     if isinstance(exc, engine.EngineError):
         status = 413 if isinstance(exc, PackUploadTooLarge) else 400
         return status, {"error": exc.code, "message": exc.message}
@@ -1398,6 +1404,7 @@ class VoiceSpecBody(BaseModel):
     style: Optional[str] = None
     language: Optional[str] = None
     lexicon: Optional[dict[str, str]] = None  # {"Prospero": "PROS-per-oh"}: said this way, whole words
+    local_only: Optional[bool] = None
 
 
 class VoiceCreateBody(BaseModel):
@@ -1500,10 +1507,676 @@ class VoiceResegmentBody(BaseModel):
 
 # ------------------------------------------------------------------- app
 
+def _install_voice_routes(app, store, backend, queue, agent, wait, job_result):
+    """Register the same voice and job surfaces in the studio and its voice runtime."""
+    # ------------------------------------------------------------------ voice
+    @app.post("/api/agent/studio_voice")
+    def agent_voice(project: str, body: VoiceBody):
+        def run():
+            asset = engine.voice_line(store, backend, project, body.text, body.character_id, body.voice, body.speed)
+            return {**engine.asset_view(asset), "provider": (asset.get("recipe") or {}).get("provider")}
+        return agent("studio_voice", body.text[:80], run)
+
+    @app.post("/api/projects/{project_id}/voice")
+    def ui_voice(project_id: str, body: VoiceBody):
+        return engine.voice_line(store, backend, project_id, body.text, body.character_id, body.voice, body.speed)
+
+    @app.get("/api/voices")
+    def voices_list():
+        return {"items": voices_mod.list_curated_voices(store.data_dir / "voices"), "piper_installed": voices_mod.piper_installed()}
+
+    @app.post("/api/voices/{voice_id}/download")
+    def voice_download(voice_id: str):
+        if not any(v["id"] == voice_id for v in voices_mod.CURATED_VOICES):
+            raise engine.EngineError("unknown_voice", f"unknown voice '{voice_id}'")
+        return queue.enqueue("download_voice", "cpu", {"voice_id": voice_id})
+
+    # ------------------------------------------------------------ voice studio
+    # Cloning-capable TTS/STT engines, a reusable voice library, speak/
+    # transcribe/dictate, and the audiobook and dubbing pipelines. Piper (the
+    # character-narration TTS above) is untouched; a library voice made here
+    # can also be used as a character's `voice` via {"backend": "studio",
+    # "voice_id": "..."} - see `engine.voice_line`.
+
+    def _tts_engines() -> list[Any]:
+        object_info = None
+        try:
+            object_info = engine._object_info(backend)
+        except Exception:  # ComfyUI unreachable - the ComfyTTS status entry just reports "not found"
+            object_info = None
+        return ve.default_tts_engines(voices_dir=store.data_dir / "voices", object_info=object_info)
+
+    def _stt_engines() -> list[Any]:
+        return ve.default_stt_engines()
+
+    def _resolve_source_path(raw_path: str) -> Path:
+        return engine.resolve_import_path(backend, store, raw_path)
+
+    def _voice_studio_path(rel: str) -> Path:
+        # only the voice studio's own work folder: never backend.json, the
+        # database or another project's files, whatever a job output says
+        root = (store.data_dir / "voice_studio").resolve()
+        path = (store.data_dir / rel).resolve()
+        if not _is_within(path, root) or not path.is_file():
+            raise NotFound("file", rel)
+        return path
+
+    def _language_or_error(value: Optional[str], allow_auto: bool = True) -> Optional[str]:
+        try:
+            return ve.normalize_language(value, allow_auto=allow_auto)
+        except ve.UnsupportedLanguage as exc:
+            raise engine.EngineError("bad_language", str(exc)) from None
+
+    def _voice_spec(body_voice: VoiceSpecBody) -> dict[str, Any]:
+        spec = body_voice.model_dump(exclude_none=True)
+        if "lexicon" in spec:
+            spec["lexicon"] = voice_lab.normalize_lexicon(spec["lexicon"])
+        return spec
+
+    async def _save_upload(file: UploadFile, default_name: str, limit: int, too_large: str) -> Path:
+        tmp_dir = store.data_dir / "tmp" / "uploads"
+        tmp_dir.mkdir(parents=True, exist_ok=True)
+        ext = Path((file.filename or default_name).replace("\\", "/")).suffix.lower() or ".wav"
+        tmp_path = tmp_dir / f"{new_id('up')}{ext if re.fullmatch(r'[.a-z0-9]{1,6}', ext) else '.wav'}"
+        total = 0
+        try:
+            with tmp_path.open("wb") as fh:
+                while chunk := await file.read(1024 * 1024):
+                    total += len(chunk)
+                    if total > limit:
+                        raise engine.EngineError("too_large", too_large)
+                    fh.write(chunk)
+        except BaseException:
+            tmp_path.unlink(missing_ok=True)
+            raise
+        return tmp_path
+
+    def _voice_job_view(job: dict[str, Any]) -> dict[str, Any]:
+        """job_result plus a compact, path-free view of a finished voice
+        job's outputs (dub: the first segments; audiobook: its chapters)."""
+        view = job_result(job)
+        outputs = job.get("outputs") or {}
+        if job.get("state") == "done" and outputs:
+            if job.get("type") == "dub":
+                view["outputs"] = dubbing_mod.dub_outputs_view(outputs)
+                result = view.get("result")
+                preview = len(view["outputs"].get("segments", {}).get("items") or [])
+                if isinstance(result, dict) and len(result.get("segments") or []) > preview:
+                    # the line table, first page only (voice_dub_segments pages through the rest)
+                    result["segments_total"] = len(result["segments"])
+                    result["segments"] = result["segments"][:preview]
+            elif job.get("type") == "audiobook":
+                view["outputs"] = vp.audiobook_outputs_view(outputs)
+        return view
+
+    @app.get("/api/agent/voice_engines")
+    def agent_voice_engines():
+        def run():
+            status = ve.list_engine_status(_tts_engines(), _stt_engines())
+            return {
+                "tts": [{k: v for k, v in e.items() if k != "capabilities"} | {"languages": e["capabilities"]["languages"],
+                        "cloning": e["capabilities"]["cloning"]} for e in status["tts"]],
+                "stt": [{k: v for k, v in e.items() if k != "capabilities"} for e in status["stt"]],
+                "piper_voices": voices_mod.list_curated_voices(store.data_dir / "voices"),
+            }
+        return agent("voice_engines", "", run)
+
+    @app.get("/api/voice/engines")
+    def voice_engines_full():
+        return ve.list_engine_status(_tts_engines(), _stt_engines())
+
+    def _engine_for_install(kind: str, engine_id: str) -> Any:
+        engines = _tts_engines() if kind == "tts" else _stt_engines() if kind == "stt" else None
+        if engines is None:
+            raise engine.EngineError("bad_kind", "kind must be 'tts' or 'stt'")
+        try:
+            return ve.get_engine(engines, engine_id)
+        except KeyError as exc:
+            raise engine.EngineError("unknown_engine", str(exc)) from None
+
+    @app.post("/api/voice/engines/{engine_id}/install")
+    def voice_engine_install(engine_id: str, body: VoiceInstallBody):
+        eng = _engine_for_install(body.kind, engine_id)
+        if not eng.pip_packages:
+            raise engine.EngineError("no_installer", f"'{engine_id}' has no known installer; see docs/VOICE.md")
+        params = {"kind": body.kind, "engine_id": engine_id, "pip_packages": eng.pip_packages}
+        if getattr(eng, "sidecar", False):  # installs into its own environment, not this app's venv
+            params.update(sidecar=True, voices_dir=str(store.data_dir / "voices"))
+        return queue.enqueue("install_voice_engine", "cpu", params)
+
+    # -------------------------------------------------------------- library
+    @app.get("/api/voice/voices")
+    def voice_voices_list(project: Optional[str] = None, engine_id: Optional[str] = None):
+        return {"items": [voice_lab.voice_view(v) for v in store.list_studio_voices(project, engine_id)]}
+
+    @app.get("/api/agent/voice_list")
+    def agent_voice_list(project: Optional[str] = None):
+        return agent("voice_list", project or "",
+                     lambda: {"items": [voice_lab.voice_view(v) for v in store.list_studio_voices(project)]})
+
+    def op_voice_create(body: VoiceCreateBody) -> dict[str, Any]:
+        if body.engine_id == "qwen_tts":
+            raise engine.EngineError("qwen_stock_only", "CustomVoice uses built-in voices only")
+        src = _resolve_source_path(body.source_path)
+        return voice_lab.create_voice(store, body.name, src, body.engine_id, language=body.language,
+                                      project_id=body.project, stt_engine=ve.best_installed_stt(_stt_engines()),
+                                      tags=body.tags)
+
+    @app.post("/api/voice/voices")
+    def voice_voices_create(body: VoiceCreateBody):
+        return voice_lab.voice_view(op_voice_create(body))
+
+    @app.post("/api/agent/voice_create")
+    def agent_voice_create(body: VoiceCreateBody):
+        return agent("voice_create", body.name, lambda: voice_lab.voice_view(op_voice_create(body)))
+
+    @app.post("/api/voice/voices/upload")
+    async def voice_voices_upload(file: UploadFile, name: str, engine_id: str, language: Optional[str] = None,
+                                  project: Optional[str] = None):
+        tmp_path = await _save_upload(file, "sample.wav", engine.MAX_MEDIA_BYTES, "sample exceeds the upload size limit")
+        try:
+            # ffmpeg passes + an optional transcription: seconds to minutes
+            # of blocking work, kept off the event loop so the rest of the
+            # app keeps answering meanwhile
+            row = await run_in_threadpool(voice_lab.create_voice, store, name, tmp_path, engine_id, language=language,
+                                          project_id=project, stt_engine=ve.best_installed_stt(_stt_engines()))
+            return voice_lab.voice_view(row)
+        finally:
+            tmp_path.unlink(missing_ok=True)
+
+    @app.get("/api/voice/voices/{voice_id}")
+    def voice_voice_get(voice_id: str):
+        return store.get_studio_voice(voice_id)
+
+    @app.patch("/api/voice/voices/{voice_id}")
+    def voice_voice_update(voice_id: str, body: VoiceUpdateBody):
+        fields = body.model_dump(exclude_none=True)
+        lexicon = fields.pop("lexicon", None)
+        row = store.update_studio_voice(voice_id, **fields)
+        if lexicon is not None:
+            row = voice_lab.set_voice_lexicon(store, voice_id, lexicon)
+        return row
+
+    @app.delete("/api/voice/voices/{voice_id}")
+    def voice_voice_delete(voice_id: str):
+        voice = store.get_studio_voice(voice_id)
+        store.delete_studio_voice(voice_id)
+        # the processed sample is a recording of someone's voice: it goes
+        # with the voice, not left behind on disk
+        files_removed = voice_lab.delete_voice_files(store, voice)
+        return {"ok": True, "deleted": voice_id, "files_removed": files_removed}
+
+    @app.post("/api/voice/voices/{voice_id}/presets")
+    def voice_voice_add_preset(voice_id: str, body: VoicePresetBody):
+        preset = body.model_dump(exclude_none=True)
+        if not preset["name"].strip() or preset["name"].startswith("_"):
+            raise engine.EngineError("bad_preset_name", "a preset name must not be empty or start with '_'")
+        if "lexicon" in preset:
+            preset["lexicon"] = voice_lab.normalize_lexicon(preset["lexicon"])
+        return store.add_voice_preset(voice_id, preset)
+
+    @app.get("/api/voice/voices/{voice_id}/sample")
+    def voice_voice_sample(voice_id: str):
+        voice = store.get_studio_voice(voice_id)
+        path = voice_lab.sample_path(store, voice)
+        if not path:
+            raise NotFound("sample", voice_id)
+        return FileResponse(path, media_type="audio/wav")
+
+    @app.post("/api/voice/voices/{voice_id}/preview")
+    def voice_voice_preview(voice_id: str, body: VoiceSpeakBody):
+        spec = _voice_spec(body.voice)
+        spec["voice_id"] = voice_id
+        wav, engine_id = voice_lab.synthesize_with_spec(store, _tts_engines, spec, body.text[:500])
+        return Response(wav, media_type="audio/wav", headers={"X-Engine": engine_id})
+
+    # ------------------------------------------------------------------ speak
+    def op_voice_speak(body: VoiceSpeakBody) -> dict[str, Any]:
+        if not body.text.strip():
+            raise engine.EngineError("empty_text", "give the text to speak")
+        spec = _voice_spec(body.voice)
+        wav, engine_id = voice_lab.synthesize_with_spec(store, _tts_engines, spec, body.text.strip())
+        if body.project:
+            asset_id = new_id("a")
+            dest = store.path_for_asset_file(asset_id, ".wav")
+            dest.write_bytes(wav)
+            duration_s = audio_mod.probe_duration_s(dest)
+            asset = store.create_asset(
+                project_id=body.project, kind="audio", file_path=engine._rel(store, dest), mime="audio/wav",
+                duration_s=duration_s, source="generated",
+                recipe={"operation": "voice_speak", "engine": engine_id, "text": body.text, "voice": spec},
+                asset_id=asset_id, name=engine._clip(body.text.strip(), 80), tags=["voice-studio"],
+            )
+            return {"engine_id": engine_id, "asset": engine.asset_view(asset)}
+        return {"engine_id": engine_id, "wav": wav}
+
+    @app.post("/api/agent/voice_speak")
+    def agent_voice_speak(body: VoiceSpeakBody):
+        def run():
+            result = op_voice_speak(body)
+            if "asset" in result:
+                return {"engine_id": result["engine_id"], **result["asset"]}
+            return {"engine_id": result["engine_id"], "bytes": len(result["wav"]), "note": "pass project to save this as an audio asset"}
+        return agent("voice_speak", body.text[:80], run)
+
+    @app.post("/api/voice/speak")
+    def voice_speak(body: VoiceSpeakBody):
+        result = op_voice_speak(body)
+        if "asset" in result:
+            return result["asset"]
+        return Response(result["wav"], media_type="audio/wav", headers={"X-Engine": result["engine_id"]})
+
+    # ----------------------------------------------------- word-level retake
+    transcripts = word_pages.WordPages()
+
+    def _line_words(asset: dict[str, Any], path: Path, body: VoiceRetakeWordsBody,
+                    original: bytes) -> tuple[list[dict[str, Any]], str]:
+        if body.transcript_id:
+            if body.words is not None:
+                raise engine.EngineError("ambiguous_words", "Pass transcript_id or manual word timings, never both.")
+            snapshot = transcripts.get(asset["id"], path, body.transcript_id, audio=original)
+            return [dict(w) for w in snapshot.words], f"transcribed:{snapshot.info['engine_id']}"
+        if body.words:
+            return [dict(w) for w in body.words], "given"
+        recipe = asset.get("recipe") or {}
+        if recipe.get("words"):
+            return [dict(w) for w in recipe["words"]], "asset"
+        result = _run_transcribe(path, body.language, None, True)
+        return retake_mod.flatten_words(result), f"transcribed:{result.get('engine_id')}"
+
+    def _auk_retake(data: bytes, words: list[dict[str, Any]], body: VoiceRetakeWordsBody) -> dict[str, Any]:
+        setup, status = auk_retake.discover(store.data_dir)
+        if setup is None:
+            raise engine.EngineError("auk_not_installed", f"AuK is not set up: {status.get('reason')}")
+        seeds = tuple(range(1, max(1, min(6, int(body.seeds or len(auk_retake.SEEDS)))) + 1))
+        work = store.data_dir / "tmp" / "auk" / new_id("k")
+
+        def heard(p: Path) -> list[dict[str, Any]]:
+            return retake_mod.flatten_words(_run_transcribe(p, body.language, None, True))
+
+        lease_cm: Any = None
+        gpu: Optional[int] = None
+        if gpu_lease.enabled():
+            try:
+                from .hoard_link import lease as hub_lease
+                lease_cm = hub_lease(vram_mb=auk_retake.VRAM_MB, purpose=f"voice_retake_words auk {body.asset_id}"[:80],
+                                     owner=gpu_lease.OWNER, timeout_s=gpu_lease.WAIT_S)
+                lease_cm.__enter__()
+                gpu = getattr(lease_cm, "gpu", None)
+            except Exception:  # noqa: BLE001 - no lease: AuK still runs, on the card CUDA picks
+                lease_cm = None
+        try:
+            result = auk_retake.retake_with_auk(data, words, body.first_word, body.last_word, body.text, setup=setup,
+                                                transcribe=heard, work_dir=work, language=body.language, seeds=seeds, gpu=gpu)
+        finally:
+            if lease_cm is not None:
+                try:
+                    lease_cm.__exit__(None, None, None)
+                except Exception:  # noqa: BLE001
+                    pass
+        shutil.rmtree(work, ignore_errors=True)
+        return result
+
+    @app.get("/api/voice/auk")
+    def voice_auk_status():
+        return auk_retake.discover(store.data_dir)[1]
+
+    def op_voice_retake_words(body: VoiceRetakeWordsBody) -> dict[str, Any]:
+        asset = store.get_asset(body.asset_id)
+        if asset.get("kind") != "audio":
+            raise engine.EngineError("not_audio", "a word retake redoes part of a voice line (an audio asset)")
+        path = _asset_path(store, asset["file_path"])
+        original = path.read_bytes()
+        data = original
+        if path.suffix.lower() != ".wav":
+            exe = engine.ffmpeg_path()
+            if not exe:
+                raise engine.EngineError("no_ffmpeg", "ffmpeg is needed to read a non-WAV voice line")
+            res = procutil.run([exe, "-nostdin", "-loglevel", "error", "-i", str(path), "-f", "wav", "-acodec", "pcm_s16le", "-"],
+                               timeout=300)
+            data = bytes(res.stdout or b"")
+        words, words_from = _line_words(asset, path, body, original)
+        recipe = asset.get("recipe") or {}
+        spec = body.voice.model_dump(exclude_none=True) if body.voice else dict(recipe.get("voice") or {})
+        context = (body.context_engine or "").strip().lower() or None
+        if context not in (None, "auk"):
+            raise engine.EngineError("bad_context_engine", "context_engine is 'auk' or empty")
+        if not spec and context is None:
+            raise engine.EngineError("voice_required", "say which voice speaks the new words (voice.engine_id or voice.voice_id), "
+                                                       "or use context_engine='auk' to redo them in the line's own voice")
+        used: dict[str, str] = {}
+
+        def synth(text: str) -> bytes:
+            wav, used["engine_id"] = voice_lab.synthesize_with_spec(store, _tts_engines, spec, text)
+            return wav
+
+        try:
+            if context == "auk":
+                result = _auk_retake(data, words, body)
+                used["engine_id"] = "auk"
+            else:
+                result = retake_mod.retake_words(data, words, body.first_word, body.last_word, body.text, synth)
+        except retake_mod.RetakeError as exc:
+            raise engine.EngineError(exc.code, exc.message) from None
+        asset_id = new_id("a")
+        dest = store.path_for_asset_file(asset_id, ".wav")
+        dest.write_bytes(result["wav"])
+        report = result["report"]
+        new = store.create_asset(
+            project_id=body.project or asset.get("project_id"), kind="audio", file_path=engine._rel(store, dest),
+            mime="audio/wav", duration_s=report["duration_after_s"], source="generated",
+            recipe={"operation": "voice_retake_words", "engine": used.get("engine_id"), "voice": spec,
+                    "derived_from": asset["id"], "input_asset_ids": [asset["id"]], "retake": report,
+                    "words": result["words"], "words_from": words_from,
+                    "text": " ".join(w["word"] for w in result["words"])},
+            asset_id=asset_id, name=engine._clip(f"{engine._clip(asset.get('name') or asset['id'], 40)} - retake: {body.text.strip()}", 80),
+            tags=["voice-studio", "retake"],
+        )
+        return {"engine_id": used.get("engine_id"), "words_from": words_from, "retake": report,
+                "asset": engine.asset_view(new)}
+
+    @app.post("/api/voice/retake_words")
+    def voice_retake_words(body: VoiceRetakeWordsBody):
+        return op_voice_retake_words(body)
+
+    @app.post("/api/agent/voice_retake_words")
+    def agent_voice_retake_words(body: VoiceRetakeWordsBody):
+        return agent("voice_retake_words", f"{body.asset_id}:{body.first_word}-{body.last_word}",
+                     lambda: op_voice_retake_words(body))
+
+    # ----------------------------------------------------- transcribe/dictate
+    def _run_transcribe(path: Path, language: Optional[str], engine_id: Optional[str], word_timestamps: bool) -> dict[str, Any]:
+        stt = ve.best_installed_stt(_stt_engines(), prefer=engine_id)
+        if stt is None:
+            raise engine.EngineError("stt_not_installed", "no speech-to-text engine is installed; "
+                                                          f"install faster-whisper ({ve.FasterWhisperEngine().install_hint()})")
+        language = _language_or_error(language)  # "auto"/None -> detect
+        return {"engine_id": stt.id, **stt.transcribe(path, language=language, word_timestamps=word_timestamps)}
+
+    def op_voice_transcribe(body: VoiceTranscribeBody) -> dict[str, Any]:
+        is_audio_asset = False
+        if body.asset_id:
+            asset = store.get_asset(body.asset_id)
+            is_audio_asset = asset.get("kind") == "audio"
+            path = _asset_path(store, asset["file_path"])
+        elif body.path:
+            path = _resolve_source_path(body.path)
+        else:
+            raise engine.EngineError("source_required", "give asset_id or path")
+        if body.review_offset and (not body.reference_text or not body.transcript_id):
+            raise engine.EngineError("bad_review_offset", "Repeat the reference_text and transcript_id to page differences.")
+        if not (body.word_limit or body.word_offset or body.transcript_id or body.reference_text is not None):
+            return _run_transcribe(path, body.language, body.engine_id, body.word_timestamps)
+        if not body.word_limit or not body.word_timestamps or (body.word_offset and not body.transcript_id):
+            raise engine.EngineError("bad_word_page", "Set word_limit to 1–100 with timestamps and pass transcript_id after page one.")
+        if body.asset_id and body.path:
+            raise engine.EngineError("ambiguous_source", "Use one asset_id or one path for indexed words.")
+        if body.transcript_id:
+            snapshot = transcripts.get(body.asset_id, path, body.transcript_id)
+            language = _language_or_error(body.language)
+            if ((body.engine_id and body.engine_id != snapshot.info["engine_id"])
+                    or (language and language != snapshot.info["language"])):
+                raise engine.EngineError("transcript_mismatch", "Omit engine and language when paging an existing transcript.")
+        else:
+            stamp = word_pages.file_stamp(path)
+            result = _run_transcribe(path, body.language, body.engine_id, True)
+            snapshot = transcripts.save(body.asset_id, path, stamp, result, audio=is_audio_asset)
+        page = snapshot.page(body.word_offset, body.word_limit)
+        if body.reference_text is not None:
+            page["review"] = script_review.compare(snapshot.words, body.reference_text, body.review_offset)
+        return page
+
+    @app.get("/api/voice/pause-cues")
+    @app.get("/api/agent/voice_pause_cues")
+    def voice_pause_cues(asset_id: str, max_seconds: int = 19):
+        """Find lip-sync takes between pauses, flagging forced cuts through continuous audio.
+
+        Keywords: audio, lip sync, pauses, avatar, locución, pausas, sincronía labial.
+        """
+        asset = store.get_asset(asset_id)
+        if asset.get("kind") != "audio":
+            raise engine.EngineError("not_audio", "choose an audio asset for lip sync")
+        return {"asset_id": asset_id, **audio_mod.voice_pause_cues(_asset_path(store, asset["file_path"]), max_seconds)}
+
+    @app.post("/api/agent/voice_transcribe")
+    def agent_voice_transcribe(body: VoiceTranscribeBody):
+        def run():
+            result = op_voice_transcribe(body)
+            return result if body.word_limit else word_pages.summary(result)
+        return agent("voice_transcribe", body.asset_id or body.path or "", run)
+
+    @app.post("/api/voice/transcribe")
+    def voice_transcribe(body: VoiceTranscribeBody):
+        result = op_voice_transcribe(body)
+        if body.word_limit:
+            return result
+        return {**result, "srt": ve.segments_to_srt(result["segments"]), "vtt": ve.segments_to_vtt(result["segments"]),
+                "txt": ve.segments_to_txt(result["segments"])}
+
+    @app.post("/api/voice/transcribe/upload")
+    async def voice_transcribe_upload(file: UploadFile, language: Optional[str] = None, engine_id: Optional[str] = None):
+        tmp_path = await _save_upload(file, "audio.wav", engine.MAX_MEDIA_BYTES, "file exceeds the upload size limit")
+        try:
+            # transcription blocks for seconds to minutes: off the event loop
+            result = await run_in_threadpool(_run_transcribe, tmp_path, language, engine_id, True)
+            return {**result, "srt": ve.segments_to_srt(result["segments"]), "vtt": ve.segments_to_vtt(result["segments"]),
+                    "txt": ve.segments_to_txt(result["segments"])}
+        finally:
+            tmp_path.unlink(missing_ok=True)
+
+    @app.post("/api/voice/dictate")
+    async def voice_dictate(file: UploadFile, language: Optional[str] = None):
+        tmp_path = await _save_upload(file, "clip.wav", 30 * 1024 * 1024, "dictation clips are limited to 30 MB")
+        try:
+            result = await run_in_threadpool(_run_transcribe, tmp_path, language, None, False)
+            return {"text": result.get("text", ""), "language": result.get("language"), "engine_id": result["engine_id"]}
+        finally:
+            tmp_path.unlink(missing_ok=True)
+
+    # -------------------------------------------------------------- audiobook
+    def op_voice_audiobook(body: VoiceAudiobookBody) -> dict[str, Any]:
+        if body.text and body.text.strip():
+            text = body.text
+        elif body.source_path:
+            text = vp.extract_text_from_file(_resolve_source_path(body.source_path))
+        else:
+            raise engine.EngineError("text_required", "give text or source_path (.txt/.md/.epub)")
+        if not text.strip():
+            raise engine.EngineError("empty_text", "the source has no text to narrate")
+        if body.format not in ("mp3", "m4b"):
+            raise engine.EngineError("bad_format", "format must be 'mp3' or 'm4b'")
+        spec = _voice_spec(body.voice)
+        if VOICE_CALLER.get() == "links" and spec.get("engine_id") == "piper":
+            compatible = {**spec, "legacy_links_default": True}
+            if remote_arguments(compatible) is not None:
+                spec = compatible
+        # a bad voice fails this request, not the queued job an hour in
+        voice_lab.validate_voice_spec(store, _tts_engines, spec)
+        params = {"text": text, "title": body.title, "voice": spec, "format": body.format, "project_id": body.project}
+        if body.cast is not None:
+            if len(text) > vp.MAX_TEXT_CHARS:
+                raise engine.EngineError("text_too_long", f"text exceeds {vp.MAX_TEXT_CHARS} characters")
+            params.update(cast=body.cast, reuse_job=body.reuse_job)
+            vp.audiobook_cast.plan(store, params, vp.split_into_chapters(text), vp.split_into_sentences)
+        elif body.reuse_job is not None:
+            raise engine.EngineError("cast_required", "Use cast with reuse_job, or cast={} for one local narrator.")
+        job = queue.enqueue("audiobook", "cpu", params, project_id=body.project)
+        return {"job": wait(job, body.wait_s)}
+
+    @app.post("/api/agent/voice_audiobook")
+    def agent_voice_audiobook(body: VoiceAudiobookBody):
+        return agent("voice_audiobook", body.title or "", lambda: {"job": _voice_job_view(op_voice_audiobook(body)["job"])})
+
+    @app.post("/api/voice/audiobook")
+    def voice_audiobook(body: VoiceAudiobookBody):
+        return op_voice_audiobook(body)
+
+    @app.get("/api/voice/audiobook/{job_id}")
+    def voice_audiobook_status(job_id: str):
+        job = store.get_job(job_id)
+        result = job_result(job)
+        if job.get("outputs") and "narration" in job["outputs"]:
+            result["outputs"] = vp.audiobook_outputs_view(job["outputs"])
+        return result
+
+    @app.get("/api/voice/audiobook/{job_id}/download")
+    def voice_audiobook_download(job_id: str, file: str = "final"):
+        job = store.get_job(job_id)
+        outputs = job.get("outputs") or {}
+        key = {"final": "final_file", "srt": "srt_file", "lrc": "lrc_file"}.get(file)
+        if not key or not outputs.get(key):
+            raise NotFound("file", file)
+        path = _voice_studio_path(outputs[key])
+        return FileResponse(path, filename=path.name)
+
+    # ------------------------------------------------------------------- dub
+    def op_voice_dub(body: VoiceDubBody) -> dict[str, Any]:
+        if body.source_path:
+            video_path = _resolve_source_path(body.source_path)
+        elif body.video_asset_id:
+            asset = store.get_asset(body.video_asset_id)
+            if asset["kind"] != "video":
+                raise engine.EngineError("not_video", f"asset {body.video_asset_id} is {asset['kind']}, not video")
+            video_path = _asset_path(store, asset["file_path"])
+        else:
+            raise engine.EngineError("source_required", "give source_path or video_asset_id")
+        target = _language_or_error(body.target_language, allow_auto=False)
+        if not target:
+            raise engine.EngineError("bad_language", "give target_language (e.g. 'es' or 'Spanish')")
+        source = _language_or_error(body.source_language)
+        # the dub's voice speaks the target language unless it says otherwise
+        spec = dubbing_mod.voice_spec_for_language(_voice_spec(body.voice), target)
+        voice_lab.validate_voice_spec(store, _tts_engines, spec)
+        params = {
+            "video_path": str(video_path), "target_language": target, "source_language": source,
+            "glossary": body.glossary or {}, "voice": spec, "stt_engine_id": body.stt_engine_id,
+            "title": body.title, "project_id": body.project,
+        }
+        # only a departure from the defaults goes into the params, which also key the job's work directory
+        if not body.plan:
+            params["plan"] = False
+        if not body.qc:
+            params["qc"] = False
+        if body.qc_threshold is not None:
+            params["qc_threshold"] = body.qc_threshold
+        if body.translation_mode != "adapt":
+            params["translation_mode"] = body.translation_mode
+        if body.fit_mode != "audio":
+            params["fit_mode"] = body.fit_mode
+        job = queue.enqueue("dub", "cpu", params, project_id=body.project)
+        return {"job": wait(job, body.wait_s)}
+
+    @app.post("/api/agent/voice_dub")
+    def agent_voice_dub(body: VoiceDubBody):
+        return agent("voice_dub", f"{body.target_language}:{body.source_path or body.video_asset_id or ''}",
+                     lambda: {"job": _voice_job_view(op_voice_dub(body)["job"])})
+
+    @app.post("/api/voice/dub")
+    def voice_dub(body: VoiceDubBody):
+        return op_voice_dub(body)
+
+    @app.get("/api/voice/dub/{job_id}")
+    def voice_dub_status(job_id: str):
+        return job_result(store.get_job(job_id))
+
+    @app.get("/api/voice/dub/{job_id}/download")
+    def voice_dub_download(job_id: str, file: str = "video"):
+        job = store.get_job(job_id)
+        outputs = job.get("outputs") or {}
+        key = {"video": "final_video", "subtitles": "subtitles"}.get(file)
+        if not key or not outputs.get(key):
+            raise NotFound("file", file)
+        path = _voice_studio_path(outputs[key])
+        return FileResponse(path, filename=path.name)
+
+    def _dub_job(job_id: str) -> dict[str, Any]:
+        job = store.get_job(job_id)
+        if job["type"] != "dub":
+            raise engine.EngineError("not_dub_job", f"job {job_id} is a {job['type']} job, not a dub")
+        return job
+
+    def _dub_work_dir(job_id: str) -> Path:
+        job = _dub_job(job_id)
+        outputs = job.get("outputs") or {}
+        if not outputs.get("work_dir"):
+            raise engine.EngineError("job_not_done", "the dub job has not produced a work directory yet")
+        return _voice_studio_path(outputs["work_dir"] + "/manifest.json").parent
+
+    def op_voice_resegment(job_id: str, index: int, body: VoiceResegmentBody) -> dict[str, Any]:
+        work_dir = _dub_work_dir(job_id)
+        voice_spec = _voice_spec(body.voice) if body.voice else None
+        if voice_spec:
+            target = (dubbing_mod.load_manifest(work_dir).get("target_language") or None)
+            voice_lab.validate_voice_spec(store, _tts_engines, dubbing_mod.voice_spec_for_language(voice_spec, target))
+        return dubbing_mod.resynthesize_segment(store, backend, work_dir, index, new_text=body.text,
+                                                voice_spec=voice_spec or None, remix=body.remix, job_id=job_id)
+
+    @app.post("/api/voice/dub/{job_id}/segments/{index}/resynthesize")
+    def voice_dub_resegment(job_id: str, index: int, body: VoiceResegmentBody):
+        return op_voice_resegment(job_id, index, body)
+
+    @app.post("/api/agent/voice_resynthesize_segment")
+    def agent_voice_resegment(job_id: str, index: int, body: VoiceResegmentBody):
+        def run():
+            result = op_voice_resegment(job_id, index, body)
+            seg = result["segment"]
+            out = {"segment": {"index": seg.get("index"), "start_s": seg.get("start_s"), "end_s": seg.get("end_s"),
+                               "source_text": engine._clip(seg.get("source_text"), 300),
+                               "translated_text": engine._clip(seg.get("translated_text"), 300),
+                               "engine_id": seg.get("engine_id")}}
+            if result.get("asset_id"):
+                out["asset_id"] = result["asset_id"]
+            out["remixed"] = "final_video" in result
+            return out
+        return agent("voice_resynthesize_segment", f"{job_id}:{index}", run)
+
+    @app.get("/api/agent/voice_dub_segments")
+    def agent_voice_dub_segments(job_id: str, offset: int = 0, limit: int = 50):
+        def run():
+            job = _dub_job(job_id)
+            if job["state"] != "done":
+                raise engine.EngineError("job_not_done", f"the dub job is {job['state']}; poll voice_job first")
+            return {"job_id": job_id, **dubbing_mod.dub_segments_view(job.get("outputs") or {}, offset, limit)}
+        return agent("voice_dub_segments", f"{job_id}:{offset}", run)
+
+    # ------------------------------------------------------------ voice jobs
+    @app.get("/api/agent/voice_job")
+    def agent_voice_job(job_id: str, wait_s: float = 0):
+        def run():
+            job = queue.wait_for(job_id, min(wait_s, MAX_WAIT_S)) if wait_s > 0 else store.get_job(job_id)
+            return _voice_job_view(job)
+        return agent("voice_job", job_id, run)
+
+    family_api.install_voice_tts(app, store, agent, _tts_engines)
+    if queue.voice_only:
+        def voice_job_record(job_id: str):
+            job = store.get_job(job_id)
+            if job["type"] not in VOICE_JOB_TYPES:
+                raise NotFound("voice job", job_id)
+            return job
+
+        def cancel_voice_job(job_id: str):
+            voice_job_record(job_id)
+            return queue.cancel(job_id)
+
+        @app.post("/api/agent/studio_cancel_job")
+        def agent_cancel_voice(job_id: str):
+            return agent("studio_cancel_job", job_id, lambda: engine.job_view(cancel_voice_job(job_id)))
+
+        @app.get("/api/jobs/{job_id}")
+        def get_voice_job(job_id: str):
+            return voice_job_record(job_id)
+
+        app.post("/api/jobs/{job_id}/cancel")(cancel_voice_job)
+    return _tts_engines, _stt_engines
+
+
 def create_app(data_dir: Path, static_dir: Optional[Path] = None, port: int = 8815, demo: bool = False,
-               *, resume_pending: bool = True, start_workers: bool = True, url_prefix: str = '') -> FastAPI:
+               *, resume_pending: bool = True, start_workers: bool = True, url_prefix: str = '',
+               voice_provider=None, voice_only: bool = False, external_voice_jobs: bool = False) -> FastAPI:
     data_dir = Path(data_dir)
-    store = Store(data_dir)
+    connection_owner = "voice" if voice_only else "generation" if external_voice_jobs else None
+    store = Store(data_dir, connection_owner=connection_owner, voice_provider=voice_provider)
     backend = Backend(data_dir, demo=demo)
     # one GPU worker for the main ComfyUI plus one per render-pool server
     # the family: events for the hub, notices when a production needs the person, the hub's GPU lease (family_api.install below)
@@ -1560,49 +2233,51 @@ def create_app(data_dir: Path, static_dir: Optional[Path] = None, port: int = 88
                 yield held
             finally:
                 backend.bind_lease_gpu(None)
-    queue = JobQueue(store, gpu_targets=[None, *backend.render_pool()], bind=backend.bind_comfy,
+    queue = JobQueue(store, gpu_targets=[] if voice_only else [None, *backend.render_pool()], bind=backend.bind_comfy,
                      target_ready=backend.pool_server_ready, accepts=backend.accepts_job, events=job_events,
-                     gpu_guard=None if demo else gpu_guard)
+                     gpu_guard=None if demo or voice_only else gpu_guard,
+                     voice_only=voice_only, external_voice_jobs=external_voice_jobs)
     def generate_job(job, progress):
         if job["params"].get("template") == portrait.TEMPLATE:
             return portrait.render(store, job, progress, _asset_path, job_events.set_gpu)
         return engine.generate_image(store, backend, job, progress, vision_provider=vision_for_qa)
 
-    queue.register("generate_image", generate_job)
-    queue.register("edit_image", lambda job, p: engine.edit_image(store, backend, job, p, vision_provider=vision_for_qa))
-    queue.register("animate", lambda job, p: engine.animate_image(store, backend, job, p))
-    queue.register("compose_song", lambda job, p: engine.compose_song(store, backend, job, p))
-    queue.register("render_timeline", lambda job, p: engine.render_timeline_job(store, backend, job, p))
     queue.register("download_voice", lambda job, p: _download_voice_job(store, job, p))
     queue.register("audiobook", lambda job, p: vp.audiobook_job(store, backend, job, p))
     queue.register("dub", lambda job, p: dubbing_mod.dub_job(store, backend, job, p))
     queue.register("install_voice_engine", lambda job, p: _install_voice_engine_job(job, p))
-    queue.register("download_media", lambda job, p: media_download.download_job(store, job, p))
-    queue.register("reframe", lambda job, p: engine.reframe_job(store, job, p))
-    queue.register("qr_video", lambda job, p: qr_video.render_job(store, job, p))
-    queue.register("qr_verify", lambda job, p: qr_video.verify_job(store, job, p))
-    queue.register("interpolate", lambda job, p: interpolate_mod.run(store, job, p))
-    queue.register("retake", lambda job, p: engine.retake_job(store, backend, job, p))
-    queue.register("clip_edit", lambda job, p: engine.clip_edit_job(store, backend, job, p))
-    queue.register("graphic_render", lambda job, p: graphic_shots.render_job(store, job, p))
-    queue.register("manim_render", lambda job, p: manim_mod.render_job(store, job, p, chat=_manim_chat()))
-    queue.register("install_manim_engine", lambda job, p: manim_mod.install_job(store, job, p))
-    queue.register("promo_render", lambda job, p: promo_mod.render_job(store, job, p, chat=_manim_chat()))
-    queue.register("website_walkthrough", lambda job, p: walkthrough_mod.render_job(store, job, p))
+    if not voice_only:
+        queue.register("generate_image", generate_job)
+        queue.register("edit_image", lambda job, p: engine.edit_image(store, backend, job, p, vision_provider=vision_for_qa))
+        queue.register("animate", lambda job, p: engine.animate_image(store, backend, job, p))
+        queue.register("compose_song", lambda job, p: engine.compose_song(store, backend, job, p))
+        queue.register("render_timeline", lambda job, p: engine.render_timeline_job(store, backend, job, p))
+        queue.register("download_media", lambda job, p: media_download.download_job(store, job, p))
+        queue.register("reframe", lambda job, p: engine.reframe_job(store, job, p))
+        queue.register("qr_video", lambda job, p: qr_video.render_job(store, job, p))
+        queue.register("qr_verify", lambda job, p: qr_video.verify_job(store, job, p))
+        queue.register("interpolate", lambda job, p: interpolate_mod.run(store, job, p))
+        queue.register("retake", lambda job, p: engine.retake_job(store, backend, job, p))
+        queue.register("clip_edit", lambda job, p: engine.clip_edit_job(store, backend, job, p))
+        queue.register("graphic_render", lambda job, p: graphic_shots.render_job(store, job, p))
+        queue.register("manim_render", lambda job, p: manim_mod.render_job(store, job, p, chat=_manim_chat()))
+        queue.register("install_manim_engine", lambda job, p: manim_mod.install_job(store, job, p))
+        queue.register("promo_render", lambda job, p: promo_mod.render_job(store, job, p, chat=_manim_chat()))
+        queue.register("website_walkthrough", lambda job, p: walkthrough_mod.render_job(store, job, p))
 
-    def _stems_job(job: dict[str, Any], progress) -> dict[str, Any]:
-        from . import stems as stems_mod
-        p = job["params"]
-        try:
-            out = stems_mod.separate(store, p["asset_id"], backend.launcher.comfy_install()[1], progress,
-                                     device=p.get("device"), force=bool(p.get("force")))
-        except stems_mod.StemsError as exc:
-            raise engine.EngineError(exc.code, exc.message) from None
-        return {**out, "asset_ids": list(out["stems"].values())}
+        def _stems_job(job: dict[str, Any], progress) -> dict[str, Any]:
+            from . import stems as stems_mod
+            p = job["params"]
+            try:
+                out = stems_mod.separate(store, p["asset_id"], backend.launcher.comfy_install()[1], progress,
+                                         device=p.get("device"), force=bool(p.get("force")))
+            except stems_mod.StemsError as exc:
+                raise engine.EngineError(exc.code, exc.message) from None
+            return {**out, "asset_ids": list(out["stems"].values())}
 
-    queue.register("stems", _stems_job)
-    # production/QA handlers are registered below, next to the operations
-    # they queue sub-jobs through; the workers start at the end of create_app
+        queue.register("stems", _stems_job)
+        # production/QA handlers are registered below, next to the operations
+        # they queue sub-jobs through; the workers start at the end of create_app
 
     shutdown_steps = None
 
@@ -1613,7 +2288,7 @@ def create_app(data_dir: Path, static_dir: Optional[Path] = None, port: int = 88
         if shutdown_steps is None:
             from .db import close_all
             shutdown_steps = [queue.stop, job_events.notifier.close, backend.close,
-                              lambda: close_all(data_dir)]
+                              lambda: close_all(data_dir, owner=connection_owner)]
         while shutdown_steps:
             shutdown_steps[0]()
             shutdown_steps.pop(0)
@@ -1696,6 +2371,28 @@ def create_app(data_dir: Path, static_dir: Optional[Path] = None, port: int = 88
         if job["state"] == "done" and job["type"] == "dub" and (job.get("outputs") or {}).get("segments"):
             view["result"] = dubbing_mod.agent_result(job["outputs"])  # the line table with plan and QC
         return view
+
+    _tts_engines, _stt_engines = _install_voice_routes(app, store, backend, queue, agent, wait, job_result)
+
+    @app.get("/api/assets/{asset_id}/file")
+    def asset_file(asset_id: str, download: bool = False):
+        asset = store.get_asset(asset_id)
+        if voice_only and not is_voice_asset(asset["kind"], asset["recipe"]):
+            raise NotFound("voice asset", asset_id)
+        path = _asset_path(store, asset["file_path"])
+        filename = _download_name(asset, path) if download else None
+        return FileResponse(path, media_type=asset.get("mime") or mimetypes.guess_type(path.name)[0], filename=filename)
+
+    if voice_only:
+        from types import SimpleNamespace
+
+        app.state.resume_held_jobs = queue.resume_held
+
+        family_api.install_agent_contract(app, SimpleNamespace(
+            store=store, backend=backend, error_payload=error_payload, mcp_source=Path(__file__).with_name("mcp_server.py")))
+        if start_workers:
+            queue.start(resume_pending=resume_pending)
+        return app
 
     # ---------------------------------------------------------- operations
     # shared by the agent endpoints (compact) and the UI endpoints (full)
@@ -2978,640 +3675,6 @@ def create_app(data_dir: Path, static_dir: Optional[Path] = None, port: int = 88
     def update_workflow(wf_id: str, body: WorkflowUpdateBody):
         return comfy_driver.update_custom_workflow(store.data_dir, wf_id, body.model_dump(exclude_none=True))
 
-    # ------------------------------------------------------------------ voice
-    @app.post("/api/agent/studio_voice")
-    def agent_voice(project: str, body: VoiceBody):
-        def run():
-            asset = engine.voice_line(store, backend, project, body.text, body.character_id, body.voice, body.speed)
-            return {**engine.asset_view(asset), "provider": (asset.get("recipe") or {}).get("provider")}
-        return agent("studio_voice", body.text[:80], run)
-
-    @app.post("/api/projects/{project_id}/voice")
-    def ui_voice(project_id: str, body: VoiceBody):
-        return engine.voice_line(store, backend, project_id, body.text, body.character_id, body.voice, body.speed)
-
-    @app.get("/api/voices")
-    def voices_list():
-        return {"items": voices_mod.list_curated_voices(store.data_dir / "voices"), "piper_installed": voices_mod.piper_installed()}
-
-    @app.post("/api/voices/{voice_id}/download")
-    def voice_download(voice_id: str):
-        if not any(v["id"] == voice_id for v in voices_mod.CURATED_VOICES):
-            raise engine.EngineError("unknown_voice", f"unknown voice '{voice_id}'")
-        return queue.enqueue("download_voice", "cpu", {"voice_id": voice_id})
-
-    # ------------------------------------------------------------ voice studio
-    # Cloning-capable TTS/STT engines, a reusable voice library, speak/
-    # transcribe/dictate, and the audiobook and dubbing pipelines. Piper (the
-    # character-narration TTS above) is untouched; a library voice made here
-    # can also be used as a character's `voice` via {"backend": "studio",
-    # "voice_id": "..."} - see `engine.voice_line`.
-
-    def _tts_engines() -> list[Any]:
-        object_info = None
-        try:
-            object_info = engine._object_info(backend)
-        except Exception:  # ComfyUI unreachable - the ComfyTTS status entry just reports "not found"
-            object_info = None
-        return ve.default_tts_engines(voices_dir=store.data_dir / "voices", object_info=object_info)
-
-    def _stt_engines() -> list[Any]:
-        return ve.default_stt_engines()
-
-    def _resolve_source_path(raw_path: str) -> Path:
-        return engine.resolve_import_path(backend, store, raw_path)
-
-    def _voice_studio_path(rel: str) -> Path:
-        # only the voice studio's own work folder: never backend.json, the
-        # database or another project's files, whatever a job output says
-        root = (store.data_dir / "voice_studio").resolve()
-        path = (store.data_dir / rel).resolve()
-        if not _is_within(path, root) or not path.is_file():
-            raise NotFound("file", rel)
-        return path
-
-    def _language_or_error(value: Optional[str], allow_auto: bool = True) -> Optional[str]:
-        try:
-            return ve.normalize_language(value, allow_auto=allow_auto)
-        except ve.UnsupportedLanguage as exc:
-            raise engine.EngineError("bad_language", str(exc)) from None
-
-    def _voice_spec(body_voice: VoiceSpecBody) -> dict[str, Any]:
-        spec = body_voice.model_dump(exclude_none=True)
-        if "lexicon" in spec:
-            spec["lexicon"] = voice_lab.normalize_lexicon(spec["lexicon"])
-        return spec
-
-    async def _save_upload(file: UploadFile, default_name: str, limit: int, too_large: str) -> Path:
-        tmp_dir = store.data_dir / "tmp" / "uploads"
-        tmp_dir.mkdir(parents=True, exist_ok=True)
-        ext = Path((file.filename or default_name).replace("\\", "/")).suffix.lower() or ".wav"
-        tmp_path = tmp_dir / f"{new_id('up')}{ext if re.fullmatch(r'[.a-z0-9]{1,6}', ext) else '.wav'}"
-        total = 0
-        try:
-            with tmp_path.open("wb") as fh:
-                while chunk := await file.read(1024 * 1024):
-                    total += len(chunk)
-                    if total > limit:
-                        raise engine.EngineError("too_large", too_large)
-                    fh.write(chunk)
-        except BaseException:
-            tmp_path.unlink(missing_ok=True)
-            raise
-        return tmp_path
-
-    def _voice_job_view(job: dict[str, Any]) -> dict[str, Any]:
-        """job_result plus a compact, path-free view of a finished voice
-        job's outputs (dub: the first segments; audiobook: its chapters)."""
-        view = job_result(job)
-        outputs = job.get("outputs") or {}
-        if job.get("state") == "done" and outputs:
-            if job.get("type") == "dub":
-                view["outputs"] = dubbing_mod.dub_outputs_view(outputs)
-                result = view.get("result")
-                preview = len(view["outputs"].get("segments", {}).get("items") or [])
-                if isinstance(result, dict) and len(result.get("segments") or []) > preview:
-                    # the line table, first page only (voice_dub_segments pages through the rest)
-                    result["segments_total"] = len(result["segments"])
-                    result["segments"] = result["segments"][:preview]
-            elif job.get("type") == "audiobook":
-                view["outputs"] = vp.audiobook_outputs_view(outputs)
-        return view
-
-    @app.get("/api/agent/voice_engines")
-    def agent_voice_engines():
-        def run():
-            status = ve.list_engine_status(_tts_engines(), _stt_engines())
-            return {
-                "tts": [{k: v for k, v in e.items() if k != "capabilities"} | {"languages": e["capabilities"]["languages"],
-                        "cloning": e["capabilities"]["cloning"]} for e in status["tts"]],
-                "stt": [{k: v for k, v in e.items() if k != "capabilities"} for e in status["stt"]],
-                "piper_voices": voices_mod.list_curated_voices(store.data_dir / "voices"),
-            }
-        return agent("voice_engines", "", run)
-
-    @app.get("/api/voice/engines")
-    def voice_engines_full():
-        return ve.list_engine_status(_tts_engines(), _stt_engines())
-
-    def _engine_for_install(kind: str, engine_id: str) -> Any:
-        engines = _tts_engines() if kind == "tts" else _stt_engines() if kind == "stt" else None
-        if engines is None:
-            raise engine.EngineError("bad_kind", "kind must be 'tts' or 'stt'")
-        try:
-            return ve.get_engine(engines, engine_id)
-        except KeyError as exc:
-            raise engine.EngineError("unknown_engine", str(exc)) from None
-
-    @app.post("/api/voice/engines/{engine_id}/install")
-    def voice_engine_install(engine_id: str, body: VoiceInstallBody):
-        eng = _engine_for_install(body.kind, engine_id)
-        if not eng.pip_packages:
-            raise engine.EngineError("no_installer", f"'{engine_id}' has no known installer; see docs/VOICE.md")
-        params = {"kind": body.kind, "engine_id": engine_id, "pip_packages": eng.pip_packages}
-        if getattr(eng, "sidecar", False):  # installs into its own environment, not this app's venv
-            params.update(sidecar=True, voices_dir=str(store.data_dir / "voices"))
-        return queue.enqueue("install_voice_engine", "cpu", params)
-
-    # -------------------------------------------------------------- library
-    @app.get("/api/voice/voices")
-    def voice_voices_list(project: Optional[str] = None, engine_id: Optional[str] = None):
-        return {"items": [voice_lab.voice_view(v) for v in store.list_studio_voices(project, engine_id)]}
-
-    @app.get("/api/agent/voice_list")
-    def agent_voice_list(project: Optional[str] = None):
-        return agent("voice_list", project or "",
-                     lambda: {"items": [voice_lab.voice_view(v) for v in store.list_studio_voices(project)]})
-
-    def op_voice_create(body: VoiceCreateBody) -> dict[str, Any]:
-        if body.engine_id == "qwen_tts":
-            raise engine.EngineError("qwen_stock_only", "CustomVoice uses built-in voices only")
-        src = _resolve_source_path(body.source_path)
-        return voice_lab.create_voice(store, body.name, src, body.engine_id, language=body.language,
-                                      project_id=body.project, stt_engine=ve.best_installed_stt(_stt_engines()),
-                                      tags=body.tags)
-
-    @app.post("/api/voice/voices")
-    def voice_voices_create(body: VoiceCreateBody):
-        return voice_lab.voice_view(op_voice_create(body))
-
-    @app.post("/api/agent/voice_create")
-    def agent_voice_create(body: VoiceCreateBody):
-        return agent("voice_create", body.name, lambda: voice_lab.voice_view(op_voice_create(body)))
-
-    @app.post("/api/voice/voices/upload")
-    async def voice_voices_upload(file: UploadFile, name: str, engine_id: str, language: Optional[str] = None,
-                                  project: Optional[str] = None):
-        tmp_path = await _save_upload(file, "sample.wav", engine.MAX_MEDIA_BYTES, "sample exceeds the upload size limit")
-        try:
-            # ffmpeg passes + an optional transcription: seconds to minutes
-            # of blocking work, kept off the event loop so the rest of the
-            # app keeps answering meanwhile
-            row = await run_in_threadpool(voice_lab.create_voice, store, name, tmp_path, engine_id, language=language,
-                                          project_id=project, stt_engine=ve.best_installed_stt(_stt_engines()))
-            return voice_lab.voice_view(row)
-        finally:
-            tmp_path.unlink(missing_ok=True)
-
-    @app.get("/api/voice/voices/{voice_id}")
-    def voice_voice_get(voice_id: str):
-        return store.get_studio_voice(voice_id)
-
-    @app.patch("/api/voice/voices/{voice_id}")
-    def voice_voice_update(voice_id: str, body: VoiceUpdateBody):
-        fields = body.model_dump(exclude_none=True)
-        lexicon = fields.pop("lexicon", None)
-        row = store.update_studio_voice(voice_id, **fields)
-        if lexicon is not None:
-            row = voice_lab.set_voice_lexicon(store, voice_id, lexicon)
-        return row
-
-    @app.delete("/api/voice/voices/{voice_id}")
-    def voice_voice_delete(voice_id: str):
-        voice = store.get_studio_voice(voice_id)
-        store.delete_studio_voice(voice_id)
-        # the processed sample is a recording of someone's voice: it goes
-        # with the voice, not left behind on disk
-        files_removed = voice_lab.delete_voice_files(store, voice)
-        return {"ok": True, "deleted": voice_id, "files_removed": files_removed}
-
-    @app.post("/api/voice/voices/{voice_id}/presets")
-    def voice_voice_add_preset(voice_id: str, body: VoicePresetBody):
-        preset = body.model_dump(exclude_none=True)
-        if not preset["name"].strip() or preset["name"].startswith("_"):
-            raise engine.EngineError("bad_preset_name", "a preset name must not be empty or start with '_'")
-        if "lexicon" in preset:
-            preset["lexicon"] = voice_lab.normalize_lexicon(preset["lexicon"])
-        return store.add_voice_preset(voice_id, preset)
-
-    @app.get("/api/voice/voices/{voice_id}/sample")
-    def voice_voice_sample(voice_id: str):
-        voice = store.get_studio_voice(voice_id)
-        path = voice_lab.sample_path(store, voice)
-        if not path:
-            raise NotFound("sample", voice_id)
-        return FileResponse(path, media_type="audio/wav")
-
-    @app.post("/api/voice/voices/{voice_id}/preview")
-    def voice_voice_preview(voice_id: str, body: VoiceSpeakBody):
-        spec = _voice_spec(body.voice)
-        spec["voice_id"] = voice_id
-        wav, engine_id = voice_lab.synthesize_with_spec(store, _tts_engines(), spec, body.text[:500])
-        return Response(wav, media_type="audio/wav", headers={"X-Engine": engine_id})
-
-    # ------------------------------------------------------------------ speak
-    def op_voice_speak(body: VoiceSpeakBody) -> dict[str, Any]:
-        if not body.text.strip():
-            raise engine.EngineError("empty_text", "give the text to speak")
-        spec = _voice_spec(body.voice)
-        wav, engine_id = voice_lab.synthesize_with_spec(store, _tts_engines(), spec, body.text.strip())
-        if body.project:
-            asset_id = new_id("a")
-            dest = store.path_for_asset_file(asset_id, ".wav")
-            dest.write_bytes(wav)
-            duration_s = audio_mod.probe_duration_s(dest)
-            asset = store.create_asset(
-                project_id=body.project, kind="audio", file_path=engine._rel(store, dest), mime="audio/wav",
-                duration_s=duration_s, source="generated",
-                recipe={"operation": "voice_speak", "engine": engine_id, "text": body.text, "voice": spec},
-                asset_id=asset_id, name=engine._clip(body.text.strip(), 80), tags=["voice-studio"],
-            )
-            return {"engine_id": engine_id, "asset": engine.asset_view(asset)}
-        return {"engine_id": engine_id, "wav": wav}
-
-    @app.post("/api/agent/voice_speak")
-    def agent_voice_speak(body: VoiceSpeakBody):
-        def run():
-            result = op_voice_speak(body)
-            if "asset" in result:
-                return {"engine_id": result["engine_id"], **result["asset"]}
-            return {"engine_id": result["engine_id"], "bytes": len(result["wav"]), "note": "pass project to save this as an audio asset"}
-        return agent("voice_speak", body.text[:80], run)
-
-    @app.post("/api/voice/speak")
-    def voice_speak(body: VoiceSpeakBody):
-        result = op_voice_speak(body)
-        if "asset" in result:
-            return result["asset"]
-        return Response(result["wav"], media_type="audio/wav", headers={"X-Engine": result["engine_id"]})
-
-    # ----------------------------------------------------- word-level retake
-    transcripts = word_pages.WordPages()
-
-    def _line_words(asset: dict[str, Any], path: Path, body: VoiceRetakeWordsBody,
-                    original: bytes) -> tuple[list[dict[str, Any]], str]:
-        if body.transcript_id:
-            if body.words is not None:
-                raise engine.EngineError("ambiguous_words", "Pass transcript_id or manual word timings, never both.")
-            snapshot = transcripts.get(asset["id"], path, body.transcript_id, audio=original)
-            return [dict(w) for w in snapshot.words], f"transcribed:{snapshot.info['engine_id']}"
-        if body.words:
-            return [dict(w) for w in body.words], "given"
-        recipe = asset.get("recipe") or {}
-        if recipe.get("words"):
-            return [dict(w) for w in recipe["words"]], "asset"
-        result = _run_transcribe(path, body.language, None, True)
-        return retake_mod.flatten_words(result), f"transcribed:{result.get('engine_id')}"
-
-    def _auk_retake(data: bytes, words: list[dict[str, Any]], body: VoiceRetakeWordsBody) -> dict[str, Any]:
-        setup, status = auk_retake.discover(store.data_dir)
-        if setup is None:
-            raise engine.EngineError("auk_not_installed", f"AuK is not set up: {status.get('reason')}")
-        seeds = tuple(range(1, max(1, min(6, int(body.seeds or len(auk_retake.SEEDS)))) + 1))
-        work = store.data_dir / "tmp" / "auk" / new_id("k")
-
-        def heard(p: Path) -> list[dict[str, Any]]:
-            return retake_mod.flatten_words(_run_transcribe(p, body.language, None, True))
-
-        lease_cm: Any = None
-        gpu: Optional[int] = None
-        if gpu_lease.enabled():
-            try:
-                from .hoard_link import lease as hub_lease
-                lease_cm = hub_lease(vram_mb=auk_retake.VRAM_MB, purpose=f"voice_retake_words auk {body.asset_id}"[:80],
-                                     owner=gpu_lease.OWNER, timeout_s=gpu_lease.WAIT_S)
-                lease_cm.__enter__()
-                gpu = getattr(lease_cm, "gpu", None)
-            except Exception:  # noqa: BLE001 - no lease: AuK still runs, on the card CUDA picks
-                lease_cm = None
-        try:
-            result = auk_retake.retake_with_auk(data, words, body.first_word, body.last_word, body.text, setup=setup,
-                                                transcribe=heard, work_dir=work, language=body.language, seeds=seeds, gpu=gpu)
-        finally:
-            if lease_cm is not None:
-                try:
-                    lease_cm.__exit__(None, None, None)
-                except Exception:  # noqa: BLE001
-                    pass
-        shutil.rmtree(work, ignore_errors=True)
-        return result
-
-    @app.get("/api/voice/auk")
-    def voice_auk_status():
-        return auk_retake.discover(store.data_dir)[1]
-
-    def op_voice_retake_words(body: VoiceRetakeWordsBody) -> dict[str, Any]:
-        asset = store.get_asset(body.asset_id)
-        if asset.get("kind") != "audio":
-            raise engine.EngineError("not_audio", "a word retake redoes part of a voice line (an audio asset)")
-        path = _asset_path(store, asset["file_path"])
-        original = path.read_bytes()
-        data = original
-        if path.suffix.lower() != ".wav":
-            exe = engine.ffmpeg_path()
-            if not exe:
-                raise engine.EngineError("no_ffmpeg", "ffmpeg is needed to read a non-WAV voice line")
-            res = procutil.run([exe, "-nostdin", "-loglevel", "error", "-i", str(path), "-f", "wav", "-acodec", "pcm_s16le", "-"],
-                               timeout=300)
-            data = bytes(res.stdout or b"")
-        words, words_from = _line_words(asset, path, body, original)
-        recipe = asset.get("recipe") or {}
-        spec = body.voice.model_dump(exclude_none=True) if body.voice else dict(recipe.get("voice") or {})
-        context = (body.context_engine or "").strip().lower() or None
-        if context not in (None, "auk"):
-            raise engine.EngineError("bad_context_engine", "context_engine is 'auk' or empty")
-        if not spec and context is None:
-            raise engine.EngineError("voice_required", "say which voice speaks the new words (voice.engine_id or voice.voice_id), "
-                                                       "or use context_engine='auk' to redo them in the line's own voice")
-        used: dict[str, str] = {}
-
-        def synth(text: str) -> bytes:
-            wav, used["engine_id"] = voice_lab.synthesize_with_spec(store, _tts_engines(), spec, text)
-            return wav
-
-        try:
-            if context == "auk":
-                result = _auk_retake(data, words, body)
-                used["engine_id"] = "auk"
-            else:
-                result = retake_mod.retake_words(data, words, body.first_word, body.last_word, body.text, synth)
-        except retake_mod.RetakeError as exc:
-            raise engine.EngineError(exc.code, exc.message) from None
-        asset_id = new_id("a")
-        dest = store.path_for_asset_file(asset_id, ".wav")
-        dest.write_bytes(result["wav"])
-        report = result["report"]
-        new = store.create_asset(
-            project_id=body.project or asset.get("project_id"), kind="audio", file_path=engine._rel(store, dest),
-            mime="audio/wav", duration_s=report["duration_after_s"], source="generated",
-            recipe={"operation": "voice_retake_words", "engine": used.get("engine_id"), "voice": spec,
-                    "derived_from": asset["id"], "input_asset_ids": [asset["id"]], "retake": report,
-                    "words": result["words"], "words_from": words_from,
-                    "text": " ".join(w["word"] for w in result["words"])},
-            asset_id=asset_id, name=engine._clip(f"{engine._clip(asset.get('name') or asset['id'], 40)} - retake: {body.text.strip()}", 80),
-            tags=["voice-studio", "retake"],
-        )
-        return {"engine_id": used.get("engine_id"), "words_from": words_from, "retake": report,
-                "asset": engine.asset_view(new)}
-
-    @app.post("/api/voice/retake_words")
-    def voice_retake_words(body: VoiceRetakeWordsBody):
-        return op_voice_retake_words(body)
-
-    @app.post("/api/agent/voice_retake_words")
-    def agent_voice_retake_words(body: VoiceRetakeWordsBody):
-        return agent("voice_retake_words", f"{body.asset_id}:{body.first_word}-{body.last_word}",
-                     lambda: op_voice_retake_words(body))
-
-    # ----------------------------------------------------- transcribe/dictate
-    def _run_transcribe(path: Path, language: Optional[str], engine_id: Optional[str], word_timestamps: bool) -> dict[str, Any]:
-        stt = ve.best_installed_stt(_stt_engines(), prefer=engine_id)
-        if stt is None:
-            raise engine.EngineError("stt_not_installed", "no speech-to-text engine is installed; "
-                                                          f"install faster-whisper ({ve.FasterWhisperEngine().install_hint()})")
-        language = _language_or_error(language)  # "auto"/None -> detect
-        return {"engine_id": stt.id, **stt.transcribe(path, language=language, word_timestamps=word_timestamps)}
-
-    def op_voice_transcribe(body: VoiceTranscribeBody) -> dict[str, Any]:
-        is_audio_asset = False
-        if body.asset_id:
-            asset = store.get_asset(body.asset_id)
-            is_audio_asset = asset.get("kind") == "audio"
-            path = _asset_path(store, asset["file_path"])
-        elif body.path:
-            path = _resolve_source_path(body.path)
-        else:
-            raise engine.EngineError("source_required", "give asset_id or path")
-        if body.review_offset and (not body.reference_text or not body.transcript_id):
-            raise engine.EngineError("bad_review_offset", "Repeat the reference_text and transcript_id to page differences.")
-        if not (body.word_limit or body.word_offset or body.transcript_id or body.reference_text is not None):
-            return _run_transcribe(path, body.language, body.engine_id, body.word_timestamps)
-        if not body.word_limit or not body.word_timestamps or (body.word_offset and not body.transcript_id):
-            raise engine.EngineError("bad_word_page", "Set word_limit to 1–100 with timestamps and pass transcript_id after page one.")
-        if body.asset_id and body.path:
-            raise engine.EngineError("ambiguous_source", "Use one asset_id or one path for indexed words.")
-        if body.transcript_id:
-            snapshot = transcripts.get(body.asset_id, path, body.transcript_id)
-            language = _language_or_error(body.language)
-            if ((body.engine_id and body.engine_id != snapshot.info["engine_id"])
-                    or (language and language != snapshot.info["language"])):
-                raise engine.EngineError("transcript_mismatch", "Omit engine and language when paging an existing transcript.")
-        else:
-            stamp = word_pages.file_stamp(path)
-            result = _run_transcribe(path, body.language, body.engine_id, True)
-            snapshot = transcripts.save(body.asset_id, path, stamp, result, audio=is_audio_asset)
-        page = snapshot.page(body.word_offset, body.word_limit)
-        if body.reference_text is not None:
-            page["review"] = script_review.compare(snapshot.words, body.reference_text, body.review_offset)
-        return page
-
-    @app.get("/api/voice/pause-cues")
-    @app.get("/api/agent/voice_pause_cues")
-    def voice_pause_cues(asset_id: str, max_seconds: int = 19):
-        """Find lip-sync takes between pauses, flagging forced cuts through continuous audio.
-
-        Keywords: audio, lip sync, pauses, avatar, locución, pausas, sincronía labial.
-        """
-        asset = store.get_asset(asset_id)
-        if asset.get("kind") != "audio":
-            raise engine.EngineError("not_audio", "choose an audio asset for lip sync")
-        return {"asset_id": asset_id, **audio_mod.voice_pause_cues(_asset_path(store, asset["file_path"]), max_seconds)}
-
-    @app.post("/api/agent/voice_transcribe")
-    def agent_voice_transcribe(body: VoiceTranscribeBody):
-        def run():
-            result = op_voice_transcribe(body)
-            return result if body.word_limit else word_pages.summary(result)
-        return agent("voice_transcribe", body.asset_id or body.path or "", run)
-
-    @app.post("/api/voice/transcribe")
-    def voice_transcribe(body: VoiceTranscribeBody):
-        result = op_voice_transcribe(body)
-        if body.word_limit:
-            return result
-        return {**result, "srt": ve.segments_to_srt(result["segments"]), "vtt": ve.segments_to_vtt(result["segments"]),
-                "txt": ve.segments_to_txt(result["segments"])}
-
-    @app.post("/api/voice/transcribe/upload")
-    async def voice_transcribe_upload(file: UploadFile, language: Optional[str] = None, engine_id: Optional[str] = None):
-        tmp_path = await _save_upload(file, "audio.wav", engine.MAX_MEDIA_BYTES, "file exceeds the upload size limit")
-        try:
-            # transcription blocks for seconds to minutes: off the event loop
-            result = await run_in_threadpool(_run_transcribe, tmp_path, language, engine_id, True)
-            return {**result, "srt": ve.segments_to_srt(result["segments"]), "vtt": ve.segments_to_vtt(result["segments"]),
-                    "txt": ve.segments_to_txt(result["segments"])}
-        finally:
-            tmp_path.unlink(missing_ok=True)
-
-    @app.post("/api/voice/dictate")
-    async def voice_dictate(file: UploadFile, language: Optional[str] = None):
-        tmp_path = await _save_upload(file, "clip.wav", 30 * 1024 * 1024, "dictation clips are limited to 30 MB")
-        try:
-            result = await run_in_threadpool(_run_transcribe, tmp_path, language, None, False)
-            return {"text": result.get("text", ""), "language": result.get("language"), "engine_id": result["engine_id"]}
-        finally:
-            tmp_path.unlink(missing_ok=True)
-
-    # -------------------------------------------------------------- audiobook
-    def op_voice_audiobook(body: VoiceAudiobookBody) -> dict[str, Any]:
-        if body.text and body.text.strip():
-            text = body.text
-        elif body.source_path:
-            text = vp.extract_text_from_file(_resolve_source_path(body.source_path))
-        else:
-            raise engine.EngineError("text_required", "give text or source_path (.txt/.md/.epub)")
-        if not text.strip():
-            raise engine.EngineError("empty_text", "the source has no text to narrate")
-        if body.format not in ("mp3", "m4b"):
-            raise engine.EngineError("bad_format", "format must be 'mp3' or 'm4b'")
-        spec = _voice_spec(body.voice)
-        # a bad voice fails this request, not the queued job an hour in
-        voice_lab.validate_voice_spec(store, _tts_engines(), spec)
-        params = {"text": text, "title": body.title, "voice": spec, "format": body.format, "project_id": body.project}
-        if body.cast is not None:
-            if len(text) > vp.MAX_TEXT_CHARS:
-                raise engine.EngineError("text_too_long", f"text exceeds {vp.MAX_TEXT_CHARS} characters")
-            params.update(cast=body.cast, reuse_job=body.reuse_job)
-            vp.audiobook_cast.plan(store, params, vp.split_into_chapters(text), vp.split_into_sentences)
-        elif body.reuse_job is not None:
-            raise engine.EngineError("cast_required", "Use cast with reuse_job, or cast={} for one local narrator.")
-        job = queue.enqueue("audiobook", "cpu", params, project_id=body.project)
-        return {"job": wait(job, body.wait_s)}
-
-    @app.post("/api/agent/voice_audiobook")
-    def agent_voice_audiobook(body: VoiceAudiobookBody):
-        return agent("voice_audiobook", body.title or "", lambda: {"job": _voice_job_view(op_voice_audiobook(body)["job"])})
-
-    @app.post("/api/voice/audiobook")
-    def voice_audiobook(body: VoiceAudiobookBody):
-        return op_voice_audiobook(body)
-
-    @app.get("/api/voice/audiobook/{job_id}")
-    def voice_audiobook_status(job_id: str):
-        job = store.get_job(job_id)
-        result = job_result(job)
-        if job.get("outputs") and "narration" in job["outputs"]:
-            result["outputs"] = vp.audiobook_outputs_view(job["outputs"])
-        return result
-
-    @app.get("/api/voice/audiobook/{job_id}/download")
-    def voice_audiobook_download(job_id: str, file: str = "final"):
-        job = store.get_job(job_id)
-        outputs = job.get("outputs") or {}
-        key = {"final": "final_file", "srt": "srt_file", "lrc": "lrc_file"}.get(file)
-        if not key or not outputs.get(key):
-            raise NotFound("file", file)
-        path = _voice_studio_path(outputs[key])
-        return FileResponse(path, filename=path.name)
-
-    # ------------------------------------------------------------------- dub
-    def op_voice_dub(body: VoiceDubBody) -> dict[str, Any]:
-        if body.source_path:
-            video_path = _resolve_source_path(body.source_path)
-        elif body.video_asset_id:
-            asset = store.get_asset(body.video_asset_id)
-            if asset["kind"] != "video":
-                raise engine.EngineError("not_video", f"asset {body.video_asset_id} is {asset['kind']}, not video")
-            video_path = _asset_path(store, asset["file_path"])
-        else:
-            raise engine.EngineError("source_required", "give source_path or video_asset_id")
-        target = _language_or_error(body.target_language, allow_auto=False)
-        if not target:
-            raise engine.EngineError("bad_language", "give target_language (e.g. 'es' or 'Spanish')")
-        source = _language_or_error(body.source_language)
-        # the dub's voice speaks the target language unless it says otherwise
-        spec = dubbing_mod.voice_spec_for_language(_voice_spec(body.voice), target)
-        voice_lab.validate_voice_spec(store, _tts_engines(), spec)
-        params = {
-            "video_path": str(video_path), "target_language": target, "source_language": source,
-            "glossary": body.glossary or {}, "voice": spec, "stt_engine_id": body.stt_engine_id,
-            "title": body.title, "project_id": body.project,
-        }
-        # only a departure from the defaults goes into the params, which also key the job's work directory
-        if not body.plan:
-            params["plan"] = False
-        if not body.qc:
-            params["qc"] = False
-        if body.qc_threshold is not None:
-            params["qc_threshold"] = body.qc_threshold
-        if body.translation_mode != "adapt":
-            params["translation_mode"] = body.translation_mode
-        if body.fit_mode != "audio":
-            params["fit_mode"] = body.fit_mode
-        job = queue.enqueue("dub", "cpu", params, project_id=body.project)
-        return {"job": wait(job, body.wait_s)}
-
-    @app.post("/api/agent/voice_dub")
-    def agent_voice_dub(body: VoiceDubBody):
-        return agent("voice_dub", f"{body.target_language}:{body.source_path or body.video_asset_id or ''}",
-                     lambda: {"job": _voice_job_view(op_voice_dub(body)["job"])})
-
-    @app.post("/api/voice/dub")
-    def voice_dub(body: VoiceDubBody):
-        return op_voice_dub(body)
-
-    @app.get("/api/voice/dub/{job_id}")
-    def voice_dub_status(job_id: str):
-        return job_result(store.get_job(job_id))
-
-    @app.get("/api/voice/dub/{job_id}/download")
-    def voice_dub_download(job_id: str, file: str = "video"):
-        job = store.get_job(job_id)
-        outputs = job.get("outputs") or {}
-        key = {"video": "final_video", "subtitles": "subtitles"}.get(file)
-        if not key or not outputs.get(key):
-            raise NotFound("file", file)
-        path = _voice_studio_path(outputs[key])
-        return FileResponse(path, filename=path.name)
-
-    def _dub_job(job_id: str) -> dict[str, Any]:
-        job = store.get_job(job_id)
-        if job["type"] != "dub":
-            raise engine.EngineError("not_dub_job", f"job {job_id} is a {job['type']} job, not a dub")
-        return job
-
-    def _dub_work_dir(job_id: str) -> Path:
-        job = _dub_job(job_id)
-        outputs = job.get("outputs") or {}
-        if not outputs.get("work_dir"):
-            raise engine.EngineError("job_not_done", "the dub job has not produced a work directory yet")
-        return _voice_studio_path(outputs["work_dir"] + "/manifest.json").parent
-
-    def op_voice_resegment(job_id: str, index: int, body: VoiceResegmentBody) -> dict[str, Any]:
-        work_dir = _dub_work_dir(job_id)
-        voice_spec = _voice_spec(body.voice) if body.voice else None
-        if voice_spec:
-            target = (dubbing_mod.load_manifest(work_dir).get("target_language") or None)
-            voice_lab.validate_voice_spec(store, _tts_engines(), dubbing_mod.voice_spec_for_language(voice_spec, target))
-        return dubbing_mod.resynthesize_segment(store, backend, work_dir, index, new_text=body.text,
-                                                voice_spec=voice_spec or None, remix=body.remix, job_id=job_id)
-
-    @app.post("/api/voice/dub/{job_id}/segments/{index}/resynthesize")
-    def voice_dub_resegment(job_id: str, index: int, body: VoiceResegmentBody):
-        return op_voice_resegment(job_id, index, body)
-
-    @app.post("/api/agent/voice_resynthesize_segment")
-    def agent_voice_resegment(job_id: str, index: int, body: VoiceResegmentBody):
-        def run():
-            result = op_voice_resegment(job_id, index, body)
-            seg = result["segment"]
-            out = {"segment": {"index": seg.get("index"), "start_s": seg.get("start_s"), "end_s": seg.get("end_s"),
-                               "source_text": engine._clip(seg.get("source_text"), 300),
-                               "translated_text": engine._clip(seg.get("translated_text"), 300),
-                               "engine_id": seg.get("engine_id")}}
-            if result.get("asset_id"):
-                out["asset_id"] = result["asset_id"]
-            out["remixed"] = "final_video" in result
-            return out
-        return agent("voice_resynthesize_segment", f"{job_id}:{index}", run)
-
-    @app.get("/api/agent/voice_dub_segments")
-    def agent_voice_dub_segments(job_id: str, offset: int = 0, limit: int = 50):
-        def run():
-            job = _dub_job(job_id)
-            if job["state"] != "done":
-                raise engine.EngineError("job_not_done", f"the dub job is {job['state']}; poll voice_job first")
-            return {"job_id": job_id, **dubbing_mod.dub_segments_view(job.get("outputs") or {}, offset, limit)}
-        return agent("voice_dub_segments", f"{job_id}:{offset}", run)
-
-    # ------------------------------------------------------------ voice jobs
-    @app.get("/api/agent/voice_job")
-    def agent_voice_job(job_id: str, wait_s: float = 0):
-        def run():
-            job = queue.wait_for(job_id, min(wait_s, MAX_WAIT_S)) if wait_s > 0 else store.get_job(job_id)
-            return _voice_job_view(job)
-        return agent("voice_job", job_id, run)
-
     # ------------------------------------------------------------------ import
     def op_import(project: str, body: ImportBody):
         if (body.path is None) == (body.piece_id is None):
@@ -3980,13 +4043,6 @@ def create_app(data_dir: Path, static_dir: Optional[Path] = None, port: int = 88
     def update_asset(asset_id: str, body: UpdateAssetBody):
         return store.update_asset(asset_id, **body.model_dump(exclude_none=True))
 
-    @app.get("/api/assets/{asset_id}/file")
-    def asset_file(asset_id: str, download: bool = False):
-        asset = store.get_asset(asset_id)
-        path = _asset_path(store, asset["file_path"])
-        filename = _download_name(asset, path) if download else None
-        return FileResponse(path, media_type=asset.get("mime") or mimetypes.guess_type(path.name)[0], filename=filename)
-
     @app.post("/api/pixel-effects")
     def pixel_effect(body: PixelEffectBody):
         store.get_project(body.project)
@@ -4289,12 +4345,13 @@ def create_app(data_dir: Path, static_dir: Optional[Path] = None, port: int = 88
                 return hook(voice, text)
             if voice.get("engine_id") or str(voice.get("voice_id") or "").startswith("voice_"):  # a voice-studio voice
                 try:
-                    return voice_lab.synthesize_with_spec(store, _tts_engines(), voice, text)
+                    return voice_lab.synthesize_with_spec(store, _tts_engines, voice, text)
                 except VoiceLabError as exc:
                     raise shorts_mod.ShortError(getattr(exc, "code", "tts_failed"), str(exc)) from None
             try:
                 return voices_mod.synthesize(backend, store.data_dir / "voices", text,
-                                             {k: voice[k] for k in ("backend", "voice_id", "speed") if voice.get(k)})
+                                             {k: voice[k] for k in ("backend", "voice_id", "speed", "language") if voice.get(k)},
+                                             voice_provider=store.voice_provider)
             except voices_mod.VoiceError as exc:
                 raise shorts_mod.ShortError(exc.code, str(exc)) from None
 
@@ -6238,7 +6295,7 @@ def create_app(data_dir: Path, static_dir: Optional[Path] = None, port: int = 88
                 spec.pop("voice_id", None)
                 spec.setdefault("voice_ref", vid)
         try:
-            return voice_lab.synthesize_with_spec(store, _tts_engines(), spec, text)
+            return voice_lab.synthesize_with_spec(store, _tts_engines, spec, text)
         except voice_lab.VoiceLabError as exc:
             raise engine.EngineError("voice_unavailable", f"the bible's voice could not speak the line: {exc}") from None
 
@@ -7300,7 +7357,7 @@ def create_app(data_dir: Path, static_dir: Optional[Path] = None, port: int = 88
     family_api.install(app, family_api.Context(
         store=store, backend=backend, settings=family_settings, agent=agent, error_payload=error_payload, export_lookup=_export_lookup,
         resolve_timeline=lambda **kw: _export_timeline_id(ExportTimelineBody(**kw)), casting_project=_casting_project,
-        tts_engines=_tts_engines, production_view=production_view, mcp_source=Path(__file__).with_name("mcp_server.py")))
+        production_view=production_view, mcp_source=Path(__file__).with_name("mcp_server.py")))
 
     # Shared conversation and agent execution; this app only supplies domain context.
     from .hoard_link import LinkConfig

@@ -10391,6 +10391,18 @@
                 ],
                 "default": null,
                 "title": "Lexicon"
+              },
+              "local_only": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Local Only"
               }
             },
             "title": "VoiceSpecBody",
@@ -10753,6 +10765,18 @@
                 ],
                 "default": null,
                 "title": "Lexicon"
+              },
+              "local_only": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Local Only"
               }
             },
             "title": "VoiceSpecBody",
@@ -11029,6 +11053,18 @@
                 ],
                 "default": null,
                 "title": "Lexicon"
+              },
+              "local_only": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Local Only"
               }
             },
             "title": "VoiceSpecBody",
@@ -11277,6 +11313,18 @@
                 ],
                 "default": null,
                 "title": "Lexicon"
+              },
+              "local_only": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Local Only"
               }
             },
             "title": "VoiceSpecBody",
@@ -11437,6 +11485,18 @@
                 ],
                 "default": null,
                 "title": "Lexicon"
+              },
+              "local_only": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Local Only"
               }
             },
             "title": "VoiceSpecBody",
@@ -11563,7 +11623,7 @@
     },
     {
       "name": "voice_tts",
-      "description": "Speak a text and get the audio file's path / leer un texto en voz alta y obtener la ruta del audio.\n\nvoice: a library voice (id or name) or an engine's own voice id; empty = the best installed engine. lang is\nthe language code (es, en...). engine: an engine id such as piper (a library voice's own engine wins; unknown_engine\nwhen it is not installed); speed: 0.5 to 2.0, 1.0 normal. The WAV is saved in the data folder: ok, path, engine_id. Use voice_speak to\nsave the audio as a project asset instead.\n\nKeywords: tts, text to speech, narrate, speak, family, narration, texto a voz, narrar, locución, audio de un texto",
+      "description": "Speak a text and get the audio file's path / leer un texto en voz alta y obtener la ruta del audio.\n\nThe default Spanish and English voice uses the family provider. A saved voice (id or name), an explicit\nlocal engine, or local_only=true uses Prospero's reserve. Speed ranges from 0.5 to 2.0. The reply includes\nthe WAV path, engine_id and via. Use voice_speak to save the audio as a project asset.\n\nKeywords: tts, text to speech, narrate, speak, family, narration, texto a voz, narrar, locución, audio de un texto",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -11621,6 +11681,38 @@
             "default": null,
             "description": "0.5 to 2.0; 1.0 is normal.",
             "title": "Speed"
+          },
+          "local_only": {
+            "default": false,
+            "description": "Use only the local speech reserve / Usar solo la reserva local.",
+            "title": "Local Only",
+            "type": "boolean"
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Origin of a forwarded synthesis request / Origen de una síntesis delegada.",
+            "title": "Origin"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "const": "cyrano.voice/v0",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Version"
           },
           "reason": {
             "type": "string",

@@ -158,7 +158,8 @@ def synthesize_piper(voices_dir: Path, voice_id: str, text: str, speed: Optional
     return buf.getvalue()
 
 
-def synthesize(backend, voices_dir: Path, text: str, voice: Optional[dict[str, Any]] = None) -> tuple[bytes, str]:
+def synthesize(backend, voices_dir: Path, text: str, voice: Optional[dict[str, Any]] = None,
+               *, voice_provider=None) -> tuple[bytes, str]:
     """`voice` is a character's `voice` dict: {"backend": "piper"|"faustus",
     "voice_id": str, "speed": float}. Returns (wav_bytes, provider_used).
     Faustus TTS falls back to Piper when Faustus has no TTS right now."""
@@ -166,6 +167,17 @@ def synthesize(backend, voices_dir: Path, text: str, voice: Optional[dict[str, A
     backend_name = voice.get("backend", "piper")
     voice_id = voice.get("voice_id") or CURATED_VOICES[0]["id"]
     speed = voice.get("speed")
+
+    if voice_provider is not None and backend_name in ("piper", "faustus"):
+        remote = voice_provider.synthesize(text, {"voice_ref": voice.get("voice_id"), "speed": speed,
+                                                   "language": voice.get("language")})
+        if remote is not None:
+            return remote.wav, remote.via + ":" + remote.engine_id
+        if backend_name == "faustus" and (not voice.get("voice_id") or _voice_by_id(voice_id)):
+            # Do not send the default voice back through the old common service.
+            # An explicitly named external voice still has its legacy backend.
+            fallback = voice_id if _voice_by_id(voice_id) else CURATED_VOICES[0]["id"]
+            return synthesize_piper(voices_dir, fallback, text, speed), "piper_fallback"
 
     if backend_name == "piper":
         return synthesize_piper(voices_dir, voice_id, text, speed), "piper"

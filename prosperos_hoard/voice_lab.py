@@ -361,13 +361,51 @@ def resolve_voice_spec(store: Store, tts_engines: list[Any], spec: dict[str, Any
             "ref_text": ref_text, "lexicon": lexicon}
 
 
-def validate_voice_spec(store: Store, tts_engines: list[Any], spec: dict[str, Any]) -> dict[str, Any]:
+def delegate_speech(store: Store, spec: dict[str, Any], text: str, *, expected_engine: str | None = None):
+    provider = getattr(store, "voice_provider", None)
+    return provider.synthesize(text, spec, expected_engine=expected_engine) if provider is not None else None
+
+
+def pin_speech(store: Store, spec: dict[str, Any], work_dir: Path, *, legacy_audio: bool) -> dict[str, Any]:
+    from .voice_provider import SpeechChoice, remote_arguments
+
+    if getattr(store, "voice_provider", None) is None or remote_arguments(spec) is None:
+        return spec
+    return {**spec, "_speech_choice": SpeechChoice.load(work_dir, legacy_audio=legacy_audio)}
+
+
+def _local_speech_spec(store: Store, engines, spec: dict[str, Any]) -> tuple[list[Any], dict[str, Any]]:
+    from . import voice_engines as ve
+
+    available = engines() if callable(engines) else engines
+    if not (spec.get("engine_id") or spec.get("voice_id")) and getattr(store, "voice_provider", None) is not None:
+        compatible = []
+        for candidate in available:
+            try:
+                candidate.check_language(spec.get("language"))
+            except ve.UnsupportedLanguage:
+                continue
+            compatible.append(candidate)
+        chosen = ve.best_installed_tts(compatible)
+        if chosen is None:
+            raise VoiceSpecError("engine_not_installed", "No local speech reserve is installed for this language")
+        spec = {**spec, "engine_id": chosen.id}
+        if spec.get("voice_ref") == "default":
+            spec.pop("voice_ref")
+    return available, spec
+
+
+def validate_voice_spec(store: Store, tts_engines, spec: dict[str, Any]) -> dict[str, Any]:
     """Everything `synthesize_with_spec` would reject, checked up front (a
     route calls this before queueing an audiobook or dub job so a bad voice
     fails the request, not the job an hour later). Returns the resolved spec."""
     from .voice_engines import UnsupportedLanguage
+    from .voice_provider import remote_arguments
 
-    resolved = resolve_voice_spec(store, tts_engines, spec)
+    if getattr(store, "voice_provider", None) is not None and remote_arguments(spec) is not None:
+        return spec
+    engines, local = _local_speech_spec(store, tts_engines, spec)
+    resolved = resolve_voice_spec(store, engines, local)
     engine = resolved["engine"]
     if getattr(engine, "short_lines_only", False):
         raise VoiceSpecError("short_lines_only", f"Use {engine.label} for a single line in voice_speak")
@@ -392,13 +430,30 @@ def _accepts(fn: Any, name: str) -> bool:
     return name in params or any(p.kind is inspect.Parameter.VAR_KEYWORD for p in params.values())
 
 
-def synthesize_with_spec(store: Store, tts_engines: list[Any], spec: dict[str, Any], text: str) -> tuple[bytes, str]:
+def synthesize_with_spec(store: Store, tts_engines, spec: dict[str, Any], text: str) -> tuple[bytes, str]:
     """Returns (wav_bytes, engine_id actually used). Applies the merged
     pronunciation lexicon to `text` first and the requested pitch shift to
     the result (no engine here shifts pitch natively)."""
     from .voice_engines import EngineNotInstalled, UnsupportedLanguage
 
-    resolved = resolve_voice_spec(store, tts_engines, spec)
+    choice = spec.get("_speech_choice")
+    if choice is not None and choice.via == "prospero":
+        spec = {**spec, "local_only": True}
+        if choice.engine_id:
+            spec["engine_id"] = choice.engine_id
+
+    pinned_remote = choice is not None and choice.via == "boltagon"
+    remote = delegate_speech(store, spec, text, expected_engine=choice.engine_id if pinned_remote else None)
+    if pinned_remote and (remote is None or remote.via != "boltagon"):
+        from .voice_provider import VoiceProviderError
+        raise VoiceProviderError("voice_provider_unavailable",
+                                 "The job's selected voice is unavailable / La voz elegida para el trabajo no está disponible")
+    if remote is not None:
+        if choice is not None:
+            choice.record(remote.via, remote.engine_id)
+        return remote.wav, remote.engine_id
+    engines, local = _local_speech_spec(store, tts_engines, spec)
+    resolved = resolve_voice_spec(store, engines, local)
     engine = resolved.pop("engine")
     lexicon = resolved.pop("lexicon", None)
     ref_text = resolved.pop("ref_text", None)
@@ -415,7 +470,10 @@ def synthesize_with_spec(store: Store, tts_engines: list[Any], spec: dict[str, A
         raise VoiceSpecError("engine_not_installed", str(exc)) from exc
     except UnsupportedLanguage as exc:
         raise VoiceSpecError("unsupported_language", str(exc)) from exc
-    return apply_pitch(wav, pitch), engine.id
+    wav = apply_pitch(wav, pitch)
+    if choice is not None:
+        choice.record("prospero", engine.id)
+    return wav, engine.id
 
 
 def voice_view(voice: dict[str, Any]) -> dict[str, Any]:

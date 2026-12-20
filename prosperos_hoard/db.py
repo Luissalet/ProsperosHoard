@@ -256,21 +256,24 @@ CREATE INDEX IF NOT EXISTS idx_agent_calls_created ON agent_calls(created_at);
 """
 
 
+DATABASE_NAME = "prosperos.sqlite3"
+
 _local = threading.local()
-_owners: dict[str, set[sqlite3.Connection]] = {}
+_owners: dict[tuple[str, object | None], set[sqlite3.Connection]] = {}
 _owners_lock = threading.Lock()
 
 
-def close_all(data_dir: Path) -> None:
-    """After requests and workers join, close every connection of this store."""
-    key = str(Path(data_dir).resolve())
+def close_all(data_dir: Path, *, owner: object | None = None) -> None:
+    """After requests and workers join, close the selected runtime's connections."""
+    path = str(Path(data_dir).resolve())
     with _owners_lock:
-        connections = _owners.pop(key, set())
+        keys = [(path, owner)] if owner is not None else [key for key in _owners if key[0] == path]
+        connections = [conn for key in keys for conn in _owners.pop(key, set())]
     for conn in connections:
         conn.close()
 
 
-def connect(data_dir: Path) -> sqlite3.Connection:
+def connect(data_dir: Path, *, owner: object | None = None) -> sqlite3.Connection:
     """Open (and, on first use, create) the app's SQLite database.
 
     One connection per thread (sqlite3 connections must not be shared
@@ -279,13 +282,13 @@ def connect(data_dir: Path) -> sqlite3.Connection:
     """
     data_dir = Path(data_dir)
     data_dir.mkdir(parents=True, exist_ok=True)
-    key = str(data_dir.resolve())
-    cache: dict[str, sqlite3.Connection] = getattr(_local, "conns", None) or {}
+    key = (str(data_dir.resolve()), owner)
+    cache: dict[tuple[str, object | None], sqlite3.Connection] = getattr(_local, "conns", None) or {}
     with _owners_lock:
         if key in cache and cache[key] in _owners.get(key, set()):
             return cache[key]
 
-    db_path = data_dir / "prosperos.sqlite3"
+    db_path = data_dir / DATABASE_NAME
     conn = sqlite3.connect(str(db_path), timeout=15.0, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA busy_timeout=15000")

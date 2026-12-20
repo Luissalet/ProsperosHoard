@@ -25,7 +25,7 @@ import ast
 import inspect
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Literal, Optional
 
 from fastapi import FastAPI
 from fastapi.concurrency import run_in_threadpool
@@ -55,7 +55,6 @@ class Context:
     export_lookup: exporters.Lookup
     resolve_timeline: Callable[..., str]
     casting_project: Callable[[], str]
-    tts_engines: Callable[[], list[Any]]
     production_view: Callable[[str], dict[str, Any]]
     mcp_source: Path
 
@@ -122,6 +121,9 @@ class TtsBody(BaseModel):
     lang: Optional[str] = None
     engine: Optional[str] = Field(None, description="A speech engine id such as piper; a library voice's own engine wins. 400 unknown_engine when it is not installed here.")
     speed: Optional[float] = Field(None, description="0.5 to 2.0; 1.0 is normal.")
+    local_only: bool = Field(False, description="Use only the local speech reserve / Usar solo la reserva local.")
+    origin: Optional[str] = Field(None, description="Origin of a forwarded synthesis request / Origen de una síntesis delegada.")
+    version: Optional[Literal["cyrano.voice/v0"]] = None
 
 
 # ---------------------------------------------------------------- reading the app's own routes
@@ -278,17 +280,9 @@ def install(app: FastAPI, ctx: Context, app_id: str = "prospero") -> None:
     """Add the four tool routes and the settings route, join the family (id, token, agent-call events) and put the shared
     contract in front of every catch-all. Call it before the catch-all routes are added; it does not matter that the other
     per-tool routes exist already (they are read when a request comes)."""
-    store, data_dir = ctx.store, ctx.store.data_dir
-    family.install_fastapi(app, app_id, str(data_dir), contract=False)
-    token_path = data_dir / "mcp-token"
+    store = ctx.store
 
-    def token() -> str:
-        try:
-            return token_path.read_text(encoding="utf-8").strip()
-        except OSError:
-            return ""
-
-    # ----- the four tools (per-tool routes, like every other tool)
+    # ----- the production tools
     @app.post(PREFIX + "production_export_lumiere")
     def agent_export_lumiere(body: ExportLumiereBody):
         def run():
@@ -325,12 +319,6 @@ def install(app: FastAPI, ctx: Context, app_id: str = "prospero") -> None:
         return ctx.agent("production_discard_dossier", body.production, lambda: production_dossier.discard(
             store, body.project, body.production, body.receipt))
 
-    @app.post(PREFIX + "voice_tts")
-    def agent_voice_tts(body: TtsBody):
-        return ctx.agent("voice_tts", body.text[:80],
-                         lambda: family_tools.tts(store, ctx.tts_engines(), text=body.text, voice=body.voice, lang=body.lang,
-                                                    engine_id=body.engine, speed=body.speed))
-
     @app.get(PREFIX + "studio_project_brief")
     def agent_project_brief(project: str, lang: str = "en"):
         return ctx.agent("studio_project_brief", project, lambda: project_brief.build(store, project, lang))
@@ -360,6 +348,31 @@ def install(app: FastAPI, ctx: Context, app_id: str = "prospero") -> None:
         except SettingsError as exc:
             raise engine.EngineError("bad_setting", str(exc)) from None
 
+    install_agent_contract(app, ctx, app_id)
+
+
+def install_voice_tts(app: FastAPI, store: Store, agent, tts_engines) -> None:
+    from .voice_provider import LOCAL_ORIGINS
+
+    @app.post(PREFIX + "voice_tts")
+    def agent_voice_tts(body: TtsBody):
+        local_only = body.local_only or (body.origin or "").strip().lower() in LOCAL_ORIGINS
+        return agent("voice_tts", body.text[:80], lambda: family_tools.tts(
+            store, tts_engines, text=body.text, voice=body.voice, lang=body.lang,
+            engine_id=body.engine, speed=body.speed, local_only=local_only))
+
+
+def install_agent_contract(app: FastAPI, ctx, app_id: str = "prospero") -> None:
+    data_dir = ctx.store.data_dir
+    family.install_fastapi(app, app_id, str(data_dir), contract=False)
+    token_path = data_dir / "mcp-token"
+
+    def token() -> str:
+        try:
+            return token_path.read_text(encoding="utf-8").strip()
+        except OSError:
+            return ""
+
     # ----- the shared contract: the catalogue, the call, and (HoardLink 0.8.2) the accountable-agent routes. Every write through
     # /api/agent/call needs a `reason`, is journalled with the agent and session that made it, and a whole session can be undone
     # (POST /api/agent/undo). The web interface calls the operations directly, so it is exempt by construction.
@@ -377,7 +390,10 @@ def install(app: FastAPI, ctx: Context, app_id: str = "prospero") -> None:
             raise AppError("invalid_arguments", msg, status=400, details={"ok": False}) from None
         except Exception as exc:  # noqa: BLE001 - the same mapping the per-tool routes use
             status, payload = ctx.error_payload(exc)
-            raise AppError(payload["error"], payload["message"], status=status, details={"ok": False}) from None
+            details = {"ok": False}
+            if payload.get("job_id"):
+                details["job_id"] = payload["job_id"]
+            raise AppError(payload["error"], payload["message"], status=status, details=details) from None
 
     before = len(app.router.routes)
     app.include_router(make_agent_router(
