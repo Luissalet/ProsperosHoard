@@ -52,19 +52,6 @@ claim universal GPU success. Coordinated real QA on 2026-09-30 found that
 the opt-in alone admitted a second Qwen-Image 2.1 int8 instruction edit, but
 ComfyUI 0.37 / aimdo 0.5.5 then failed with an OOM. Admission is not an OOM fix.
 
-For that dedicated local renderer, starting ComfyUI with
-`--disable-smart-memory` (DynamicVRAM still enabled) allowed two consecutive
-1024-square instruction edits, blue fedora then anime, in 98.03 and 81.96
-seconds through the chat tool/adapter, HTTP jobs and owned gallery. Both had
-accepted prompt receipts and finished outputs, visually inspected. No `/free`
-request or manual cache release occurred between them. Before the second,
-free telemetry was 15,844,507,644 bytes: this successful sequence did not need
-the low-free override. The earlier OOM sequence exercised that override, while
-synthetic tests verify its admission constraints. The launch flag controls
-ComfyUI's own offload policy; it is not enabled on existing user services by
-this patch. Other workflows, shared GPUs and versions need separate validation.
-Evidence is in `D:/LocalAI/tmp/prospero-live-edit-20260930/`.
-
 Sources: [original project](https://github.com/Luissalet/ProsperosHoard),
 the installed ComfyUI `comfy/cli_args.py` and `comfy/model_management.py`
 (`DISABLE_SMART_MEMORY` guards the DynamicVRAM keep-loaded branch).

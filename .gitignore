@@ -20,7 +20,6 @@ native/editing/bin/
 native/editing/**/target/
 native/editing/.build/
 prosperos_hoard/studio_ui/fonts/
-tasks/qa-data/
 build/
 dist/
 # Local agent and tool state (created per user at runtime)
@@ -34,3 +33,12 @@ dist/
 .impeccable/
 OBJETIVOS.md
 PENDIENTES.md
+
+# Local notes, run output and databases: never published
+/tasks/
+/logs/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3

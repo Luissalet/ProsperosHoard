@@ -69,17 +69,3 @@ access and licensing are not inferred from public screenshots.
 The schematic PNG draws labels and optional retained reference images. It is
 not a generated illustration, semantic graph, physical simulation or alpha
 guarantee. Use Vitruvius for diagrams with relations and editable graph meaning.
-
-## Provenance and verification
-
-Original native implementation. The exchange convention follows OpenMOSS's
-Apache-2.0 documentation at `26cfa3224177e2bb75d24d8c1caa20fdb1602aad`;
-no upstream CLI, skill folder or runtime is executed by the product.
-
-Tests cover source immutability, preserved objects, centered coordinates on a
-rectangular canvas, Spanish text, invalid geometry, actual reference pixels,
-pagination and generated-recipe provenance. API/MCP and desktop/mobile editor
-acceptance use isolated profiles. A native demo backend verifies generation
-transport, not model adherence. Real-model comparisons are recorded separately
-in `D:/LocalAI/research-inbox/spatial953`; no quality conclusion follows from
-the demo image or from compiler success.

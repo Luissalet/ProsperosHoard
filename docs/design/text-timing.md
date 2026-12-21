@@ -36,5 +36,3 @@ SongTrack exposes Sync lyrics and optional word alignment. Alignment requests a 
 - Do preserve the captured text/audio context and existing segment metadata.
 - Don't interpret a complete pair of fields as validated timing; validation runs on save.
 - Don't describe session recovery as durable storage or alignment preview as a saved link.
-
-Evidence: D:/LocalAI/research-inbox/prospero-lyrics1057/timing-desktop.png and timing-mobile.png show the dark editor at desktop and mobile widths, including the corrected End missing warning. The parent reports a scoped ship verdict for that correction. These captures do not establish light-theme coverage, model quality or closure of root comp gates. This documentation pass inspected source and captures without launching apps, models or tests.

@@ -53,12 +53,6 @@ for actions, focus and selection, never orange/copper. Preserve the inherited
 Prospero palette in dark and light modes. Magnific informs workflows, not brand
 colors or a replacement icon.
 
-## Evidence on Hand
-
-Repository, existing productions and local model installation; baseline user
-journey and media measurements under D:/LocalAI/qa/prospero-redesign-20261005.
-No measured claim that this studio matches a hosted generator's output quality.
-
 ## Product Principles
 
 - The work occupies the screen; infrastructure detail appears when relevant.

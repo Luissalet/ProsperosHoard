@@ -120,17 +120,6 @@ Current CSS declares Source Sans 3 for the working sans and Cinzel for headings;
 the older root description of Space Grotesk is not current surface evidence.
 This pass does not repair root metadata or close inherited Studio comp gates.
 
-The documenter opened all five final captures in
-`D:/LocalAI/research-inbox/spatial953/`: `spatial953-final-desktop.png`,
-`spatial953-final-mobile.png`, `spatial953-final-mobile-inspector.png`,
-`spatial953-final-desktop-actions.png` and `spatial953-final-mobile-actions.png`.
-Desktop viewports are 1440×1000; mobile viewports are 390×844. The inspector and
-action captures show named scrolled regions of the internal content pane,
-not full-page coverage. `finish-review953.txt` returns **ship**, with no material
-fixes within these five captured views. It explicitly excludes FaustusCopilot,
-functional execution, model quality and whole-product certification. Empty,
-loading, error and focus states were not part of that captured sample.
-
 This documentation/evidence erratum follows source commit `b4b047b` and the
 subsequent history-output correction described below. The standard
 `build_studio_assets.py` preparation supplied four
