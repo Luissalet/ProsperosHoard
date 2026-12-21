@@ -106,7 +106,7 @@ def _script_flag(tools: ff.Tools, path: str) -> list[str]:
     try:
         major = int(tools.version.split(".")[0].lstrip("n"))
     except (ValueError, IndexError):
-        major = 6
+        major = 7 if tools.version.upper().startswith("N-") else 6      # a build from the development branch
     return ["-/filter_complex", path] if major >= 7 else ["-filter_complex_script", path]
 
 

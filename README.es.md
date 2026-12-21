@@ -145,7 +145,7 @@ python3 -m venv .venv
 
 Usa `--port` para cambiar el puerto por defecto (8815), `--data-dir` o `PROSPERO_DATA_DIR` para elegir la carpeta de datos y `--no-browser` para omitir la apertura de una pestaña. Desde el código fuente, la carpeta por defecto es `data/` y con `--demo` es `data-demo/`. Si indicas `--data-dir`, tiene prioridad. `/api/health` devuelve `"service": "prosperos-hoard"` y el estado de los módulos. `PROSPERO_ALLOWED_HOSTS` añade nombres de Host admitidos por el servidor local.
 
-Generación (`/generation/`) y Montaje (`/editing/`) arrancan apagados. Actívalos en **Módulos**, en la portada del estudio. Para usar la demo, activa Generación. La primera activación en un espacio de demostración vacío crea un grupo de cinco miembros, retratos, escenas de escenario, una portada, photocards, una canción sintética de 30 s con letra sincronizada y una línea de tiempo con corte automático. Para usar ComfyUI, indica su URL en Ajustes o usa la dirección local predeterminada `127.0.0.1:8188`. `PROSPERO_COMFY_TIMEOUT_S` cambia el tiempo máximo de los trabajos de ComfyUI.
+Generación (`/generation/`) y Montaje (`/editing/`) duermen hasta que los usas: abrir su página o llamar a una de sus herramientas los enciende. Los trabajos que quedaron a medias no se reanudan solos. **Módulos** los apaga para liberar memoria. La primera vez que se abre Generación en un espacio de demostración vacío crea un grupo de cinco miembros, retratos, escenas de escenario, una portada, photocards, una canción sintética de 30 s con letra sincronizada y una línea de tiempo con corte automático. Para usar ComfyUI, indica su URL en Ajustes o usa la dirección local predeterminada `127.0.0.1:8188`. `PROSPERO_COMFY_TIMEOUT_S` cambia el tiempo máximo de los trabajos de ComfyUI.
 
 ## Conectarlo a Faustus
 
@@ -159,7 +159,7 @@ El catálogo se puede consultar antes de activar los módulos. Las respuestas su
 | --- | --- |
 | Estado y servicios | `studio_status`, `studio_services`, `studio_service_start`, `studio_service_stop`, `studio_gpu_memory` |
 | Proyectos y reparto | `studio_projects`, `studio_create_project`, `studio_project_update`, `studio_delete_project`, `studio_cast`, `cast_import_character`, `studio_project_brief` (la ficha del proyecto en Markdown), `studio_family_references`, `studio_project_from_reference`, `studio_project_publish` |
-| Módulos y proyectos audiovisuales | `studio_modules`, `studio_module_set`, `audiovisual_objects`, `audiovisual_projects`, `studio_project_create`, `studio_project_transfer` |
+| Módulos y proyectos audiovisuales | `studio_modules`, `studio_module_set`, `audiovisual_objects`, `audiovisual_projects`, `studio_project_create`, `studio_project_transfer`, `video_export` (el MP4 terminado de cualquier vídeo), `clip_from_image` |
 | Imágenes | `studio_generate_image`, `studio_edit_image`, `studio_image_compare`, `studio_regional_edit`, `studio_review_character_key`, `studio_outpaint`, `studio_reframe`, `studio_prompt_enhance`, `studio_cinema`, `workflow_preflight`, `studio_import_app` |
 | Vídeo y clips | `studio_video_engines`, `studio_animate`, `studio_retake`, `studio_clip_edit`, `studio_interpolate`, `studio_review_clip`, `studio_video_frames`, `studio_spaces`, `studio_graphic_shot`, `studio_graphic_render`, `manim_*` |
 | Audio y voz | `studio_compose`, `studio_analyze_audio`, `studio_time_lyrics`, `studio_stems`, `studio_voice`, `voice_*` (motores, crear, listar, hablar, transcribir, audiolibro, doblaje, repetir palabras) |
@@ -187,6 +187,8 @@ El procedimiento completo que sigue el agente está en [skills/idol-production/S
 ### La familia Hoard
 
 **Direcciones de familia.** El Hub abre proyectos, producciones, recursos, personajes, espacios, líneas de tiempo, tableros, montajes y vistas previas de renders en su ficha. Al llegar, se resalta el elemento abierto. La ficha de proyecto ofrece **Copiar dirección**.
+
+**Materiales.** Prospero enseña al Hub sus vídeos, proyectos, recursos, personajes, cortes, lienzos y tableros con su vista previa, también con los módulos apagados. Un vídeo sale como MP4, SRT o guion en Markdown; un personaje, con su aspecto y su retrato. Recibe texto (corto narrado o encargo de un proyecto), imágenes, audio y vídeo (montaje nuevo o biblioteca de un proyecto), direcciones web (recorrido grabado) y personajes de otras aplicaciones.
 
 **Memoria central.** Al crear un proyecto, usa **Añadir referencia de la familia** para buscar en el índice y guardar en el encargo la dirección de la fuente elegida. Los detalles de proyectos y producciones terminadas muestran **Relacionado en la familia**. La ficha permite publicar el título, la dirección y los recuentos del proyecto en la memoria central. El bloque `x-knowledge` del manifiesto dice a la memoria central qué sabe esta app: escribe `project`, emite `prospero.job.done`, `prospero.job.failed` y `lumiere.job.done`, y su catálogo puede leer las tablas `assets`, `characters`, `projects` y `style_presets` sin sus columnas de texto libre (ver docs/KNOWLEDGE.md del Hub).
 

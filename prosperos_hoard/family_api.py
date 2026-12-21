@@ -69,7 +69,8 @@ class ExportLumiereBody(BaseModel):
 
 
 class CastImportBody(BaseModel):
-    name: str
+    name: str = ""
+    card: Optional[dict[str, Any]] = Field(None, description="The character as another app exports it; the fields given apart win over it.")
     description: str = ""
     look: str = ""
     images: list[str] = Field(default_factory=list, description="Reference image paths (inside the folders Prospero may import from); the first is the canonical one.")
@@ -297,8 +298,8 @@ def install(app: FastAPI, ctx: Context, app_id: str = "prospero") -> None:
         def run():
             return family_tools.import_character(
                 store, ctx.backend, name=body.name, description=body.description, look=body.look, images=body.images,
-                source_ref=body.source_ref, project=body.project, casting_project=ctx.casting_project)
-        return ctx.agent("cast_import_character", body.name[:80], run)
+                source_ref=body.source_ref, project=body.project, casting_project=ctx.casting_project, card=body.card)
+        return ctx.agent("cast_import_character", (body.name or str((body.card or {}).get("name") or ""))[:80], run)
 
     @app.post(PREFIX + "production_from_storyboard")
     def agent_from_storyboard(body: StoryboardBody):

@@ -19,7 +19,17 @@ TOOLS = [
           {'title':{'type':'string','minLength':1,'maxLength':200}}, ['title']),
     entry('studio_project_transfer', 'Bring a generated cut into the complete native editor, retaining original scenes, files and revisions / llevar corte al montaje.',
           {'project':{'type':'string'},'timeline_id':{'type':'string'},'production':{'type':'string'}}, ['project','timeline_id']),
+    entry('video_export', 'Get the finished MP4 of any video of the studio, rendering it when it has none / sacar el vídeo terminado.\n'
+          'Works the same for a production and for a montage. Answers state, job and, when done, path; ask again with only `job` until '
+          'state is done.\nKeywords: export, render, mp4, exportar, vídeo final',
+          {'production':{'type':'string','description':'A production slug or a montage id (prj_...).'},
+           'job':{'type':'string','description':'The job of a render already started.'},
+           'aspect':{'type':'string','description':'Which cut, when the production has several (16:9, 9:16...).'},
+           'preset':{'type':'string','description':'Export preset of a montage (default final).'}}),
+    entry('clip_from_image', 'Turn a picture file into a moving clip in one call / convertir una imagen en un clip.\n'
+          'Imports it into a project (a new one unless given) and animates it. Follow the job with studio_job.\nKeywords: animate, image to video, animar',
+          {'path':{'type':'string'},'title':{'type':'string'},'project':{'type':'string'},
+           'prompt':{'type':'string','description':'What moves: the subject and the camera.'},
+           'seconds':{'type':'number'},'engine':{'type':'string'}}, ['path']),
 ]
 NAMES = {item['name'] for item in TOOLS}
-# What another app hands over is worked on in Montaje: the module starts for it, so a delivery never fails because it was off.
-DELIVERIES = frozenset({'production_from_board', 'import_pose_strip', 'apply_style_revision', 'family_delivery_get'})

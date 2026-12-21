@@ -9938,10 +9938,11 @@
     },
     {
       "name": "cast_import_character",
-      "description": "Add a cast member that another app describes / importar personaje al reparto desde otra app.\n\nname, description (bio), look (the prompt that keeps its appearance), images (reference image paths in the\nfolders Prospero may import from; the first becomes the canonical image) and source_ref (hoard://... of the\noriginal). Goes into `project`, or the \"Casting\" project. The same name and source_ref again returns the same\nmember (existing=true). Returns ok, character_id.\n\nKeywords: import character, cast, family, from another app, writer, importar personaje, reparto, personaje de otra app\n",
+      "description": "Add a cast member that another app describes / importar personaje al reparto desde otra app.\n\nname, description (bio), look (the prompt that keeps its appearance), images (reference image paths in the\nfolders Prospero may import from; the first becomes the canonical image) and source_ref (hoard://... of the\noriginal). Or `card`: the character as the other app exports it (its name, look, description, role and image are read).\nGoes into `project`, or the \"Casting\" project. The same name and source_ref again returns the same\nmember (existing=true). Returns ok, character_id.\n\nKeywords: import character, cast, family, from another app, writer, importar personaje, reparto, personaje de otra app\n",
       "inputSchema": {
         "properties": {
           "name": {
+            "default": "",
             "title": "Name",
             "type": "string"
           },
@@ -9987,6 +9988,18 @@
             "default": null,
             "title": "Project"
           },
+          "card": {
+            "anyOf": [
+              {
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Card"
+          },
           "reason": {
             "anyOf": [
               {
@@ -10001,9 +10014,6 @@
             "title": "Reason"
           }
         },
-        "required": [
-          "name"
-        ],
         "title": "cast_import_characterArguments",
         "type": "object"
       },
@@ -20573,6 +20583,90 @@
         "required": [
           "project",
           "timeline_id",
+          "reason"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "draftSafeHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "video_export",
+      "description": "Get the finished MP4 of any video of the studio, rendering it when it has none / sacar el vídeo terminado.\nWorks the same for a production and for a montage. Answers state, job and, when done, path; ask again with only `job` until state is done.\nKeywords: export, render, mp4, exportar, vídeo final\nKeywords: audiovisual, project, timeline, proyecto, montaje",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "production": {
+            "type": "string",
+            "description": "A production slug or a montage id (prj_...)."
+          },
+          "job": {
+            "type": "string",
+            "description": "The job of a render already started."
+          },
+          "aspect": {
+            "type": "string",
+            "description": "Which cut, when the production has several (16:9, 9:16...)."
+          },
+          "preset": {
+            "type": "string",
+            "description": "Export preset of a montage (default final)."
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 300,
+            "description": "Required. Why you are making this change, in one sentence the person can read in the history (3-300 characters)."
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "draftSafeHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "clip_from_image",
+      "description": "Turn a picture file into a moving clip in one call / convertir una imagen en un clip.\nImports it into a project (a new one unless given) and animates it. Follow the job with studio_job.\nKeywords: animate, image to video, animar\nKeywords: audiovisual, project, timeline, proyecto, montaje",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "prompt": {
+            "type": "string",
+            "description": "What moves: the subject and the camera."
+          },
+          "seconds": {
+            "type": "number"
+          },
+          "engine": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 300,
+            "description": "Required. Why you are making this change, in one sentence the person can read in the history (3-300 characters)."
+          }
+        },
+        "required": [
+          "path",
           "reason"
         ]
       },

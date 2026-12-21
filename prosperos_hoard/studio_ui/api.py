@@ -17,6 +17,8 @@ def create_app(root, lookup=None):
     fam_open.install_fastapi(app)
     if lookup is not None:
         install_navigation(app, lookup)
+    from .. import family_materials
+    family_materials.install(app, root)
     install_copilot(app, 'prospero', str(root), app_name="Prospero's Hoard", inject=False)
     return app
 

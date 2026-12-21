@@ -145,7 +145,7 @@ python3 -m venv .venv
 
 Use `--port` to change the default port (8815), `--data-dir` or `PROSPERO_DATA_DIR` to select a data directory, and `--no-browser` to skip opening a tab. A source checkout defaults to `data/` and `--demo` defaults to `data-demo/`. An explicit `--data-dir` takes precedence. `/api/health` reports `"service": "prosperos-hoard"` and module status. `PROSPERO_ALLOWED_HOSTS` adds accepted Host names to the loopback listener.
 
-Generation (`/generation/`) and Editing (`/editing/`) start off. Enable them from **Módulos** on the studio home page. To run the demo, enable Generation. The first activation with an empty demo workspace seeds a five-member group, portraits, stage shots, a cover, photocards, a synthetic 30 s song with timed lyrics and an auto-cut timeline. To use ComfyUI, set its URL in Settings or use the resolver's loopback default at `127.0.0.1:8188`. `PROSPERO_COMFY_TIMEOUT_S` overrides the ComfyUI job timeout.
+Generation (`/generation/`) and Editing (`/editing/`) sleep until you use them: opening their page or calling one of their tools starts them. Work left unfinished does not resume by itself. **Modules** stops them to free memory. Opening Generation for the first time with an empty demo workspace seeds a five-member group, portraits, stage shots, a cover, photocards, a synthetic 30 s song with timed lyrics and an auto-cut timeline. To use ComfyUI, set its URL in Settings or use the resolver's loopback default at `127.0.0.1:8188`. `PROSPERO_COMFY_TIMEOUT_S` overrides the ComfyUI job timeout.
 
 ## Connect it to Faustus
 
@@ -159,7 +159,7 @@ Tool discovery works before either module is enabled. Results generally return I
 | --- | --- |
 | Status and services | `studio_status`, `studio_services`, `studio_service_start`, `studio_service_stop`, `studio_gpu_memory` |
 | Projects and cast | `studio_projects`, `studio_create_project`, `studio_project_update`, `studio_delete_project`, `studio_cast`, `cast_import_character`, `studio_project_brief` (the project card as Markdown), `studio_family_references`, `studio_project_from_reference`, `studio_project_publish` |
-| Modules and audiovisual projects | `studio_modules`, `studio_module_set`, `audiovisual_objects`, `audiovisual_projects`, `studio_project_create`, `studio_project_transfer` |
+| Modules and audiovisual projects | `studio_modules`, `studio_module_set`, `audiovisual_objects`, `audiovisual_projects`, `studio_project_create`, `studio_project_transfer`, `video_export` (the finished MP4 of any video), `clip_from_image` |
 | Images | `studio_generate_image`, `studio_edit_image`, `studio_image_compare`, `studio_regional_edit`, `studio_review_character_key`, `studio_outpaint`, `studio_reframe`, `studio_prompt_enhance`, `studio_cinema`, `workflow_preflight`, `studio_import_app` |
 | Video and clips | `studio_video_engines`, `studio_animate`, `studio_retake`, `studio_clip_edit`, `studio_interpolate`, `studio_review_clip`, `studio_video_frames`, `studio_spaces`, `studio_graphic_shot`, `studio_graphic_render`, `manim_*` |
 | Audio and voice | `studio_compose`, `studio_analyze_audio`, `studio_time_lyrics`, `studio_stems`, `studio_voice`, `voice_*` (engines, create, list, speak, transcribe, audiobook, dub, retake words) |
@@ -187,6 +187,8 @@ The end-to-end procedure an agent follows is in [skills/idol-production/SKILL.md
 ### The Hoard family
 
 **Family addresses.** The Hub opens projects, productions, assets, cast members, spaces, timelines, boards, editing projects and render previews at their detail views. The entry view highlights the item opened. The project brief provides **Copy address**.
+
+**Materials.** Prospero shows the Hub its videos, projects, assets, characters, cuts, canvases and boards with a preview, also while its modules sleep. A video leaves as MP4, SRT or a Markdown script; a character, with its look and portrait. It takes text (a narrated short or a project brief), pictures, sound and video (a new edit or a project library), web addresses (a recorded walkthrough) and characters from other apps.
 
 **Central memory.** Add a family reference when creating a project to search the index and keep the selected source's address in the brief. Project and completed production details have **Related across the family**. The project brief can publish the project's title, address and counts to the index. The manifest's `x-knowledge` block tells the central memory what this app knows: it writes `project`, emits `prospero.job.done`, `prospero.job.failed` and `lumiere.job.done`, and its catalog may read the `assets`, `characters`, `projects` and `style_presets` tables without their free-text columns (see the Hub's docs/KNOWLEDGE.md).
 

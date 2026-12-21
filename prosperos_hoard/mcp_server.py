@@ -2765,20 +2765,21 @@ def production_export_lumiere(production: str, aspect: Optional[str] = None, tim
 
 
 @tool(ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))
-def cast_import_character(name: str, description: str = "", look: str = "", images: Optional[list[str]] = None,
-                          source_ref: str = "", project: Optional[str] = None) -> dict[str, Any]:
+def cast_import_character(name: str = "", description: str = "", look: str = "", images: Optional[list[str]] = None,
+                          source_ref: str = "", project: Optional[str] = None, card: Optional[dict[str, Any]] = None) -> dict[str, Any]:
     """Add a cast member that another app describes / importar personaje al reparto desde otra app.
 
     name, description (bio), look (the prompt that keeps its appearance), images (reference image paths in the
     folders Prospero may import from; the first becomes the canonical image) and source_ref (hoard://... of the
-    original). Goes into `project`, or the "Casting" project. The same name and source_ref again returns the same
+    original). Or `card`: the character as the other app exports it (its name, look, description, role and image are read).
+    Goes into `project`, or the "Casting" project. The same name and source_ref again returns the same
     member (existing=true). Returns ok, character_id.
 
     Keywords: import character, cast, family, from another app, writer, importar personaje, reparto, personaje de otra app
     """
     return _call("POST", "/api/agent/cast_import_character",
                  json={"name": name, "description": description, "look": look, "images": images or [],
-                       "source_ref": source_ref, "project": project})
+                       "source_ref": source_ref, "project": project, "card": card})
 
 
 @tool(ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False))

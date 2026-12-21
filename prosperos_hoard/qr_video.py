@@ -139,7 +139,7 @@ def verify(path: Path, work: Path, progress, spec: dict | None = None) -> dict:
     decoded = work / "decoded"
     decoded.mkdir()
     progress(.6, "Extracting every encoded frame")
-    _ffmpeg(["-i", str(path), "-map", "0:v:0", "-vsync", "0", "decoded/%08d.png"], work)
+    _ffmpeg(["-i", str(path), "-map", "0:v:0", "-fps_mode", "passthrough", "decoded/%08d.png"], work)
     paths = sorted(decoded.glob("*.png"))
     rows, payloads, failed, mismatch = [], [], 0, 0
     scene_index = 0

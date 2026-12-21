@@ -15,7 +15,7 @@ from typing import Any
 
 from .studio_projects import Projects
 from .compat_mcp import LINK_HEALTH
-from .studio_contract import DELIVERIES, NAMES as HOST_TOOLS
+from .studio_contract import NAMES as HOST_TOOLS
 from .cancellation import join_tasks
 from .resources import generation_ui, app_icon
 from .voice_provider import CALLER as VOICE_CALLER, origin as voice_origin
@@ -31,6 +31,10 @@ class ModuleDrainTimeout(TimeoutError):
     def __init__(self, status):
         super().__init__('Requests are still finishing. Retry shutdown.')
         self.status = status
+
+
+class ModuleStartError(RuntimeError):
+    """A page or a tool asked for a module that cannot start."""
 
 
 def catalog():
@@ -141,6 +145,15 @@ class Module:
             self.app = self.context = None
             self.phase, self.automatic = 'off', False
         return self.status()
+
+    async def wake(self):
+        """Start a sleeping module because someone opened it or called one of its tools. Work left from another
+        day stays held, and a module that is closing keeps closing."""
+        if self.phase == 'off':
+            try:
+                await self.set(True)
+            except Exception as error:
+                raise ModuleStartError(f'{self.name} could not start: {error}') from error
 
     @asynccontextmanager
     async def use(self):
@@ -253,6 +266,8 @@ class Studio:
                 await self.http(scope, receive, send)
             except ModuleDrainTimeout as error:
                 await self.json(send, {'error': str(error), 'code': 'module_draining', 'module': error.status}, 503)
+            except ModuleStartError as error:
+                await self.json(send, {'error': str(error), 'code': 'module_failed'}, 503)
             except ValueError as error:
                 await self.json(send, {'error': str(error)}, 409)
 
@@ -405,9 +420,8 @@ class Studio:
             module = self.tools.get(name)
             if not module:
                 return await self.json(send, {'error': 'unknown_tool'}, 404)
-            if name in DELIVERIES and self.modules[module].phase == 'off':
-                self.token()
-                await self.modules[module].set(True)
+            self.token()
+            await self.modules[module].wake()
             # Native routers retain schemas, reasons, journal and per-agent token semantics.
             headers = dict(scope.get('headers', []))
             if module == 'editing' and self.modules[module].app is not None:
@@ -423,11 +437,10 @@ class Studio:
         for module in self.modules:
             prefix = '/' + module
             if path == prefix or path.startswith(prefix + '/'):
-                if path in (prefix, prefix + '/') and method == 'GET' and self.modules[module].phase == 'off':
-                    title = 'Generación' if module == 'generation' else 'Montaje'
-                    html = f'''<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Prospero · {title}</title><link rel="stylesheet" href="/studio-assets/studio.css"><script src="/studio-assets/off.js" defer></script></head><body class="studio-home" data-module="{module}"><header><img src="/studio-assets/app-icon.png" alt=""><h1>{title}</h1></header><main><p>Este módulo está apagado. Actívalo para abrir su editor y continuar el trabajo.</p><button id="enable">Activar {title}</button> <a href="/">Proyectos y módulos</a><p id="error" role="alert"></p></main></body></html>'''
-                    await send({'type':'http.response.start','status':200,'headers':[(b'content-type',b'text/html; charset=utf-8')]})
-                    return await send({'type':'http.response.body','body':html.encode()})
+                if path in (prefix, prefix + '/') and method == 'GET':
+                    # Opening a page is asking for it. The requests a forgotten tab keeps sending are not.
+                    self.token()
+                    await self.modules[module].wake()
                 return await self.native(module, scope, receive, send, path[len(prefix):] or '/')
         if path == '/api/health' and method == 'GET':
             return await self.json(send, {'service': 'prosperos-hoard', 'modules': [m.status() for m in self.modules.values()]})
@@ -498,7 +511,7 @@ class Studio:
             return await self.json(send, {'error':'Token profile does not allow this operation.','code':'profile_forbidden'}, 403)
         if write and not 3 <= len(reason) <= 300:
             return await self.json(send, {'error':'Give a reason (3-300 characters).','code':'reason_required'}, 400)
-        result = await self.host_tool(name, arguments)
+        result = await self.host_tool(name, arguments, scope, reason)
         if write:
             await asyncio.to_thread(Journal(self.root, app='prospero').append, {
                 'tool':name, 'args_digest':digest_args(arguments), 'args_summary':summarize_args(arguments),
@@ -508,7 +521,79 @@ class Studio:
                 'undoable':False, 'not_undoable_reason':'draft_safe' if meta['annotations']['draftSafeHint'] else 'no_handler'})
         return await self.json(send, result)
 
-    async def host_tool(self, name, args):
+    async def tool(self, name, arguments, scope, reason):
+        """Call one native tool as the same caller, through the same checks and journal."""
+        parts, status = [], 0
+
+        async def collect(message):
+            nonlocal status
+            if message['type'] == 'http.response.start':
+                status = message['status']
+            else:
+                parts.append(message.get('body', b''))
+
+        async def receive():
+            return {'type': 'http.request', 'body': json.dumps({'name': name, 'arguments': arguments, 'reason': reason}).encode()}
+
+        await self.http(dict(scope, path='/api/agent/call', raw_path=b'/api/agent/call', method='POST', query_string=b''), receive, collect)
+        result = json.loads(b''.join(parts) or b'{}')
+        if status >= 400:
+            raise ValueError(str(result.get('error') or status))
+        return result
+
+    async def render_video(self, args, scope, reason):
+        """One finished file from any video of the studio, whichever module made it."""
+        from .family_materials import Library
+        from .hoard_link import fam_materials
+        library = Library(self.root)
+        job, production = str(args.get('job') or ''), str(args.get('production') or '')
+        uri = f'hoard://prospero/production/{production}'
+        if job.startswith('editing:'):
+            state = await self.tool('job_status', {'job': job[8:]}, scope, reason)
+            result = state.get('result') or {}
+            return {'state': state['state'], 'job': job, 'progress': state.get('progress'), 'path': result.get('path') or result.get('file'),
+                    'error': state.get('error') or None}
+        if job.startswith('generation:'):
+            state = await self.tool('studio_job', {'job_id': job[11:]}, scope, reason)
+            done = next(iter(state.get('asset_ids') or []), None)
+            path = await asyncio.to_thread(lambda: library.file((library.asset(done) or {}).get('file_path')))
+            return {'state': state['state'], 'job': job, 'progress': state.get('progress'), 'path': str(path) if path else None,
+                    'asset': fam_materials.uri_of('prospero', 'asset', done) if done else None, 'error': state.get('error') or None}
+        if not production:
+            raise ValueError('Give a production, or the job of a render already started.')
+        if production.startswith('prj_'):
+            started = await self.tool('render_start', {'project': production, 'preset': args.get('preset') or 'final'}, scope, reason)
+            return {'state': 'queued', 'job': 'editing:' + started['job'], 'production': uri}
+        state = (await asyncio.to_thread(library.states)).get(production)
+        if state is None:
+            raise ValueError('Unknown production.')
+        timelines = (((state.get('done') or {}).get('timeline') or {}).get('timelines') or {})
+        cut = timelines.get(args.get('aspect') or next(iter(timelines), ''))
+        if not cut or not cut.get('timeline_id'):
+            raise ValueError('This production has no cut yet. Continue it first (studio_production_continue).')
+        ready = await asyncio.to_thread(library.asset, (cut.get('renders') or {}).get('final'))
+        path = ready and library.file(ready['file_path'])
+        if path:
+            return {'state': 'done', 'job': 'generation:', 'path': str(path), 'asset': fam_materials.uri_of('prospero', 'asset', ready['id']), 'production': uri}
+        started = await self.tool('studio_render', {'timeline_id': cut['timeline_id'], 'quality': 'final'}, scope, reason)
+        return {'state': 'queued', 'job': 'generation:' + started['job']['id'], 'production': uri}
+
+    async def clip_from_image(self, args, scope, reason):
+        """Bring a picture in and make it move: the import and the animation other apps would have to chain by hand."""
+        project = args.get('project')
+        if not project:
+            made = await self.tool('studio_create_project', {'name': str(args.get('title') or Path(str(args['path'])).stem)[:80]}, scope, reason)
+            project = made['id']
+        asset = await self.tool('studio_import', {'project': project, 'path': str(args['path']), 'kind': 'image'}, scope, reason)
+        options = {k: args[k] for k in ('prompt', 'seconds', 'engine') if args.get(k) not in (None, '')}
+        started = await self.tool('studio_animate', {'asset_id': asset['id'], **options}, scope, reason)
+        return {'state': 'queued', 'job': started['job']['id'], 'project': project, 'image': f"hoard://prospero/asset/{asset['id']}"}
+
+    async def host_tool(self, name, args, scope=None, reason=''):
+        if name in ('video_export', 'clip_from_image'):
+            if scope is None:
+                raise ValueError('Call this tool through /api/agent/call.')
+            return await (self.render_video if name == 'video_export' else self.clip_from_image)(args, scope, reason or 'Finish a video for another app')
         if name == 'audiovisual_objects':
             return await self.object_catalog()
         if name == 'studio_modules':

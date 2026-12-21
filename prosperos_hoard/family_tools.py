@@ -73,10 +73,47 @@ def export_to_lumiere(store: Store, *, production: str, aspect: Optional[str], t
 
 # ---------------------------------------------------------------- cast_import_character
 
+#: how the apps of the family call the same thing in a character's card
+CARD_FIELDS = {
+    "name": ("name", "nombre", "title"),
+    "look": ("look", "appearance", "aspecto", "apariencia", "physical", "physical_description", "prompt"),
+    "description": ("description", "descripcion", "descripción", "summary", "bio", "biography", "biografia", "biografía", "background"),
+    "images": ("image", "images", "portrait", "avatar", "canonical_image"),
+    "role": ("role", "rol", "papel", "archetype"),
+}
+
+
+def from_card(card: dict[str, Any]) -> dict[str, Any]:
+    """The fields of a cast member read from another app's character card (flat, or with its fields one level down)."""
+    flat: dict[str, Any] = {}
+    for key, value in card.items():
+        if isinstance(value, dict):
+            for inner, text in value.items():
+                flat.setdefault(str(inner).lower(), text)
+    flat.update({str(k).lower(): v for k, v in card.items()})
+
+    def plain(value: Any) -> str:
+        if isinstance(value, list):
+            return ", ".join(plain(v) for v in value if v)
+        if isinstance(value, dict):
+            return ". ".join(f"{k}: {plain(v)}" for k, v in value.items() if v)
+        return str(value or "").strip()
+
+    found = {field: next((flat[k] for k in keys if flat.get(k)), None) for field, keys in CARD_FIELDS.items()}
+    images = found.pop("images")
+    return {**{k: plain(v) for k, v in found.items()},
+            "images": [str(i) for i in (images if isinstance(images, list) else [images]) if isinstance(i, str) and Path(i).is_file()]}
+
+
 def import_character(store: Store, backend: Any, *, name: str, description: str, look: str, images: list[str], source_ref: str,
-                     project: Optional[str], casting_project: Callable[[], str]) -> dict[str, Any]:
+                     project: Optional[str], casting_project: Callable[[], str], card: Optional[dict[str, Any]] = None) -> dict[str, Any]:
     """A cast member made from what another app knows about it. The same name and `source_ref` again returns the member that
     exists (`existing: true`) instead of failing, so a hub rule that fires twice does no harm."""
+    role = ""
+    if card:
+        read = from_card(card)
+        name, look, description, images, role = (name or read["name"], look or read["look"], description or read["description"],
+                                                 images or read["images"], read["role"])
     name = (name or "").strip()
     if not name:
         raise engine.EngineError("name_required", "a character needs a name")
@@ -95,6 +132,7 @@ def import_character(store: Store, backend: Any, *, name: str, description: str,
         path = engine.resolve_import_path(backend, store, raw)
         asset_ids.append(engine.import_asset(store, pid, path, "image")["id"])
     fields: dict[str, Any] = {"prompt": (look or description).strip()[:2000] or None, "bio": description.strip()[:2000] or None,
+                              "role": role[:80] or None,
                               "notes": marker or None, "reference_asset_ids": asset_ids,
                               "canonical_asset_id": asset_ids[0] if asset_ids else None}
     char = store.create_character(pid, name, **{k: v for k, v in fields.items() if v not in (None, [])})
