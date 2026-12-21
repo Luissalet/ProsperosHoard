@@ -29,6 +29,16 @@ TOOLS = [
            'job':{'type':'string','description':'The job of a render already started.'},
            'aspect':{'type':'string','description':'Which cut, when the production has several (16:9, 9:16...).'},
            'preset':{'type':'string','description':'Export preset of a montage (default final).'}}),
+    entry('video_from_thing', 'Make a video from anything of another app: a presentation, an article, a recording, pictures, a table / hacer un vídeo con algo de otra app.\n'
+          'Every slide, sentence or picture becomes an editable shot with its caption. The video remembers its source: when that changes, '
+          'video_update puts the difference on the timeline. Seconds, no model.\nKeywords: slides to video, article to video, audiogram, presentación a vídeo',
+          {'uri':{'type':'string','description':'hoard:// address of the thing (hub_things finds them).'},
+           'title':{'type':'string'},'shape':{'type':'string','enum':['16:9','9:16','1:1'],'description':'Left out: that of its pictures.'}}, ['uri']),
+    entry('video_update', 'Bring into a video what changed in the thing it was made from, as changes the person keeps or discards / poner un vídeo al día con su origen.\n'
+          'Only what changed in the source; cuts and texts made by hand stay.\nKeywords: update, sync, source changed, actualizar',
+          {'production':{'type':'string','description':'A montage id (prj_...).'}}, ['production']),
+    entry('video_sources', 'List the videos made from another thing and which are behind it / ver qué vídeos se han quedado atrás.\nKeywords: outdated, stale, origen',
+          {}, read=True),
     entry('clip_from_image', 'Turn a picture file into a moving clip in one call / convertir una imagen en un clip.\n'
           'Imports it into a project (a new one unless given) and animates it. Follow the job with studio_job.\nKeywords: animate, image to video, animar',
           {'path':{'type':'string'},'title':{'type':'string'},'project':{'type':'string'},

@@ -291,6 +291,7 @@ table.list tr:hover td { background: var(--surface-2); }
 .modal-back { position: fixed; inset: 0; background: rgba(6, 4, 9, 0.7); z-index: 80; display: grid; place-items: center; padding: 20px; }
 .modal { background: var(--bg-2); border: 1px solid var(--border-strong); border-radius: 7px; width: min(720px, 100%); max-height: 88vh; box-shadow: var(--shadow);
   display: flex; flex-direction: column; overflow: hidden; }
+.modal:focus, .modal:focus-visible { outline: none; }
 .modal-head { display: flex; align-items: center; gap: 10px; padding: 16px 18px; border-bottom: 1px solid var(--border); }
 .modal-head h2 { margin: 0; font-size: 16px; }
 .modal-body { padding: 18px; overflow-y: auto; flex: 1 1 auto; min-height: 0; }

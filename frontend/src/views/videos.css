@@ -7,7 +7,7 @@
 .videos td b { font-weight: 500; }
 .videos td:not(:nth-child(2)) { color: var(--hoard-tinta-2); }
 .videos .h-tabla td { height: 40px; }
-.videos .h-tabla td:nth-child(2) { max-width: 320px; }
+.videos .h-tabla td:nth-child(2) { width: 42%; max-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .videos .frame { display: block; width: 60px; height: 34px; border-radius: 2px; background: var(--hoard-pozo); overflow: hidden; }
 .videos .frame img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .videos-side { border-left: 1px solid var(--hoard-linea); display: flex; flex-direction: column; min-height: 0; min-width: 0; }
@@ -16,6 +16,17 @@
 .videos-side .h-rueda { padding: 0 12px 16px; }
 .videos-side hoard-preview { display: block; height: 300px; margin-bottom: 12px; }
 .videos-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--hoard-linea); }
+.videos-origin { display: flex; align-items: center; gap: 4px; margin-bottom: 8px; color: var(--hoard-tinta-3); }
+.videos-origin .h-btn { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--hoard-tinta); }
+.from-thing input { width: 100%; margin-bottom: 8px; }
+.from-body { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; height: 420px; }
+.from-list { overflow: auto; min-height: 0; }
+.from-list .h-fila { width: 100%; gap: 10px; }
+.from-list .h-fila > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.from-list small { color: var(--hoard-tinta-3); white-space: nowrap; }
+.from-list .when { width: 92px; text-align: right; }
+.from-body hoard-preview { display: block; height: 420px; min-width: 0; }
+@media (max-width: 760px) { .from-body { grid-template-columns: minmax(0, 1fr); height: 52vh; } .from-body hoard-preview, .from-list .when { display: none; } }
 @media (max-width: 1100px) { .videos-body { grid-template-columns: minmax(0, 1fr) 300px; } .videos th:nth-child(4), .videos td:nth-child(4) { display: none; } }
 @media (max-width: 760px) {
   .videos-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }

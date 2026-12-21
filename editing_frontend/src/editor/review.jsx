@@ -17,7 +17,7 @@ const TEXT = {
   es: {
     by: (a) => `Propuesta de ${a}`, someone: "un agente", left: (n) => (n === 1 ? "queda 1 cambio" : `quedan ${n} cambios`), done: "Todo decidido",
     now: "Como está", then: "Con los cambios", keepAll: "Conservar todo", discardAll: "Descartar todo", keep: "Conservar", discard: "Descartar", undo: "Deshacer",
-    prev: "Cambio anterior", next: "Cambio siguiente", close: "Cerrar", only: "Solo esta pista", all: (n) => `Las ${n} pistas`,
+    prev: "Cambio anterior", next: "Cambio siguiente", close: "Cerrar", only: "Solo este", all: (n) => `Los ${n} juntos`,
     does: { insert: "Entra", delete: "Sale", cut: "Corte", extend: "Más largo", take: "Otra toma", text: "Texto", move: "Cambia de sitio", set: "Ajuste" },
     stale: "Ya no encaja: lo cambiaste después", runs: "Se hará al conservarlo", offline: "No responde. No se ha cambiado nada.", locked: "Decide los cambios o vuelve a «Como está» para editar",
     more: "Sigue añadiendo cambios", what: "Cambios del agente",
@@ -25,7 +25,7 @@ const TEXT = {
   en: {
     by: (a) => `Proposed by ${a}`, someone: "an agent", left: (n) => (n === 1 ? "1 change left" : `${n} changes left`), done: "All decided",
     now: "As it is", then: "With the changes", keepAll: "Keep all", discardAll: "Discard all", keep: "Keep", discard: "Discard", undo: "Undo",
-    prev: "Previous change", next: "Next change", close: "Close", only: "This track only", all: (n) => `All ${n} tracks`,
+    prev: "Previous change", next: "Next change", close: "Close", only: "Only this one", all: (n) => `All ${n} together`,
     does: { insert: "Goes in", delete: "Goes out", cut: "Cut", extend: "Longer", take: "Another take", text: "Text", move: "Moves", set: "Setting" },
     stale: "It no longer fits: you changed it afterwards", runs: "Runs when you keep it", offline: "No answer. Nothing was changed.", locked: "Decide the changes or go back to “As it is” to edit",
     more: "Still adding changes", what: "Changes from the agent",
@@ -73,12 +73,13 @@ export function useReview(projectId, rev, reload) {
   }, [uri, reload]);
 
   const byId = useMemo(() => new Map((data?.marks || []).map((m) => [m.change, m])), [data]);
-  // One cut of the whole montage is a change in every track it goes through: they are decided together unless asked otherwise.
+  // One cut, or one shot with its words, is a change in every track it goes through: decided together unless asked otherwise.
   const groupOf = useCallback((id) => {
     const own = byId.get(id);
-    if (!own?.reason || !["cut", "set", "move"].includes(own.does)) return [id];
-    const same = (data?.marks || []).filter((m) => m.proposal === own.proposal && m.reason === own.reason && ["cut", "set", "move"].includes(m.does));
-    return same.some((m) => m.does === "cut") ? same.map((m) => m.change) : [id];
+    if (!own?.reason) return [id];
+    const spans = (m) => m.spans || [[m.start, m.end]];
+    const meet = (a, b) => spans(a).some(([s, e]) => spans(b).some(([x, y]) => s < y && x < e));
+    return (data?.marks || []).filter((m) => m === own || (m.proposal === own.proposal && m.reason === own.reason && (m.track !== own.track || m.clip === own.clip) && meet(m, own))).map((m) => m.change);
   }, [byId, data]);
 
   const current = store?.current && waiting.some((c) => c.id === store.current) ? store.current : "";
@@ -127,7 +128,7 @@ export function ReviewLane({ track, ppm, h }) {
       const poster = media?.urls?.poster;
       const w = Math.max(18, (m.end - m.start) * ppm);
       return [<button key={m.change} {...props(m, "in")} style={{ left: m.start * ppm, width: w, top: h * 0.42, backgroundImage: poster ? `url(${poster})` : undefined }}>
-        <span>{m.text || media?.name || m.label}</span>
+        <span>{m.text || (m.label || "").replace(/^«(.*)».*$/, "$1") || media?.name}</span>
       </button>];
     }
     if (m.does === "cut") return m.spans.map(([a, b], i) => <button key={`${m.change}${i}`} {...props(m, "out")} aria-label={m.label} style={{ left: a * ppm, width: Math.max(6, (b - a) * ppm) }} />);
@@ -211,6 +212,36 @@ function Note({ review, t }) {
         {group.length > 1 ? <button type="button" className="h-btn h-btn-0" aria-pressed={!review.wide} onClick={() => review.setWide((v) => !v)}>{review.wide ? t.all(group.length) : t.only}</button> : null}
       </footer>
     </div>, document.body);
+}
+
+/** What this montage was made from, when that has changed since. */
+export function SourceBar() {
+  const { lang, notify } = useApp();
+  const { review, projectId } = useEd();
+  const es = lang === "es";
+  const [source, setSource] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const ask = useCallback(() => fetch(`/api/studio/source?project=${encodeURIComponent(projectId)}`).then((r) => (r.ok ? r.json() : null)).then((r) => setSource(r?.source || null)).catch(() => {}), [projectId]);
+  useEffect(() => { ask(); window.addEventListener("focus", ask); return () => window.removeEventListener("focus", ask); }, [ask]);
+  if (!source?.changed || review.waiting.length) return null;
+  const update = async () => {
+    setBusy(true);
+    try {
+      const answer = await fetch("/api/studio/video-update", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ production: projectId }) });
+      const made = await answer.json();
+      if (!answer.ok) throw new Error(made.error || answer.statusText);
+      if (made.changes) await review.store?.refresh(); else notify(es ? "El vídeo ya está al día" : "The video is up to date", "ok");
+      await ask();
+    } catch (e) { notify(e.message, "error"); }
+    setBusy(false);
+  };
+  return (
+    <div className="rv-bar" role="status">
+      <span className="rv-ask"><b>{source.title}</b> <span>{es ? `ha cambiado en ${source.app_name} desde que se hizo el vídeo` : `has changed in ${source.app_name} since the video was made`}</span></span>
+      <button type="button" className="h-btn h-btn-0" onClick={() => window.hoardGestures?.openThing?.({ uri: source.uri, title: source.title })}>{es ? "Abrirlo" : "Open it"}</button>
+      <button type="button" className="h-btn" disabled={busy} onClick={update}>{busy ? (es ? "Comparando" : "Comparing") : (es ? "Ver qué cambia" : "See what changes")}</button>
+    </div>
+  );
 }
 
 /** Who asks for what, how many are left, and the montage as it is or with the changes. */

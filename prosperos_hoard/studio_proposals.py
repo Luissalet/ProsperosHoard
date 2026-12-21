@@ -300,6 +300,12 @@ class Branch:
                     spot = fam_proposals.locate(text, change["anchor"])[0]
                     value = text[:spot[0]] + value + text[spot[1]:] if spot else text
                 cut_document.put(doc, tuple(change["path"].split("/")), change["op"], value, (change.get("position") or {}).get("after"))
+        coming = {m["clip"]: m["start"] for m in marks if m["does"] == "insert"}
+        for m in marks:         # what hangs on a shot that is not there yet goes where that shot would go in
+            on = m["after"].get("on") if m["does"] == "insert" and isinstance(m["after"], dict) else None
+            if on and on[0] in coming and on[0] != m["clip"]:
+                start = coming[on[0]] + int(on[1] or 0)
+                m.update(start=start, end=start + m["end"] - m["start"])
         doc.pop("name", None)
         then = cut_document.absolute(doc, was)
         look = projects.media_lookup(svc)

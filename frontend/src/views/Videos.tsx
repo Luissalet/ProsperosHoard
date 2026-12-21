@@ -4,6 +4,7 @@ import { api } from "../api";
 import { useT } from "../i18n";
 import { Modal, timeAgo, useApp } from "../components/ui";
 import { DirectorModal } from "./Director";
+import { FromThingModal, studioPost, type Source } from "./FromThing";
 import { RecipesCard } from "./Productions";
 import { ShortModal } from "./Shorts";
 import { VideoModal } from "./VideoModal";
@@ -71,9 +72,10 @@ export function VideosView({ projectId }: { projectId?: string }) {
   const es = lang === "es", app = useApp(), say = (a: string, b: string) => es ? a : b;
   const [things, setThings] = useState<Thing[] | null>(null), [error, setError] = useState("");
   const [pending, setPending] = useState<Pending>({});
+  const [sources, setSources] = useState<Record<string, Source>>({});
   const [query, setQuery] = useState(""), [form, setForm] = useState<"all" | "montage" | "made">("all");
   const [chosen, setChosen] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<"" | "video" | "short" | "explainer" | "film" | "recipes" | "rename" | "delete">("");
+  const [dialog, setDialog] = useState<"" | "video" | "short" | "explainer" | "film" | "thing" | "recipes" | "rename" | "delete">("");
   const [name, setName] = useState("");
   const table = useRef<HTMLTableElement>(null);
 
@@ -88,6 +90,7 @@ export function VideosView({ projectId }: { projectId?: string }) {
       for (const proposal of waiting.proposals || []) counts[proposal.uri] = (counts[proposal.uri] || 0) + (proposal.counts?.pending || 0);
       setPending(counts);
       setError(rows.ok ? "" : rows.error || rows.reason);
+      fetch("/api/studio/sources").then(r => r.json()).then(r => setSources(Object.fromEntries((r.videos || []).map((s: Source) => [s.production, s])))).catch(() => undefined);
     } catch (e) { setError((e as Error).message); }
   }, []);
   useEffect(() => { load(); }, [load, app.dataVersion]);
@@ -100,6 +103,18 @@ export function VideosView({ projectId }: { projectId?: string }) {
       && words.every(word => `${thing.title} ${thing.project?.title || ""} ${(FORMS[thing.form || ""] || []).join(" ")}`.toLowerCase().includes(word)));
   }, [things, query, form, projectId]);
   const current = shown.find(thing => thing.uri === chosen) || shown[0] || null;
+
+  const origin = current ? sources[idOf(current)] : undefined;
+  const [busy, setBusy] = useState(false);
+  const follow = async (thing: Thing) => {
+    setBusy(true);
+    try {
+      const made = await studioPost("video-update", { production: idOf(thing) });
+      if (made.changes) location.href = made.url;
+      else { app.toast(say("El vídeo ya está al día", "The video is up to date"), "ok"); await load(); }
+    } catch (e) { app.toast((e as Error).message, "bad"); }
+    setBusy(false);
+  };
 
   const open = (thing: Thing) => {
     const id = idOf(thing);
@@ -139,6 +154,7 @@ export function VideosView({ projectId }: { projectId?: string }) {
         <Item run={() => { close(); setDialog("film"); }}>{say("Película dirigida", "Directed film")}</Item>
         <Item run={() => { close(); setDialog("recipes"); }}>{say("Repetir una receta", "Repeat a recipe")}</Item>
         <hr />
+        <Item run={() => { close(); setDialog("thing"); }}>{say("Desde algo de otra app", "From something in another app")}</Item>
         <Item run={() => { location.href = "/editing/#/import"; }}>{say("Importar un montaje", "Import an edit")}</Item>
         <Item run={() => { location.href = "/editing/#/tour"; }}>{say("Recorrido de imágenes", "Walk through pictures")}</Item>
         <Item run={() => { location.href = "/editing/#/templates"; }}>{say("Desde una plantilla", "From a template")}</Item>
@@ -162,7 +178,7 @@ export function VideosView({ projectId }: { projectId?: string }) {
             <td><span className="frame">{thing.cover && <img src={`/api/family/thumb?uri=${encodeURIComponent(thing.uri)}`} alt="" loading="lazy" />}</span></td>
             <td><b>{thing.title}</b></td><td>{(FORMS[thing.form || "video"] || FORMS.video)[es ? 0 : 1]}</td>
             {!projectId && <td>{thing.project?.title}</td>}<td className="h-num">{thing.shots || ""}</td><td className="h-num">{clock(thing.seconds)}</td>
-            <td>{waiting ? <span className="h-ins h-ins-on">{say(`${waiting} por decidir`, `${waiting} to decide`)}</span> : state && <span className={`h-ins ${state[2]}`}>{state[es ? 0 : 1]}</span>}</td>
+            <td>{waiting ? <span className="h-ins h-ins-on">{say(`${waiting} por decidir`, `${waiting} to decide`)}</span> : sources[idOf(thing)]?.changed ? <span className="h-ins h-ins-on">{say("Su origen cambió", "Source changed")}</span> : state && <span className={`h-ins ${state[2]}`}>{state[es ? 0 : 1]}</span>}</td>
             <td className="h-num">{timeAgo(thing.updated, lang)}</td>
           </tr>;
         })}</tbody></table>}
@@ -174,10 +190,13 @@ export function VideosView({ projectId }: { projectId?: string }) {
             <Item run={() => { location.href = `/editing/#/templates/${encodeURIComponent(idOf(current))}`; }}>{say("Guardar como plantilla", "Save as template")}</Item>
             <hr /><Item danger run={() => { close(); setDialog("delete"); }}>{say("Eliminar", "Delete")}</Item>
           </>}</Menu>}</div>
-        <div className="h-rueda">{createElement("hoard-preview", { key: current.uri + current.updated, uri: current.uri })}
-          {createElement("prospero-related", { key: "r" + current.uri, uri: current.uri, lang })}</div>
+        <div className="h-rueda">{origin && <div className="videos-origin"><span>{say("Hecho con", "Made from")}</span>
+            <button className="h-btn h-btn-0" onClick={() => (window as any).hoardGestures?.openThing?.({ uri: origin.uri, title: origin.title })} disabled={origin.gone}>{origin.title}</button><small>{origin.gone ? say("ya no está", "gone") : origin.app_name}</small></div>}
+          {createElement("hoard-preview", { key: current.uri + current.updated, uri: current.uri })}
+          {current.form !== "montage" && createElement("prospero-related", { key: "r" + current.uri, uri: current.uri, lang })}</div>
         <div className="videos-foot">
           {current.formats.includes("video/mp4") && <a className="h-btn" href={`/api/family/material?uri=${encodeURIComponent(current.uri)}&type=video%2Fmp4&raw=1`} download>{say("Descargar", "Download")}</a>}
+          {origin?.changed && !pending[current.uri] && <button className="h-btn" disabled={busy} onClick={() => follow(current)}>{say("Ver qué cambia", "See what changes")}</button>}
           <button className="h-btn" onClick={() => open(current)}>{pending[current.uri] ? say("Revisar los cambios", "Review the changes") : say("Abrir", "Open")}</button>
         </div>
       </aside>}
@@ -185,6 +204,7 @@ export function VideosView({ projectId }: { projectId?: string }) {
     {dialog === "video" && <VideoModal projectId={projectId} onClose={() => setDialog("")} onStarted={started} />}
     {(dialog === "short" || dialog === "explainer") && <ShortModal initialExplanatory={dialog === "explainer"} onClose={() => setDialog("")} onStarted={started} />}
     {dialog === "film" && <DirectorModal onClose={() => setDialog("")} onStarted={started} />}
+    {dialog === "thing" && <FromThingModal onClose={() => setDialog("")} />}
     {dialog === "recipes" && <Modal title={say("Repetir una receta", "Repeat a recipe")} onClose={() => setDialog("")}><RecipesCard onStarted={started} /></Modal>}
     {dialog === "rename" && current && <Modal title={say("Cambiar el nombre", "Rename")} onClose={() => setDialog("")}
       footer={<button className="btn primary" disabled={!name.trim()} onClick={() => act(() => montage(`/projects/${idOf(current)}`, "PATCH", { name: name.trim() }), say("Nombre cambiado", "Renamed"))}>{say("Cambiar", "Rename")}</button>}>

@@ -14,7 +14,7 @@ import Player from "../editor/Player.jsx";
 import TextView from "../editor/TextView.jsx";
 import MontageText from "../editor/MontageText.jsx";
 import Timeline from "../editor/Timeline.jsx";
-import { ReviewBar, reviewed, reviewText, useReview } from "../editor/review.jsx";
+import { ReviewBar, SourceBar, reviewed, reviewText, useReview } from "../editor/review.jsx";
 import { clipEnd, projectDuration, trackRows } from "../editor/time.js";
 import { useMediaInfo, useProject } from "../editor/useProject.js";
 import { CONTEXT_REQUEST } from "../copilot-core.js";
@@ -279,6 +279,7 @@ function EditorInner({ proj: saved }) {
         </div>
         <div className="ed-bottom" style={{ height: bottomH }}>
           <div className={`splitter${resizing ? " on" : ""}`} onPointerDown={startResize} role="separator" aria-orientation="horizontal" />
+          <SourceBar />
           <ReviewBar />
           <div className="tabs" role="tablist" style={{ padding: "0 8px", borderBottom: "1px solid var(--line)", flex: "none" }}>
             <button type="button" role="tab" className="tab" aria-selected={bottomTab === "timeline"} onClick={() => setBottomTab("timeline")} data-tab="timeline"><Icon name="clip" size={13} /> {t("tab_timeline")}</button>

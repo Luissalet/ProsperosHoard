@@ -233,7 +233,11 @@ class Studio:
                 return native
             self.modules['generation'].factory = owned_generation
         self.catalogs = catalog()
+        if owns_generation:         # the Hub is asked from the host too, with both modules asleep; nothing is written
+            from .hoard_link import family
+            family.configure('prospero', str(self.root))
         self._proposals = None
+        self._living = None
         self.copilot = None
         self.tools = {entry['name']: name for name, entries in self.catalogs.items() for entry in entries}
         if len(self.tools) != sum(map(len, self.catalogs.values())):
@@ -372,6 +376,15 @@ class Studio:
             from urllib.parse import parse_qs
             project = parse_qs(scope.get('query_string', b'').decode('latin-1')).get('project', [''])[0]
             return await self.json(send, await self.now(project))
+        if path in ('/api/studio/sources', '/api/studio/source') and method == 'GET':
+            from urllib.parse import parse_qs
+            project = parse_qs(scope.get('query_string', b'').decode('latin-1')).get('project', [''])[0]
+            if path.endswith('s'):
+                return await self.json(send, {'videos': await asyncio.to_thread(self.living.all)})
+            return await self.json(send, {'source': await asyncio.to_thread(self.living.origin, project)})
+        if path in ('/api/studio/video-from-thing', '/api/studio/video-update') and method == 'POST':
+            body = await self.body(receive)
+            return await self.answered(send, self.follow(path.rsplit('/', 1)[1].replace('-', '_'), body))
         if path == '/api/studio/modules' and method == 'GET':
             return await self.json(send, {'modules': [m.status() for m in self.modules.values()]})
         if path.startswith('/api/studio/modules/') and method == 'PUT':
@@ -635,6 +648,13 @@ class Studio:
         await self.json(send, result)
         return True
 
+    async def answered(self, send, work):
+        from .hoard_link.agentkit import AppError
+        try:
+            return await self.json(send, await work)
+        except AppError as error:
+            return await self.json(send, {'ok': False, **error.to_dict()}, error.status)
+
     async def host_call(self, name, body, scope, send):
         from .hoard_link.agent_journal import Journal, clean_identity, summarize_args, digest_args, result_ids, mask_text
         headers = dict(scope.get('headers', []))
@@ -650,7 +670,11 @@ class Studio:
             return await self.json(send, {'error':'Token profile does not allow this operation.','code':'profile_forbidden'}, 403)
         if write and not 3 <= len(reason) <= 300:
             return await self.json(send, {'error':'Give a reason (3-300 characters).','code':'reason_required'}, 400)
-        result = await self.host_tool(name, arguments, scope, reason)
+        from .hoard_link.agentkit import AppError
+        try:
+            result = await self.host_tool(name, arguments, scope, reason)
+        except AppError as error:
+            return await self.json(send, {'ok': False, **error.to_dict()}, error.status)
         if write:
             await asyncio.to_thread(Journal(self.root, app='prospero').append, {
                 'tool':name, 'args_digest':digest_args(arguments), 'args_summary':summarize_args(arguments),
@@ -728,7 +752,30 @@ class Studio:
         started = await self.tool('studio_animate', {'asset_id': asset['id'], **options}, scope, reason)
         return {'state': 'queued', 'job': started['job']['id'], 'project': project, 'image': f"hoard://prospero/asset/{asset['id']}"}
 
+    @property
+    def living(self):
+        if self._living is None:
+            from .living import Living
+            self._living = Living(self)
+        return self._living
+
+    async def follow(self, name, args, agent='', session=''):
+        from .hoard_link.agentkit import AppError
+        from .editing.board_montage import DeliveryError
+        self.branch.loop = asyncio.get_running_loop()
+        await self.modules['editing'].wake()
+        try:
+            if name == 'video_from_thing':
+                return await asyncio.to_thread(self.living.create, str(args['uri']), str(args.get('title') or ''), str(args.get('shape') or ''))
+            if name == 'video_update':
+                return await asyncio.to_thread(partial(self.living.update, str(args['production']), agent=agent, session=session))
+            return {'videos': await asyncio.to_thread(self.living.all)}
+        except DeliveryError as error:
+            raise AppError(error.code, 'One of its pictures or sounds is in a format the editor cannot open.', status=422) from error
+
     async def host_tool(self, name, args, scope=None, reason=''):
+        if name in ('video_from_thing', 'video_update', 'video_sources'):
+            return await self.follow(name, args)
         if name in ('video_export', 'clip_from_image'):
             if scope is None:
                 raise ValueError('Call this tool through /api/agent/call.')
@@ -788,6 +835,18 @@ class Studio:
         child['asgi'] = {**scope.get('asgi', {}), 'spec_version': '2.3'}
         await self.modules[name].request(child, receive, NativeResponse(send, name, self.port))
 
+    @staticmethod
+    def _name_media(store, services):
+        """What came from the library keeps the name it has there, instead of that of its file."""
+        rows = services.db.query("SELECT id, name FROM media WHERE name GLOB 'a_[0-9A-Z]*'")
+        for row in rows:
+            try:
+                name = store.get_asset(row['name']).get('name')
+            except Exception:       # a file that only looks like one of ours
+                continue
+            if name:
+                services.db.execute('UPDATE media SET name = ? WHERE id = ?', (name.replace('@', '')[:200], row['id']))
+
     def transfer(self, project, source, target, body):
         from . import exporters, productions
         from .editing.timeline_import import project_from_timeline
@@ -823,6 +882,7 @@ class Studio:
         if not xml_path.exists():
             write_text_atomic(xml_path, xml)
         result = project_from_timeline(target.state.services, title=timeline.get('name') or tid, fcpxml_path=str(xml_path))
+        self._name_media(store, target.state.services)
         target_id = result['project_id']
         asset_ids = {c.get('asset_id') for t in timeline.get('tracks', []) for c in t.get('clips', []) if c.get('asset_id')}
         if timeline.get('audio_asset_id'):
