@@ -1,6 +1,7 @@
 {
   "schema": 1,
   "x-family": {
+    "hosted": {"ok": false, "why": {"es": "Sus estudios y sus renders ocupan la gráfica durante horas.", "en": "Its studios and renders use the graphics card for hours."}},
     "compiled_ui": [
       {
         "output": "frontend/dist",
