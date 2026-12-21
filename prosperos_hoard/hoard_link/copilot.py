@@ -3,6 +3,8 @@ import json
 import logging
 import urllib.request
 
+from .fam_gestures import GESTURES_PUBLIC_PATHS
+
 _log = logging.getLogger(__name__)
 
 
@@ -526,7 +528,8 @@ def has_copilot(app):
 LAUNCHER_PATH = "/api/copilot/launcher.js"
 # What an app's own session guard must let through for the copilot to start: the page loads the launcher before the
 # session cookie exists. ``/info``, ``panel.js`` and ``/proxy`` stay behind the guard.
-COPILOT_PUBLIC_PATHS = (LAUNCHER_PATH,)
+# The gestures, the theme and its fonts are there too: they arrive with the page and say nothing about the person.
+COPILOT_PUBLIC_PATHS = (LAUNCHER_PATH, *GESTURES_PUBLIC_PATHS)
 # The anti-CSRF header the launcher sends with its own requests (``/info`` and ``/proxy``): an app that refuses
 # state-changing requests without it needs no exception for the relay.
 COPILOT_REQUEST_HEADER = ("X-Hoard-Request", "1")

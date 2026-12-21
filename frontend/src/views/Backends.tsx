@@ -53,7 +53,7 @@ export function BackendsView() {
   return (
     <>
       <div className="page-head">
-        <div><h1>{t("backendsTitle")}</h1><p>{t("backendsLead")}</p></div>
+        <div><h1>{t("backendsTitle")}</h1></div>
         <div className="actions">
           <button className="btn" onClick={status.reload} disabled={status.loading}>
             {status.loading ? <Loader2 size={15} className="spin" /> : <RefreshCw size={15} />} {t("recheck")}

@@ -194,7 +194,7 @@ def _is_hashed(path: Path) -> bool:
 # ------------------------------------------------------------------------------------------------ SPA
 
 def install_spa(app: Any, static_dir: Union[str, "os.PathLike[str]"], *, api_prefix: str = "/api",
-                copilot: Optional[bool] = None) -> None:
+                copilot: Optional[bool] = None, gestures: Optional[bool] = None) -> None:
     """Serve a built single-page app (``static_dir``, the Vite ``dist``) from ``app``.
 
     * ``<api_prefix>/*`` that nothing matched: ``404 {"error": "Not found.", "code": "not_found"}`` (any method).
@@ -205,7 +205,9 @@ def install_spa(app: Any, static_dir: Union[str, "os.PathLike[str]"], *, api_pre
     * Anything else: ``index.html`` with ``Cache-Control: no-cache`` (client-side routes).
     * ``static_dir`` not built (no ``index.html``): ``503 {"error": ..., "code": "not_built"}``.
     * The Faustus copilot on every page (relay + launcher, ``hoard_link.copilot.install_copilot``) when the app called
-      ``family.configure`` and has no relay of its own; ``copilot=False`` or ``HOARD_COPILOT=0`` leaves it out."""
+      ``family.configure`` and has no relay of its own; ``copilot=False`` or ``HOARD_COPILOT=0`` leaves it out.
+    * The family's gestures, theme and fonts (``hoard_link.fam_gestures``: Space, Ctrl K, the tray); ``gestures=False`` or
+      ``HOARD_GESTURES=0`` leaves them out."""
     from starlette.requests import Request
     from starlette.responses import FileResponse, JSONResponse, Response
 
@@ -236,8 +238,24 @@ def install_spa(app: Any, static_dir: Union[str, "os.PathLike[str]"], *, api_pre
                   include_in_schema=False)
     app.add_route("/{path:path}", spa, methods=["GET", "HEAD"], include_in_schema=False)
     app.state.hoard_spa = (prefix, str(root))
+    if gestures is not False:
+        _auto_gestures(app, root, required=gestures is True)
     if copilot is not False:
         _auto_copilot(app, required=copilot is True)
+
+
+def _auto_gestures(app: Any, root: Path, *, required: bool = False) -> None:
+    """The gestures, the theme and its fonts on every page (``hoard_link.fam_gestures``). Never fails the app unless it
+    asked for them (``gestures=True``)."""
+    if os.environ.get("HOARD_GESTURES", "1").strip().lower() in ("0", "false", "no", "off") and not required:
+        return
+    try:
+        from .fam_gestures import install_fastapi
+        install_fastapi(app, root=root)
+    except Exception:  # noqa: BLE001 - an addition: an app with an older copy of the package still starts
+        if required:
+            raise
+        logging.getLogger("hoard_link.service").warning("gestures not installed", exc_info=True)
 
 
 def _auto_copilot(app: Any, *, required: bool = False) -> None:

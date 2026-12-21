@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import DeliveryTour from "../components/DeliveryTour.jsx";
 import { api } from "../api.js";
-import { go, useApp } from "../App.jsx";
+import { go, useApp, videos } from "../App.jsx";
 import { ConfirmButton, Field, Icon, Modal, Spinner } from "../components/ui.jsx";
 import VideoCompress from "../components/VideoCompress.jsx";
 import ImportDialog from "../components/ImportDialog.jsx";
@@ -87,40 +87,6 @@ function NewProject({ onClose }) {
   );
 }
 
-function ProjectCard({ p, onChanged, onTemplate }) {
-  const { t, fail, lang } = useApp();
-  const [editing, setEditing] = useState(false);
-  const [name, setName] = useState(p.name);
-  const save = async () => {
-    setEditing(false);
-    if (name.trim() && name !== p.name) {
-      try { await api.projectRename(p.id, name.trim()); onChanged(); } catch (e) { fail(e); }
-    } else setName(p.name);
-  };
-  return (
-    <div className="pcard" onClick={() => !editing && go(`p/${p.id}`)} role="link" tabIndex={0} onKeyDown={(e) => e.key === "Enter" && !editing && go(`p/${p.id}`)} aria-label={p.name}>
-      <div className="thumb" style={p.thumb ? { backgroundImage: `url(${p.thumb})` } : undefined}>
-        {!p.thumb ? <Icon name="film" size={34} /> : null}
-        <span className="dur num">{p.duration_ms ? fmtMs(p.duration_ms).replace(/\.\d+$/, "") : "0:00"}</span>
-      </div>
-      <div style={{ padding: "9px 11px 10px" }} onClick={(e) => editing && e.stopPropagation()}>
-        {editing ? (
-          <input className="field" autoFocus value={name} onChange={(e) => setName(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === "Enter") save(); if (e.key === "Escape") { setName(p.name); setEditing(false); } }} onClick={(e) => e.stopPropagation()} />
-        ) : (
-          <div className="ellipsis" style={{ fontWeight: 600, fontSize: 13.5 }} title={p.name}>{p.name}</div>
-        )}
-        <div className="muted num" style={{ fontSize: 11.5, marginTop: 2 }}>{p.canvas} · {t("n_clips", { n: p.clips })}</div>
-        <div className="dim" style={{ fontSize: 11 }}>{fmtDate(p.updated_ts, lang)}</div>
-        <div style={{ display: "flex", gap: 6, marginTop: 8 }} onClick={(e) => e.stopPropagation()}>
-          <button type="button" className="btn btn-sm" onClick={() => setEditing(true)}>{t("rename")}</button>
-          <button type="button" className="btn btn-sm" onClick={() => onTemplate(p)} title={t("template_save")} data-testid="project-template">{t("templates_short")}</button>
-          <ConfirmButton label={t("delete")} confirmLabel={t("confirm_delete")} cancelLabel={t("cancel")} onConfirm={async () => { try { await api.projectDelete(p.id); onChanged(); } catch (e) { fail(e); } }} />
-        </div>
-      </div>
-    </div>
-  );
-}
-
 function MediaCard({ m, onChanged }) {
   const { t, fail } = useApp();
   const [editing, setEditing] = useState(false);
@@ -160,13 +126,12 @@ function MediaCard({ m, onChanged }) {
   );
 }
 
-export default function Home() {
+/** What the editor has besides its timelines: media, templates and HTML animations; and the ways to start an edit. */
+export default function Home({ section, id }) {
   const { t, fail, jobs } = useApp();
   const [projects, setProjects] = useState(null);
-  const [creating, setCreating] = useState(false);
   const [importing, setImporting] = useState(false);
   const [compressing, setCompressing] = useState(false);
-  const [importingTimeline, setImportingTimeline] = useState(false);
   const [creativeMediaId, setCreativeMediaId] = useState("");
   const [savingTemplate, setSavingTemplate] = useState(null);
   const [tplKey, setTplKey] = useState(0);
@@ -176,63 +141,53 @@ export default function Home() {
   const load = useCallback(async () => {
     try { setProjects((await api.projects()).projects.filter((p) => !p.is_template)); } catch (e) { fail(e); }
   }, [fail]);
-  // a finished preparation job draws the poster a project card shows, so the cards are read again then
   useEffect(() => { load(); }, [load, jobs.doneTick]);
   useCopilotRefresh(load);
+  useEffect(() => { if (section === "templates" && id && projects) setSavingTemplate(projects.find((p) => p.id === id) || null); }, [section, id, projects]);
 
+  if (section === "new") return <NewProject onClose={videos} />;
+  if (section === "import") return <TimelineImportDialog onClose={videos} />;
+  if (section === "tour") return <DeliveryTour media={media} onClose={videos} />;
   return (
     <div className="page">
-      <div className="page-inner">
-        <div className="section-title" style={{ marginTop: 0 }}>
-          <h2>{t("nav_projects")}</h2>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-            <DeliveryTour media={media} />
-            <button type="button" className="btn" onClick={() => setImportingTimeline(true)} data-testid="timeline-import-open">{t("timeline_import")}</button>
-            <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}><Icon name="plus" size={14} />{t("new_project")}</button>
+      {section === "templates" ? (
+        <div className="page-inner">
+          <div className="h-herr">
+            <select className="h-sel" style={{ width: 280 }} value="" aria-label={t("template_save")} onChange={(e) => setSavingTemplate(projects.find((p) => p.id === e.target.value))}>
+              <option value="">{t("template_save")}…</option>
+              {(projects || []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
           </div>
+          <TemplatesSection media={media} refreshKey={tplKey} />
         </div>
-        {!projects ? <Spinner /> : projects.length === 0 ? (
-          <div className="panel" style={{ padding: 28, textAlign: "center" }}>
-            <Icon name="film" size={34} style={{ color: "var(--dim)" }} />
-            <div style={{ margin: "10px 0 14px" }} className="muted">{t("projects_empty")}</div>
-            <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>{t("new_project")}</button>
-          </div>
-        ) : (
-          <div className="grid-cards">
-            {projects.map((p) => <ProjectCard key={p.id} p={p} onChanged={load} onTemplate={setSavingTemplate} />)}
-          </div>
-        )}
-
-        <TemplatesSection media={media} refreshKey={tplKey} />
-
-        <div className="section-title">
-          <h2>{t("media_library")} {media ? <span className="muted" style={{ fontWeight: 400 }}>({media.length})</span> : null}</h2>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-            <button type="button" className="btn" onClick={() => setCompressing(true)}>{t("compress_title")}</button>
-            <button type="button" className="btn" onClick={pickUpload}><Icon name="upload" size={14} />{t("upload_files")}</button>
+      ) : null}
+      {section === "media" ? (
+        <div className="page-inner">
+          <div className="h-herr">
+            <span className="h-sub h-crece">{media ? t("n_media", { n: media.length }) : ""}</span>
+            <button type="button" className="btn btn-ghost" onClick={() => setCompressing(true)}>{t("compress_title")}</button>
             <button type="button" className="btn" onClick={() => setImporting(true)}><Icon name="folder" size={14} />{t("import_media")}</button>
+            <button type="button" className="btn btn-primary" onClick={pickUpload}><Icon name="upload" size={14} />{t("upload_files")}</button>
           </div>
+          <DropUpload onUploaded={refreshMedia} style={{ minHeight: 120 }}>
+            {!media ? <Spinner /> : media.length === 0 ? <div className="h-vacio"><b>{t("media_empty_short")}</b><button type="button" className="btn" onClick={pickUpload}>{t("upload_files")}</button></div> : (
+              <div className="media-grid">{media.map((m) => <MediaCard key={m.id} m={m} onChanged={refreshMedia} />)}</div>
+            )}
+          </DropUpload>
         </div>
-        <DropUpload onUploaded={refreshMedia} style={{ minHeight: 120 }}>
-          {!media ? <Spinner /> : media.length === 0 ? (
-            <div className="panel muted" style={{ padding: 28, textAlign: "center" }}>{t("media_empty")}</div>
-          ) : (
-            <div className="grid-cards" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(190px, 1fr))" }}>
-              {media.map((m) => <MediaCard key={m.id} m={m} onChanged={refreshMedia} />)}
-            </div>
-          )}
-        </DropUpload>
-        <Field label={t("creative_video_source")}>
-          <select className="field" value={creativeMediaId} onChange={e => setCreativeMediaId(e.target.value)}>
-            <option value="">{t("creative_video_pick")}</option>
-            {(media || []).filter(item => item.kind === "video").map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-          </select>
-        </Field>
-        <CompositionsSection mediaId={creativeMediaId || null} onReceived={load} />
-      </div>
-      {creating ? <NewProject onClose={() => setCreating(false)} /> : null}
-      {importingTimeline ? <TimelineImportDialog onClose={() => { setImportingTimeline(false); load(); }} /> : null}
-      {savingTemplate ? <SaveTemplateDialog project={savingTemplate} onClose={() => setSavingTemplate(null)} onSaved={() => { setTplKey((k) => k + 1); load(); }} /> : null}
+      ) : null}
+      {section === "motion" ? (
+        <div className="page-inner">
+          <div className="h-herr">
+            <select className="h-sel" style={{ width: 280 }} aria-label={t("creative_video_source")} value={creativeMediaId} onChange={(e) => setCreativeMediaId(e.target.value)}>
+              <option value="">{t("creative_video_pick")}</option>
+              {(media || []).filter((item) => item.kind === "video").map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+            </select>
+          </div>
+          <CompositionsSection mediaId={creativeMediaId || null} onReceived={load} />
+        </div>
+      ) : null}
+      {savingTemplate ? <SaveTemplateDialog project={savingTemplate} onClose={() => { setSavingTemplate(null); if (id) go("templates"); }} onSaved={() => { setTplKey((k) => k + 1); load(); }} /> : null}
       {compressing ? <VideoCompress media={media || []} onClose={() => setCompressing(false)} /> : null}
       {importing ? <ImportDialog onClose={() => setImporting(false)} onImported={refreshMedia} /> : null}
     </div>

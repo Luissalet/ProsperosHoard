@@ -11,7 +11,7 @@
 .qr-scene-fields { display: grid; grid-template-columns: minmax(0, 1fr) 100px; gap: 12px; }
 .qr-settings { display: grid; grid-template-columns: 1fr 1fr 1.3fr; gap: 12px; }
 .qr-output { position: sticky; top: 24px; min-width: 0; }
-.qr-output video, .qr-monitor-empty { width: 100%; height: 420px; object-fit: contain; background: #1d141a; border-radius: 8px; }
+.qr-output video, .qr-monitor-empty { width: 100%; height: 420px; object-fit: contain; background: #1d141a; border-radius: 5px; }
 .qr-monitor-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; color: #beb4ba; }
 .qr-report { padding-block: 18px; border-block: 1px solid var(--border); }
 .qr-report p { margin: 0; }

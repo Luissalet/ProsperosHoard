@@ -1,7 +1,7 @@
 import { FamilyText, MissingFamilyItem, Related, RelatedJump } from "../components/family";
 import { useEffect, useMemo, useState } from "react";
 import {
-  AlertTriangle, ArrowLeft, BookCopy, Check, Circle, CircleDot, Clapperboard, Download, FileText, Film, Loader2, Megaphone, Music,
+  AlertTriangle, ArrowLeft, BookCopy, Check, Circle, CircleDot, Clapperboard, Download, FileText, Film, Loader2, Music,
   Pause as PauseIcon, Play, RotateCcw, Info, FileDown, Save, ShieldCheck, Repeat, Shuffle, Sparkles, Users, Ratio, Plus,
 } from "lucide-react";
 import {
@@ -842,7 +842,7 @@ function ReportCard({ slug, version }: { slug: string; version: string }) {
   );
 }
 
-function RecipesCard({ onStarted }: { onStarted: (slug: string) => void }) {
+export function RecipesCard({ onStarted }: { onStarted: (slug: string) => void }) {
   const { t } = useT();
   const app = useApp();
   const { data } = useAsync(() => api.recipes(), [app.dataVersion]);
@@ -916,13 +916,10 @@ export function ProductionCard({ p, projectName, onOpen, compact }: {
  * of them), and one production at a time with its pipeline, its next step
  * and its storyboard. */
 export function ProductionsView({ projectId }: { projectId?: string }) {
-  const { t, lang } = useT();
   const app = useApp();
-  const { data, reload } = useAsync(() => api.productions(), [app.dataVersion]);
+  const { reload } = useAsync(() => api.productions(), [app.dataVersion]);
   const { data: projects } = useAsync(() => api.projects(), [app.dataVersion]);
   const names = useMemo(() => Object.fromEntries((projects?.items || []).map((p: Project) => [p.id, p.name])), [projects]);
-  const all = useMemo(() => data?.items || [], [data]);
-  const items = projectId ? all.filter((p) => p.project_id === projectId) : all;
   const selected = app.route.arg;
   const open = (p: { slug: string; project_id?: string | null }) => {
     if (projectId) app.go("video", p.slug);
@@ -946,7 +943,8 @@ export function ProductionsView({ projectId }: { projectId?: string }) {
     </>
   );
 
-  if (selected) {
+  if (!selected) return null;                 // without one, the list of videos shows them (Videos.tsx)
+  {
     return (
       <>
         <ProductionDetail key={selected} slug={selected} reloadList={reload} onStarted={openSlug} onBack={back} />
@@ -954,33 +952,5 @@ export function ProductionsView({ projectId }: { projectId?: string }) {
       </>
     );
   }
-  const title = projectId ? t("videoTitle") : t("productionsTitle");
-  return (
-    <>
-      <div className="page-head">
-        <div><h1>{title}</h1><p>{projectId ? t("videoLeadText") : t("productionsLead")}</p></div>
-        <div className="actions">
-          <button className="btn primary" onClick={() => setNewVideo(true)}><Clapperboard size={15} /> {t("newVideo")}</button>
-          <button className="btn" onClick={() => { setNewExplainer(false); setNewShort(true); }}><Megaphone size={15} /> {t("newShort")}</button><button className="btn" onClick={() => { setNewExplainer(true); setNewShort(true); }}>{lang === "es" ? "Nuevo explicativo" : "New explainer"}</button><button className="btn" onClick={() => setNewFilm(true)}><Film size={15} /> {lang === "es" ? "Nueva película dirigida" : "New directed film"}</button>
-        </div>
-      </div>
-      {modals}
-      {items.length === 0 ? (
-        <div className="prod-empty card">
-          <Clapperboard size={34} />
-          <h2>{projectId ? t("prodNoneHere") : t("noProductionsTitle")}</h2>
-          <p className="muted">{t("prodStartHere")}</p>
-          <div className="row" style={{ gap: 8, justifyContent: "center" }}>
-            <button className="btn primary" onClick={() => setNewVideo(true)}><Clapperboard size={15} /> {t("newVideo")}</button>
-            <button className="btn" onClick={() => { setNewExplainer(false); setNewShort(true); }}><Megaphone size={15} /> {t("newShort")}</button><button className="btn" onClick={() => { setNewExplainer(true); setNewShort(true); }}>{lang === "es" ? "Nuevo explicativo" : "New explainer"}</button><button className="btn" onClick={() => setNewFilm(true)}><Film size={15} /> {lang === "es" ? "Nueva película dirigida" : "New directed film"}</button>
-          </div>
-        </div>
-      ) : (
-        <div className="prod-grid">
-          {items.map((p) => <ProductionCard key={p.slug} p={p} projectName={projectId ? undefined : names[p.project_id || ""]} onOpen={() => open(p)} />)}
-        </div>
-      )}
-      <div style={{ marginTop: 18, maxWidth: 720 }}><RecipesCard onStarted={openSlug} /></div>
-    </>
-  );
+  return null;
 }

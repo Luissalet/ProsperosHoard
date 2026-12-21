@@ -181,7 +181,7 @@ export function CastView() {
       <div className="page-head">
         <div>
           <h1>{t("castTitle")}</h1>
-          <p>{t("castLead")}</p>
+          
         </div>
         <div className="actions">
           <label className="btn" style={{ cursor: inspecting ? "default" : "pointer" }}>

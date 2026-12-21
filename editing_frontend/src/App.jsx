@@ -1,7 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api.js";
-import { initialLang, makeT, saveLang } from "./i18n.js";
-import { Icon, Logo } from "./components/ui.jsx";
+import { initialLang, makeT } from "./i18n.js";
 import { useCopilotRefresh } from "./copilot-hooks.js";
 import Home from "./pages/Home.jsx";
 import Settings from "./pages/Settings.jsx";
@@ -12,6 +11,9 @@ const AppContext = createContext(null);
 export const useApp = () => useContext(AppContext);
 
 export const go = (path) => { window.location.hash = `#/${path}`; };
+/** Every video of the studio is in one list, whichever part made it. */
+export const videos = () => { window.location.href = "/generation/#/videos"; };
+const PAGES = new Set(["media", "motion", "templates", "new", "import", "tour"]);
 
 function useHashRoute() {
   const read = () => {
@@ -151,19 +153,20 @@ export default function App() {
     api.presets().then(setPresets).catch(fail);
   }, [fail]);
 
-  const switchLang = () => {
-    const next = lang === "es" ? "en" : "es";
-    saveLang(next);
-    setLang(next);
-  };
+  useEffect(() => {
+    const follow = (event) => setLang(event.detail.lang);
+    document.addEventListener("prospero-prefer", follow);
+    return () => document.removeEventListener("prospero-prefer", follow);
+  }, []);
 
-  const value = useMemo(() => ({ t, lang, notify, fail, presets, jobs, switchLang }), [t, lang, notify, fail, presets, jobs]); // eslint-disable-line react-hooks/exhaustive-deps
+  const value = useMemo(() => ({ t, lang, notify, fail, presets, jobs }), [t, lang, notify, fail, presets, jobs]); // eslint-disable-line react-hooks/exhaustive-deps
 
   let page;
   if (route.page === "p" && route.id) page = <Editor key={route.id} projectId={route.id} />;
-  else if (route.page === "render" && route.id) page = <Shell route={route}><RenderDetail key={route.id} id={route.id} /></Shell>;
-  else if (route.page === "settings") page = <Shell route={route}><Settings /></Shell>;
-  else page = <Shell route={route}><Home /></Shell>;
+  else if (route.page === "render" && route.id) page = <RenderDetail key={route.id} id={route.id} />;
+  else if (route.page === "settings") page = <Settings />;
+  else if (PAGES.has(route.page)) page = <Home section={route.page} id={route.id} />;
+  else { videos(); page = null; }
 
   return (
     <AppContext.Provider value={value}>
@@ -173,21 +176,3 @@ export default function App() {
   );
 }
 
-function Shell({ route, children }) {
-  const { t, lang, switchLang, jobs } = useApp();
-  return (
-    <div style={{ height: "100%", display: "flex", flexDirection: "column" }}>
-      <header className="topnav">
-        <a className="brand hoard-brand" href="#/"><img src="/studio-assets/app-icon.png" alt="" width="28" height="28" /> Prospero · Montaje</a>
-        <nav style={{ display: "flex", gap: 4 }} aria-label="Main">
-          <a className="navlink" href="#/" aria-current={route.page === "home" ? "page" : undefined}>{t("nav_projects")}</a>
-          <a className="navlink" href="#/settings" aria-current={route.page === "settings" ? "page" : undefined}>{t("nav_settings")}</a>
-        </nav>
-        <div style={{ flex: 1 }} />
-        {jobs.active.length ? <span className="chip chip-info"><span className="spinner" style={{ width: 10, height: 10 }} /> {t("jobs_n", { n: jobs.active.length })}</span> : null}
-        <button type="button" className="btn btn-sm btn-ghost" onClick={switchLang} title="Idioma / Language"><Icon name="help" size={14} />{lang === "es" ? "ES" : "EN"}</button>
-      </header>
-      <div style={{ flex: 1, minHeight: 0 }}>{children}</div>
-    </div>
-  );
-}

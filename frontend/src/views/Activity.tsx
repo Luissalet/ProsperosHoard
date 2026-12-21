@@ -15,7 +15,7 @@ export function ActivityView() {
   const items = calls.data?.items || [];
   return (
     <>
-      <div className="page-head"><div><h1>{t("activityTitle")}</h1><p>{t("activityLead")}</p></div></div>
+      <div className="page-head"><div><h1>{t("activityTitle")}</h1></div></div>
       {items.length === 0 ? <Empty icon={<Bot size={34} />} text={t("noActivity")} /> : (
         <div className="card" style={{ padding: 6 }}>
           <div className="table-scroll" tabIndex={0} role="region" aria-label={t("tableScroll")}><table className="list">

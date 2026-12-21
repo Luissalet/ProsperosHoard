@@ -69,7 +69,7 @@ RELATED_PATH = "/api/family/related"
 OPEN_SUFFIX = "/open"
 SCRIPT_PATH = "/api/family/related.js"
 #: what a session guard must let through for the element to load (the JSON routes stay behind it)
-RELATED_PUBLIC_PATHS = (SCRIPT_PATH,)
+RELATED_PUBLIC_PATHS = (SCRIPT_PATH, "/api/family/known.js")
 
 DEFAULT_LIMIT = 6
 MAX_LIMIT = 20
@@ -655,6 +655,10 @@ def install_fastapi(app: Any, *, path: str = RELATED_PATH, scope: Any = None, ex
 
     async def script_route(request: Any) -> Any:
         return Response(RELATED_JS, media_type="application/javascript", headers={"Cache-Control": "no-cache"})
+
+    # What the memory already knows about the thing goes with its related items: same rules, same panel.
+    from . import fam_known
+    fam_known.install_fastapi(app, scope=scope, script=script)
 
     routes = getattr(getattr(app, "router", None), "routes", None)
     before = len(routes) if isinstance(routes, list) else 0

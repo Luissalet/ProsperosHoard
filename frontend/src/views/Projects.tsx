@@ -78,7 +78,7 @@ export function ProjectsView({ projects, loadState, reload }: {
       <div className="page-head">
         <div>
           <h1>{t("projectsTitle")}</h1>
-          <p>{t("projectsLead")}</p>
+          
         </div>
         <div className="actions">
           <button className="btn primary" onClick={() => setCreating(true)}><FolderPlus size={16} /> {t("newProject")}</button>

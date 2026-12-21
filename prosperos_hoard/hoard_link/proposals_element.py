@@ -663,6 +663,13 @@ function langOf(node) {
   return value.toLowerCase().startsWith('es') ? 'es' : 'en';
 }
 
+const sheets = new Map();
+/** The style of a root, once and as a constructed sheet: a page whose policy takes no inline styles shows it too. */
+function dress(root, css) {
+  if (!sheets.has(css)) { const made = new CSSStyleSheet(); made.replaceSync(css); sheets.set(css, made); }
+  if (!root.adoptedStyleSheets.includes(sheets.get(css))) root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheets.get(css)];
+}
+
 const pieces = (list) => list.map((p) => (p.type === 'same' ? p.text : h(p.type, {}, p.text)));
 
 /** A value as short lines of text: what a person recognises of an item, not its JSON. */
@@ -688,8 +695,9 @@ function body(change, t) {
   if (change.op === 'insert') return h('div', { class: 'value' }, h('ins', {}, ...show(change.after)));
   if (change.op === 'delete') return h('div', { class: 'value' }, h('del', {}, ...show(change.before)));
   if (change.path.endsWith('/@after')) return h('div', { class: 'value' }, h('span', { class: 'tag' }, t.moves));
-  const before = custom ? null : lines(change.before, t).join('\n');
-  const after = custom ? null : lines(change.after, t).join('\n');
+  const own = custom && [change.before, change.after].some((v) => (custom(v, change) ?? null) !== null);
+  const before = own ? null : lines(change.before, t).join('\n');
+  const after = own ? null : lines(change.after, t).join('\n');
   if (before !== null && before && after) return h('div', { class: 'value' }, ...pieces(words(before, after)));
   return h('div', { class: 'value' }, h('del', {}, ...show(change.before)), ' ', h('ins', {}, ...show(change.after)));
 }
@@ -780,7 +788,8 @@ class Panel extends Base {
     const scroll = root.querySelector('ol')?.scrollTop ?? 0;
     const shown = s.proposals.filter((p) => p.changes.length && (p.status === 'open' || p.status === 'ready' || p.fresh));
     this.toggleAttribute('data-empty', !shown.length);
-    root.replaceChildren(h('style', {}, PANEL), ...shown.map((p) => this.one(s, p, t)));
+    dress(root, PANEL);
+    root.replaceChildren(...shown.map((p) => this.one(s, p, t)));
     if (scroll) root.querySelector('ol').scrollTop = scroll;
     if (focus) root.querySelector(`[data-key="${CSS.escape(focus)}"]`)?.focus();
     if (this.was !== s.current && s.current) root.querySelector('li[aria-current="true"]')?.scrollIntoView({ block: 'nearest' });
@@ -871,7 +880,8 @@ class Inline extends Base {
         h('span', { class: 'acts' }, buttons(s, change, t, { small: true })));
     }
     this.toggleAttribute('data-marked', list.some((p) => p.change));
-    this.shadowRoot.replaceChildren(h('style', {}, INLINE), h('span', { class: 'text' }, ...out));
+    dress(this.shadowRoot, INLINE);
+    this.shadowRoot.replaceChildren(h('span', { class: 'text' }, ...out));
     if (this.was !== s.current) this.shadowRoot.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' });
     this.was = s.current;
   }
@@ -881,7 +891,6 @@ class Inline extends Base {
 // marks beside elements that are not ours
 // ---------------------------------------------------------------------------------------------------------------------
 
-const MARK_ID = 'hoard-proposal-marks';
 const MARKS = `
 [data-proposal-mark]{outline:1px dashed var(--hoard-accent,currentColor)!important;outline-offset:2px}
 [data-proposal-mark="stale"]{outline-style:dotted!important}
@@ -912,7 +921,7 @@ const thingOf = (el, uri) => el.closest('[data-proposal-uri]')?.getAttribute('da
 class Watch {
   constructor(root, { uri, endpoint = DEFAULT_ENDPOINT, lang = '' }) {
     this.root = root; this.lang = lang; this.store = store(uri, { endpoint }); this.marked = new Set();
-    if (!document.getElementById(MARK_ID)) { const st = h('style', { id: MARK_ID }, MARKS); document.head.append(st); }
+    dress(document, MARKS);
     this.host = h('div', { 'data-hoard-links': 'off' });
     this.host.attachShadow({ mode: 'open' });
     document.body.append(this.host);
@@ -996,7 +1005,8 @@ class Watch {
     if (!this.at) { this.host.shadowRoot.replaceChildren(); return; }
     const t = TEXT[this.lang || langOf(this.at)];
     const more = this.of(this.at).filter((c) => c.id !== change.id).length;
-    this.host.shadowRoot.replaceChildren(h('style', {}, NOTE), h('div', { class: 'note', role: 'group', 'aria-label': t.title },
+    dress(this.host.shadowRoot, NOTE);
+    this.host.shadowRoot.replaceChildren(h('div', { class: 'note', role: 'group', 'aria-label': t.title },
       h('div', { class: 'where' }, change.label || change.path, change.op === 'insert' ? `. ${t.newItem}` : change.op === 'delete' ? `. ${t.gone}` : ''),
       body(change, t),
       change.status === 'stale' ? h('p', { class: 'why' }, t.why[change.stale_reason] ?? t.stale) : null,

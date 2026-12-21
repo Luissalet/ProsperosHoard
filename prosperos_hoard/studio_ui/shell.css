@@ -1,0 +1,54 @@
+/* The frame around every page of the studio. Components come from house.css (the family's look). */
+html { height: 100%; --hoard-tono: oklch(.74 .08 350); }
+body.pr {
+  position: fixed; inset: 0; margin: 0; display: grid; isolation: isolate; overflow: hidden; background: var(--hoard-fondo);
+  grid-template: "b b" 40px "l c" minmax(0, 1fr) "e e" 26px / 204px minmax(0, 1fr);
+}
+body.pr[data-side="closed"] { grid-template-columns: 0 minmax(0, 1fr); }
+body.pr[data-side="closed"] > .pr-side { display: none; }
+body.pr > .pr-bar { grid-area: b; display: flex; align-items: center; gap: 4px; padding: 0 8px 0 6px; border-bottom: 1px solid var(--hoard-linea); position: relative; z-index: 50; }
+body.pr > .pr-side { grid-area: l; border-right: 1px solid var(--hoard-linea); overflow: auto; padding: 8px 6px; scrollbar-width: thin; scrollbar-color: var(--hoard-tecla-alta) transparent; }
+body.pr > .pr-root { grid-area: c; position: relative; min-width: 0; min-height: 0; height: auto; overflow: hidden; background: var(--hoard-base); }
+body.pr > .pr-foot { grid-area: e; display: flex; align-items: center; gap: 14px; padding: 0 13px; font-size: var(--hoard-f0); color: var(--hoard-tinta-2); border-top: 1px solid var(--hoard-linea); position: relative; z-index: 45; }
+.pr-bar svg, .pr-jobs svg { width: 16px; height: 16px; }
+.pr-name { display: flex; align-items: center; gap: 7px; padding: 0 8px; height: 28px; font-weight: 600; color: var(--hoard-tinta); text-decoration: none; border-radius: var(--hoard-r2); }
+.pr-name:hover { background: var(--hoard-pasar); }
+.pr-crumb { display: flex; align-items: center; gap: 4px; min-width: 0; flex: 1 1 0; color: var(--hoard-tinta-2); white-space: nowrap; }
+.pr-crumb > * { overflow: hidden; text-overflow: ellipsis; }
+.pr-crumb a { color: inherit; text-decoration: none; padding: 4px 6px; border-radius: var(--hoard-r2); }
+.pr-crumb a:hover { background: var(--hoard-pasar); color: var(--hoard-tinta); }
+.pr-crumb a + span::before { content: "/"; margin-right: 8px; color: var(--hoard-tinta-3); }
+.pr-crumb span { color: var(--hoard-tinta); }
+.pr-find.h-campo { display: flex; align-items: center; gap: 8px; width: 300px; flex: 0 1 300px; text-align: left; color: var(--hoard-tinta-2); cursor: pointer; }
+.pr-find span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pr-slot { display: flex; align-items: center; gap: 8px; position: relative; min-width: 0; }
+.pr-bar > .pr-slot { flex: 1 1 0; justify-content: flex-end; }
+.pr-end { margin-left: auto; }
+.pr-side .h-fila { height: 26px; text-decoration: none; }
+.pr-group { padding: 12px 8px 4px; font-size: var(--hoard-f0); color: var(--hoard-tinta-3); }
+.pr-pick.h-sel { margin: 10px 0 4px; height: 28px; font-weight: 500; }
+.pr-status { display: flex; align-items: center; gap: 8px; height: 22px; padding: 0 6px; margin-left: -6px; border: 0; border-radius: var(--hoard-r1); background: none; color: inherit; font: inherit; cursor: pointer; }
+.pr-status:hover { background: var(--hoard-pasar); color: var(--hoard-tinta); }
+.pr-status .h-prog { width: 72px; }
+.pr-status span { max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pr-jobs { position: absolute; left: -6px; bottom: 26px; width: 340px; max-height: 60vh; overflow: auto; padding: 6px; border-radius: var(--hoard-r3); font-size: var(--hoard-f2); z-index: 60; }
+.pr-jobs[hidden] { display: none; }
+.pr-job { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; padding: 4px 4px 8px 8px; }
+.pr-job a { color: var(--hoard-tinta); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pr-job a:hover { text-decoration: underline; }
+.pr-job .h-prog { flex: 1 0 100%; }
+#pr-asleep { position: fixed; left: 50%; bottom: 40px; transform: translateX(-50%); z-index: 95; }
+.pr-page { height: 100%; overflow: auto; padding: 16px 20px 32px; }
+/* The assistant opens from the bar: nothing floats over the work */
+body.pr :is(.hoard-copilot-toggle, .prospero-copilot-toggle) { display: none; }
+body.pr { --hoard-copilot-bottom: -14px; --hoard-copilot-right: 0px; }
+@media (max-width: 760px) {
+  body.pr { grid-template: "b" 48px "c" minmax(0, 1fr) / minmax(0, 1fr); }
+  body.pr > .pr-foot { display: none; }
+  body.pr[data-side="open"] > .pr-side { grid-area: c; z-index: 60; border: 0; background: var(--hoard-base); }
+  .pr-side .h-fila { height: 44px; }
+  .pr-find.h-campo { flex: none; width: 40px; padding: 0; justify-content: center; }
+  .pr-find span, .pr-find kbd { display: none; }
+  .pr-bar > .pr-slot, .pr-name { display: none; }
+}
+@media (min-width: 2200px) { body.pr { grid-template-columns: 224px minmax(0, 1fr); } }

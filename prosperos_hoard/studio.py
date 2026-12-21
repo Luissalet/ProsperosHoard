@@ -368,6 +368,10 @@ class Studio:
             return await self.json(send, await self.host_tool(name, body))
         if path in ('/api/agent/tools', '/api/studio/catalog') and method == 'GET':
             return await self.json(send, {'app': 'prospero', 'tools': sum(self.catalogs.values(), [])})
+        if path == '/api/studio/now' and method == 'GET':
+            from urllib.parse import parse_qs
+            project = parse_qs(scope.get('query_string', b'').decode('latin-1')).get('project', [''])[0]
+            return await self.json(send, await self.now(project))
         if path == '/api/studio/modules' and method == 'GET':
             return await self.json(send, {'modules': [m.status() for m in self.modules.values()]})
         if path.startswith('/api/studio/modules/') and method == 'PUT':
@@ -481,7 +485,7 @@ class Studio:
         if path == '/' or path.startswith('/studio-assets/'):
             filename = 'ui.html' if path == '/' else path.removeprefix('/studio-assets/')
             font = filename.startswith('fonts/') and len(Path(filename).parts) == 2 and Path(filename).suffix in {'.woff2','.txt'}
-            if filename not in {'ui.html', 'studio.js', 'studio.css', 'native.js', 'off.js', 'family.js', 'family.css', 'app-icon.png'} and not font:
+            if filename not in {'ui.html', 'studio.js', 'studio.css', 'shell.js', 'shell.css', 'native.js', 'family.js', 'family.css', 'app-icon.png'} and not font:
                 return await self.json(send, {'error': 'not_found'}, 404)
             file = app_icon() if filename == 'app-icon.png' else Path(__file__).with_name('studio_ui') / filename
             from mimetypes import guess_type
@@ -493,6 +497,43 @@ class Studio:
             return await send({'type': 'http.response.body', 'body': body})
         # Old generation paths remain callable when generation is explicitly ON.
         return await self.native('generation', scope, receive, send, path)
+
+    async def now(self, project=''):
+        """What the frame of every page shows: modules, work in progress in both and what waits for a decision. It starts nothing."""
+        from .family_materials import Library
+        jobs = []
+        if self.modules['generation'].phase == 'on':
+            async with self.modules['generation'].use() as (app, _):
+                rows = await asyncio.to_thread(lambda: app.state.store.list_jobs(state='active', limit=20)['items'])
+            for row in rows:
+                params = row.get('params') or {}
+                slug = params.get('slug')
+                jobs.append({'module': 'generation', 'id': row['id'], 'state': 'running' if row['state'] == 'running' else 'waiting',
+                             'progress': row.get('progress') or 0, 'kind': row['type'],
+                             'label': str(params.get('name') or params.get('title') or slug or params.get('prompt') or row['type'].replace('_', ' '))[:80],
+                             'url': f'/generation/#/productions/{slug}' if slug else '/generation/#/jobs'})
+        if self.modules['editing'].phase == 'on':
+            async with self.modules['editing'].use() as (app, _):
+                rows = await asyncio.to_thread(lambda: app.state.services.jobs.list(state='active'))
+            for row in rows[:20]:
+                jobs.append({'module': 'editing', 'id': row['id'], 'state': 'running' if row['state'] == 'running' else 'waiting',
+                             'progress': row.get('progress') or 0, 'kind': row['kind'], 'label': (row.get('label') or row['kind'])[:80],
+                             'url': f"/editing/#/p/{row['project_id']}" if row.get('project_id') else '/generation/#/jobs'})
+
+        def counted():
+            library, counts = Library(self.root), {}
+            if project:
+                for key, table, extra in (('library', 'assets', ''), ('cast', 'characters', ' AND deleted_at IS NULL'), ('boards', 'boards', ''),
+                                          ('timeline', 'timelines', ''), ('spaces', 'spaces', ' AND deleted_at IS NULL')):
+                    rows = library.rows('generation', f'SELECT COUNT(*) n FROM {table} WHERE project_id=?{extra}', (project,))
+                    counts[key] = rows[0]['n'] if rows else 0
+                counts['video'] = sum(1 for state in library.states().values() if state.get('project_id') == project)
+            waiting = 0
+            if (self.root / 'proposals.db').is_file():
+                waiting = sum(p['counts']['pending'] for p in self.proposals.list(status=('open', 'ready'), limit=200)['proposals'])
+            return counts, waiting
+        counts, waiting = await asyncio.to_thread(counted)
+        return {'modules': [m.status() for m in self.modules.values()], 'jobs': jobs, 'counts': counts, 'proposals': waiting}
 
     async def object_catalog(self):
         result = {'generation': [], 'editing': []}

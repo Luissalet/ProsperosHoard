@@ -1,0 +1,26 @@
+.videos { height: 100%; display: flex; flex-direction: column; min-height: 0; }
+.videos-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 372px; }
+.videos .find { position: relative; width: 220px; }
+.videos .find svg { position: absolute; left: 9px; top: 50%; transform: translateY(-50%); color: var(--hoard-tinta-3); }
+.videos .find input { padding-left: 28px; }
+.videos td:nth-child(1) { padding: 3px 0 3px 10px; }
+.videos td b { font-weight: 500; }
+.videos td:not(:nth-child(2)) { color: var(--hoard-tinta-2); }
+.videos .h-tabla td { height: 40px; }
+.videos .h-tabla td:nth-child(2) { max-width: 320px; }
+.videos .frame { display: block; width: 60px; height: 34px; border-radius: 2px; background: var(--hoard-pozo); overflow: hidden; }
+.videos .frame img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.videos-side { border-left: 1px solid var(--hoard-linea); display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.videos-side .h-panel-cab { height: 44px; font-size: var(--hoard-f3); }
+.videos-side .h-panel-cab > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.videos-side .h-rueda { padding: 0 12px 16px; }
+.videos-side hoard-preview { display: block; height: 300px; margin-bottom: 12px; }
+.videos-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--hoard-linea); }
+@media (max-width: 1100px) { .videos-body { grid-template-columns: minmax(0, 1fr) 300px; } .videos th:nth-child(4), .videos td:nth-child(4) { display: none; } }
+@media (max-width: 760px) {
+  .videos-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+  .videos .h-herr { flex-wrap: wrap; padding-block: 6px; } .videos .find { flex: 1 1 140px; } .videos .h-herr > .h-crece { display: none; }
+  .videos .h-tabla :is(th, td):is(:nth-child(3), :nth-child(4), :nth-child(5), :nth-child(6), :nth-child(8)) { display: none; }
+  .videos .h-tabla td { white-space: normal; height: 48px; }
+  .videos-side { border: 0; border-top: 1px solid var(--hoard-linea); } .videos-side .h-rueda { display: none; }
+}

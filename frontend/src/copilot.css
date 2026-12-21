@@ -1,10 +1,10 @@
 .prospero-copilot-toggle { position: fixed; right: 20px; bottom: 20px; z-index: 40; display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 1px solid rgba(127,127,127,.45); border-radius: 50%; background: #1f1b2e; color: #e06c75; box-shadow: 0 6px 18px rgba(0,0,0,.35); cursor: pointer; }
 .prospero-copilot-toggle img { width: 28px; height: 28px; pointer-events: none; }
 .prospero-copilot-toggle:focus-visible { outline: 2px solid #e06c75; outline-offset: 2px; }
-.prospero-copilot { position: fixed; top: 16px; right: 16px; bottom: 64px; width: min(420px, calc(100vw - 32px)); z-index: 40; display: flex; flex-direction: column; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 12px; }
+.prospero-copilot { position: fixed; top: 48px; right: 8px; bottom: 34px; width: min(420px, calc(100vw - 32px)); z-index: 40; display: flex; flex-direction: column; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 7px; }
 .prospero-copilot header { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px; }
 .prospero-copilot-content { flex: 1; min-height: 0; }
-.prospero-copilot faustus-chat { border: 0; border-radius: 0 0 12px 12px; height: 100%; }
-@media (max-width: 600px) { .prospero-copilot { top: 8px; right: 8px; bottom: 58px; width: calc(100vw - 16px); } }
+.prospero-copilot faustus-chat { border: 0; border-radius: 0 0 7px 7px; height: 100%; }
+@media (max-width: 600px) { .prospero-copilot { top: 56px; right: 8px; bottom: 8px; width: calc(100vw - 16px); } }
 @media (min-width: 1000px) { .overlay.prospero-copilot-viewer { padding-right: 440px; } }
 

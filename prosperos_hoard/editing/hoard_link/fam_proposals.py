@@ -379,6 +379,8 @@ class Kind:
     label: Optional[Callable[[Any, str], str]] = None
     url: Optional[Callable[[str, str], str]] = None
     whole: bool = False
+    split: Optional[Callable[[str, str, str], Optional[Iterable[Mapping[str, Any]]]]] = None
+    needs: Optional[Callable[[Mapping[str, Any], Sequence[Mapping[str, Any]]], Iterable[str]]] = None
 
 
 def _uri(app: str, kind: str, ident: Any) -> str:
@@ -435,9 +437,15 @@ class Proposals:
     def kind(self, name: str, *, load: Callable[[Any, str], Any], apply: Callable[[Any, Ref, Any], Any],
              read: Optional[Callable[[Any, Ref], Any]] = None, title: Optional[Callable[[Any, str], str]] = None,
              label: Optional[Callable[[Any, str], str]] = None, url: Optional[Callable[[str, str], str]] = None,
-             whole: bool = False) -> None:
-        """Declare a type of thing. ``whole=True``: ``apply`` also creates and deletes the thing itself (empty path)."""
-        self.kinds[name] = Kind(name, load, apply, read, title, label, url, whole)
+             whole: bool = False, split: Optional[Callable[[str, str, str], Optional[Iterable[Mapping[str, Any]]]]] = None,
+             needs: Optional[Callable[[Mapping[str, Any], Sequence[Mapping[str, Any]]], Iterable[str]]] = None) -> None:
+        """Declare a type of thing. ``whole=True``: ``apply`` also creates and deletes the thing itself (empty path).
+
+        ``split(path, before, after)`` cuts a changed text its own way (by element in a page, by paragraph in a chapter): it
+        yields ``{"start", "end", "after"[, "label", "reason"]}`` over ``before``, in order and without overlaps, or None to
+        leave it to the usual cut by sentences. ``needs(change, waiting)`` names the ids of other waiting changes this one
+        cannot do without (a style that a new element uses): keeping it keeps them too."""
+        self.kinds[name] = Kind(name, load, apply, read, title, label, url, whole, split, needs)
 
     def tools(self, tools: Union[Sequence[Any], Mapping[str, Any]] = (), *, call: Optional[Callable[[Any, str, dict], Any]] = None,
               rehearse: Union[Iterable[str], Callable[[str], bool]] = (), covers: Optional[Iterable[str]] = None,
@@ -657,14 +665,24 @@ class Proposals:
             depends = [self._resolve_dep(d, refs, current) for d in item.get("depends_on") or []]
             stored = []
             for change in made:
-                change["depends_on"] = [*depends, *(d for d in _implied(change, current) if d not in depends)]
-                change["reason"] = str(item.get("reason") or "")
+                change["depends_on"] = [*depends, *(d for d in self._needed(change, [*current, *stored]) if d not in depends)]
+                change["reason"] = str(item.get("reason") or change.get("reason") or "")
                 self._replace_same(change, current, docs)
                 stored.append(self._insert(pid, change))
             if item.get("ref"):
                 refs[str(item["ref"])] = [c["id"] for c in stored]
             added += stored
         return added, skipped
+
+    def _needed(self, change: Mapping[str, Any], current: Sequence[dict[str, Any]]) -> list[str]:
+        """What a new change cannot do without: what its place says and what its app adds."""
+        out = _implied(change, current)
+        extra = self._kind_of(str(change["uri"]))[0].needs
+        if extra is not None:
+            waiting = [c for c in current if c["status"] in (PENDING, STALE) and c["uri"] == change["uri"]]
+            known = {c["id"] for c in waiting}
+            out += [i for i in extra(change, waiting) or () if i in known and i not in out]
+        return out
 
     @staticmethod
     def _resolve_dep(dep: Any, refs: Mapping[str, list[str]], current: Sequence[dict[str, Any]]) -> str:
@@ -730,7 +748,7 @@ class Proposals:
             return self._passage(base, now, after, item)
         if same(now, after):
             return []
-        return [{**base, **step} for step in _set_steps(now, after, item.get("split") is not False)]
+        return [{**base, **step} for step in _set_steps(now, after, item.get("split") is not False, self._kind_of(uri)[0].split, path)]
 
     def _names(self, uri: str) -> tuple[str, str]:
         kind, ident = self._kind_of(uri)
@@ -1480,7 +1498,7 @@ class Proposals:
                 elif before is MISSING and (step["op"] == "insert" or not parts):
                     new = [{"op": "insert", "after": value, "position": step.get("position")}]
                 else:
-                    new = _set_steps(before, value, True)
+                    new = _set_steps(before, value, True, self._kind_of(uri)[0].split, path)
                 for c in same_place:
                     twin = next((s for s in new if c["path"] == path and c["op"] == s["op"] and same(c["after"], s.get("after"))
                                  and same(c["before"], s.get("before")) and _quote_of(c) == _quote_of(s)), None)
@@ -1492,8 +1510,9 @@ class Proposals:
                 current = self._changes(pid)
                 for one in new:
                     change = {"uri": uri, "path": path, "label": label, "reason": reason, **one}
-                    change["depends_on"] = _implied(change, current)
+                    change["depends_on"] = self._needed(change, current)
                     touched.append(self._insert(pid, change))
+                    current.append(touched[-1])
         return list({c["id"]: c for c in touched}.values())
 
     # ------------------------------------------------------------------ the common tools
@@ -1558,8 +1577,13 @@ def _quote_of(change: Mapping[str, Any]) -> Any:
     return (anchor.get("quote"), anchor.get("prefix")) if anchor else None
 
 
-def _set_steps(before: Any, after: Any, split: bool) -> list[dict[str, Any]]:
-    """One change for a value, or one per passage for a long text."""
+def _set_steps(before: Any, after: Any, split: bool, cut: Optional[Callable[..., Any]] = None, path: str = "") -> list[dict[str, Any]]:
+    """One change for a value, or one per passage for a long text (cut by the app when it knows better)."""
+    if split and cut is not None and isinstance(before, str) and isinstance(after, str):
+        found = cut(path, before, after)
+        if found is not None:
+            return [{"op": "set", "anchor": make_anchor(before, int(s["start"]), int(s["end"])), "before": before[int(s["start"]):int(s["end"])],
+                     "after": str(s["after"]), **{k: str(s[k]) for k in ("label", "reason") if s.get(k)}} for s in found]
     if split and isinstance(before, str) and isinstance(after, str) and before.strip() and after.strip() \
             and (len(before) >= SPLIT_FROM or "\n" in before.strip()):
         steps = text_steps(before, after)

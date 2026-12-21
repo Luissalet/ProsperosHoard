@@ -192,10 +192,14 @@ def provider(root: Path) -> tuple[Callable, Callable, Callable]:
             from .productions import display_name
 
             cut, lines = lib.cut(state), script_lines(state)
+            spec = state.get("spec") or {}
+            form = "explainer" if spec.get("explainer") else "film" if isinstance(spec.get("director"), dict) else "short" if state.get("kind") == "short" else "video"
             out.append(fm.thing(
                 "production", slug, display_name(state), updated=state.get("updated_at"), created=state.get("created_at"),
                 summary=", ".join(x for x in (plural(len(lines), "plano", "planos") if lines else "", clock(cut["duration_s"]) if cut else "",
                                               STATUS.get(state.get("status"), "")) if x),
+                form=form, shots=len(lines), seconds=cut["duration_s"] if cut else None, status=state.get("status"),
+                cover=bool(cut or (state.get("done") or {}).get("visuals") or (state.get("done") or {}).get("frames")),
                 project=_project(owner), formats=[*(["video/mp4"] if cut else []), "text/markdown", *(["text/srt"] if _timed(lines) else []),
                                                   *(["image/jpeg"] if cut or lib.stills(state) else [])]))
         where, args = ("AND id=?", (q.id,)) if q.id else ("", ())
@@ -206,6 +210,7 @@ def provider(root: Path) -> tuple[Callable, Callable, Callable]:
                 "production", row["id"], row["name"], updated=_when(row["updated_ts"]), created=_when(row["created_ts"]),
                 revision="r-" + hashlib.sha256(row["doc"].encode()).hexdigest()[:16],
                 summary=f"{plural(len(shots), 'clip', 'clips')}, {clock(_duration(doc) / 1000)}" if shots or texts else "montaje vacío",
+                form="montage", shots=len(shots), seconds=_duration(doc) / 1000, status=None, cover=bool(shots),
                 formats=[*(["video/mp4"] if render else []), *(["text/srt", "text/markdown"] if texts else []), *(["image/jpeg"] if shots else [])]))
         return out
 
@@ -498,5 +503,15 @@ def _brief(lib: Library, project: dict[str, Any]) -> str:
 
 
 def install(app, root: Path):
+    from fastapi.responses import FileResponse, Response
+
     things, preview, material = provider(root)
+
+    @app.get("/api/family/thumb", include_in_schema=False)
+    def thumb(uri: str):
+        """The small picture of a video, for a list."""
+        ref = fm.parse_uri(uri)
+        found = material(ref, "image/jpeg") if ref and ref.app == "prospero" and ref.kind == "production" else None
+        return FileResponse(found["path"], headers={"Cache-Control": "private, max-age=60"}) if found else Response(status_code=404)
+
     return fm.install_fastapi(app, "prospero", things=things, preview=preview, material=material)

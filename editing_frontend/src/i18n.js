@@ -38,7 +38,7 @@ const es = {
   issues_n_1: "1 aviso", issues_n: "{n} avisos",
   // home
   new_project: "Nuevo proyecto", project_default_name: "Proyecto sin título", canvas: "Formato del lienzo", new_project_media: "Medios para empezar (opcional, en orden)",
-  projects_empty: "Todavía no hay proyectos.", n_clips: "{n} clips", n_clips_1: "1 clip", no_inline_play: "Este navegador no puede reproducir el archivo aquí: ábrelo desde la carpeta.", media_library: "Biblioteca de medios", import_media: "Importar medios…",
+  projects_empty: "Todavía no hay proyectos.", n_clips: "{n} clips", n_clips_1: "1 clip", n_media: "{n} archivos", n_media_1: "1 archivo", no_inline_play: "Este navegador no puede reproducir el archivo aquí: ábrelo desde la carpeta.", media_library: "Biblioteca de medios", import_media: "Importar medios…",
   upload_files: "Subir archivos", upload: "Subir", media_empty: "No hay medios. Importa archivos por su ruta o arrástralos aquí.", media_empty_short: "No hay medios en la biblioteca.",
   media_preparing: "Preparando", media_failed: "Error", media_missing: "No está el archivo", media_force_delete: "¿Quitarlo de la biblioteca de todos modos?",
   kind_audio: "Audio", kind_video: "Vídeo", kind_image: "Imagen", drop_files: "Suelta los archivos para subirlos",
@@ -281,7 +281,7 @@ const en = {
   job_queued: "Queued", job_running: "Running", job_done: "Done", job_failed: "Failed", job_canceled: "Canceled",
   issues_n_1: "1 warning", issues_n: "{n} warnings",
   new_project: "New project", project_default_name: "Untitled project", canvas: "Canvas format", new_project_media: "Media to start with (optional, in order)",
-  projects_empty: "There are no projects yet.", n_clips: "{n} clips", n_clips_1: "1 clip", no_inline_play: "This browser cannot play the file here: open it from the folder.", media_library: "Media library", import_media: "Import media…",
+  projects_empty: "There are no projects yet.", n_clips: "{n} clips", n_clips_1: "1 clip", n_media: "{n} files", n_media_1: "1 file", no_inline_play: "This browser cannot play the file here: open it from the folder.", media_library: "Media library", import_media: "Import media…",
   upload_files: "Upload files", upload: "Upload", media_empty: "No media. Import files by path or drop them here.", media_empty_short: "The library is empty.",
   media_preparing: "Preparing", media_failed: "Error", media_missing: "File missing", media_force_delete: "Remove it from the library anyway?",
   kind_audio: "Audio", kind_video: "Video", kind_image: "Image", drop_files: "Drop the files to upload them",
@@ -489,24 +489,8 @@ export function makeT(lang) {
   };
 }
 
-const KEY = "lumiere-lang";
-
 export function initialLang() {
-  try {
-    const saved = localStorage.getItem(KEY);
-    if (saved === "es" || saved === "en") return saved;
-  } catch {
-    // storage may be blocked; English is the default
-  }
-  return "en";
-}
-
-export function saveLang(lang) {
-  try {
-    localStorage.setItem(KEY, lang);
-  } catch {
-    // storage may be blocked
-  }
+  return document.documentElement.lang === "en" ? "en" : "es";
 }
 
 export const DICTS = DICT;

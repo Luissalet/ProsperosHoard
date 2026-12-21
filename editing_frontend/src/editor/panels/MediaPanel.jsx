@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useState } from "react";
-import DeliveryTour from "../../components/DeliveryTour.jsx";
 import { api } from "../../api.js";
 import { useApp } from "../../App.jsx";
 import { Bar, Icon, Seg, Spinner } from "../../components/ui.jsx";
@@ -96,7 +95,6 @@ export default function MediaPanel() {
             </div>
           )}
           <div className="muted" style={{ fontSize: 11.5, marginTop: 14 }}>{t("media_tip")}</div>
-          <DeliveryTour media={media} />
           <ProjectsAsClips />
         </div>
       </DropUpload>

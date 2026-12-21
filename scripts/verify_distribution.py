@@ -45,7 +45,7 @@ def main():
             assert (target / relative).read_bytes() == content
         for required in ['prosperos_hoard/studio_catalog.json', 'prosperos_hoard/studio_mcp_catalog.json',
             'prosperos_hoard/hoard_link/_data/family-services.json', 'prosperos_hoard/editing/hoard_link/_data/family-services.json',
-            'prosperos_hoard/fonts/Inter/Inter.ttf', 'prosperos_hoard/studio_ui/fonts/cinzel-LICENSE.txt',
+            'prosperos_hoard/fonts/Inter/Inter.ttf', 'prosperos_hoard/hoard_link/ui/fonts/OFL.txt',
             'prosperos_hoard/editing/static/index.html', 'prosperos_hoard/resources/generation-ui/index.html']:
             assert required in members, required
     cold_events = []

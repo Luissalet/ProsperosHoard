@@ -1122,7 +1122,7 @@ export function VoiceView() {
   return (
     <>
       <div className="page-head">
-        <div><h1><Mic2 size={20} /> {t("voiceTitle")}</h1><p>{t("voiceLead")}</p></div>
+        <div><h1><Mic2 size={20} /> {t("voiceTitle")}</h1></div>
         <div className="actions">
           <div className="segmented">
             <button className={tab === "engines" ? "on" : ""} onClick={() => setTab("engines")}>{t("voiceTabEngines")}</button>

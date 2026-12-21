@@ -53,7 +53,7 @@ export function BoardsView() {
   return (
     <>
       <div className="page-head">
-        <div><h1>{t("boardsTitle")}</h1><p>{t("noBoards")}</p></div>
+        <div><h1>{t("boardsTitle")}</h1></div>
         <div className="actions">
           <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t("name")} onKeyDown={(e) => e.key === "Enter" && create()} />
           <select value={kind} onChange={(e) => setKind(e.target.value)}>{KINDS.map(([k, key]) => <option key={k} value={k}>{t(key)}</option>)}</select>

@@ -6,7 +6,7 @@ from fastapi import FastAPI
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 
 from ..family_items import SCOPE, address
-from ..hoard_link import fam_open, fam_related
+from ..hoard_link import fam_known, fam_open, fam_related
 from ..hoard_link.related_element import RELATED_JS
 from .. import __version__
 from ..hoard_link.copilot import install_copilot
@@ -15,10 +15,13 @@ from ..hoard_link.copilot import install_copilot
 def create_app(root, lookup=None):
     app = FastAPI(title="Prospero's Hoard", version=__version__, docs_url=None, redoc_url=None)
     fam_open.install_fastapi(app)
+    fam_known.install_fastapi(app, scope=SCOPE)
     if lookup is not None:
         install_navigation(app, lookup)
     from .. import family_materials
+    from ..hoard_link import fam_gestures
     family_materials.install(app, root)
+    fam_gestures.install_fastapi(app, app_id="prospero", name="Prospero", root=__file__)
     install_copilot(app, 'prospero', str(root), app_name="Prospero's Hoard", inject=False)
     return app
 
