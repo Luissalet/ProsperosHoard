@@ -15,7 +15,7 @@ from typing import Any
 
 from .studio_projects import Projects
 from .compat_mcp import LINK_HEALTH
-from .studio_contract import NAMES as HOST_TOOLS
+from .studio_contract import NAMES as HOST_TOOLS, PROPOSALS
 from .cancellation import join_tasks
 from .resources import generation_ui, app_icon
 from .voice_provider import CALLER as VOICE_CALLER, origin as voice_origin
@@ -23,6 +23,7 @@ from .voice_provider import CALLER as VOICE_CALLER, origin as voice_origin
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG_PATH = Path(__file__).with_name('studio_catalog.json')
 MODULE_DRAIN_TIMEOUT_S = 10.0
+PROPOSAL_TOOLS = frozenset(tool['name'] for tool in PROPOSALS)
 
 
 class ModuleDrainTimeout(TimeoutError):
@@ -232,10 +233,22 @@ class Studio:
                 return native
             self.modules['generation'].factory = owned_generation
         self.catalogs = catalog()
+        self._proposals = None
         self.copilot = None
         self.tools = {entry['name']: name for name, entries in self.catalogs.items() for entry in entries}
         if len(self.tools) != sum(map(len, self.catalogs.values())):
             raise ValueError('Native tool names collide; an explicit alias is required.')
+
+    @property
+    def proposals(self):
+        if self._proposals is None:
+            from .studio_proposals import build
+            self._proposals = build(self)
+        return self._proposals[0]
+
+    @property
+    def branch(self):
+        return self.proposals and self._proposals[1]
 
     def token(self):
         self.root.mkdir(parents=True, exist_ok=True)
@@ -249,6 +262,8 @@ class Studio:
 
     async def close(self):
         await asyncio.gather(*(module.set(False) for module in (*self.modules.values(), self.voice)))
+        if self._proposals is not None:
+            await asyncio.to_thread(self.proposals.close)
 
     async def __call__(self, scope, receive, send):
         if scope['type'] == 'lifespan':
@@ -341,7 +356,9 @@ class Studio:
         if path.startswith(('/api/copilot/', '/api/family/', '/family/')):
             if self.copilot is None:
                 from .studio_ui.api import create_app as family_app
+                from .studio_proposals import install as install_proposals
                 self.copilot = family_app(self.root, self.family_item)
+                install_proposals(self.copilot, self.proposals, self.branch)
             return await self.copilot(scope, receive, send)
         if path == '/api/studio/objects' and method == 'GET':
             return await self.json(send, await self.object_catalog())
@@ -417,9 +434,13 @@ class Studio:
                 return await self.native('generation', scope, replay, send, voice_path)
             if name in HOST_TOOLS:
                 return await self.host_call(name, body, scope, send)
+            if name in PROPOSAL_TOOLS:
+                return await self.proposal_call(name, body, scope, send)
             module = self.tools.get(name)
             if not module:
                 return await self.json(send, {'error': 'unknown_tool'}, 404)
+            if await self.propose(name, module, body, scope, send):
+                return None
             self.token()
             await self.modules[module].wake()
             # Native routers retain schemas, reasons, journal and per-agent token semantics.
@@ -434,6 +455,19 @@ class Studio:
                         [(b'authorization', ('Bearer '+native_token).encode())])
             scope, replay = self.json_request(scope, receive, body)
             return await self.native(module, scope, replay, send, '/api/agent/call')
+        if direct_tool in self.tools and method == 'POST' and self.tools[direct_tool] == 'generation':
+            headers = dict(scope.get('headers', []))
+            if headers.get(b'x-hoard-mode') or headers.get(b'x-hoard-proposal') or (
+                    headers.get(b'x-agent-session') and (self.root / 'proposals.db').is_file()):
+                # The route of one tool, as the MCP bridge calls it: its arguments come split in address and body.
+                from urllib.parse import parse_qsl
+                body = await self.body(receive)
+                scope, receive = self.json_request(scope, receive, body)
+                query = dict(parse_qsl(scope.get('query_string', b'').decode('latin-1')))
+                call = {'arguments': {**query, **(body if isinstance(body, dict) else {})}, 'reason': 'Propuesto por el agente'}
+                call['reason'] = str(call['arguments'].pop('reason', '') or headers.get(b'x-agent-reason', b'').decode('latin-1') or call['reason'])
+                if await self.propose(direct_tool, 'generation', call, scope, send):
+                    return None
         for module in self.modules:
             prefix = '/' + module
             if path == prefix or path.startswith(prefix + '/'):
@@ -495,6 +529,70 @@ class Studio:
             return True, None
         access = lookup_agent_token(self.root, bearer_of(given))
         return bool(access), access
+
+    @staticmethod
+    def caller(headers, body, access):
+        """Who calls and in which session, as every router of the family reads it."""
+        from .hoard_link.agent_journal import clean_identity
+
+        def header(key):
+            return headers.get(key, b'').decode('latin-1')
+        agent = (access or {}).get('agent') or clean_identity(header(b'x-agent-id')) or clean_identity(body.get('agent')) or clean_identity(body.get('caller'))
+        session = clean_identity(header(b'x-agent-session'), 120) or clean_identity(body.get('session'), 120)
+        return agent or '', session or '', header
+
+    async def proposal_call(self, name, body, scope, send):
+        from .hoard_link.agentkit import AppError
+        authorized, access = self.bridge_access(scope)
+        if not authorized:
+            return await self.json(send, {'error':'Invalid MCP token.','code':'unauthorized'}, 401)
+        profile = (access or {}).get('profile', 'all')
+        if profile == 'read_only' and not name.endswith(('_list', '_get')) or profile == 'drafts' and name in ('proposal_decide', 'proposal_undo'):
+            return await self.json(send, {'error':'Token profile does not allow this operation.','code':'profile_forbidden'}, 403)
+        agent, session, _ = self.caller(dict(scope.get('headers', [])), body, access)
+        self.branch.loop = asyncio.get_running_loop()
+        try:
+            result = await asyncio.to_thread(self.proposals.call_tool, name, dict(body.get('arguments') or {}), agent=agent, session=session)
+        except AppError as error:
+            return await self.json(send, {'ok': False, **error.to_dict()}, error.status)
+        return await self.json(send, result)
+
+    async def propose(self, name, module, body, scope, send):
+        """Answer a call that belongs to a proposal; False leaves it to the module that owns the tool."""
+        from .hoard_link.agentkit import AppError
+        authorized, access = self.bridge_access(scope)
+        if not authorized:
+            return False                          # the module gives its own refusal
+        meta = next(t for t in self.catalogs[module] if t['name'] == name)
+        write = not (meta.get('annotations') or {}).get('readOnlyHint', False)
+        agent, session, header = self.caller(dict(scope.get('headers', [])), body, access)
+        arguments = dict(body.get('arguments') or {})
+        mode = str(arguments.get('_mode') or body.get('mode') or header(b'x-hoard-mode') or '')
+        wanted = str(arguments.get('_proposal') or body.get('proposal') or header(b'x-hoard-proposal') or '')
+        reason = str(body.get('reason') or arguments.pop('reason', '') or '').strip()[:300]
+        if not (mode or wanted or session):
+            return False
+        if write and access and access['profile'] not in ('all', 'drafts'):
+            return False
+        self.branch.loop = asyncio.get_running_loop()
+        try:
+            apart = await asyncio.to_thread(self.proposals.plan, name, arguments, write=write, agent=agent, session=session,
+                                            mode=mode, proposal=wanted, reason=reason)
+            if apart is None:
+                return False
+            if write and len(reason) < 3:
+                await self.json(send, {'error': 'Give a reason (3-300 characters).', 'code': 'reason_required'}, 400)
+                return True
+            await self.modules[module].wake()
+            result = await asyncio.to_thread(apart)
+        except AppError as error:
+            await self.json(send, {'ok': False, **error.to_dict()}, error.status)
+            return True
+        except ValueError as error:
+            await self.json(send, {'ok': False, 'error': str(error), 'code': getattr(error, 'code', None) or 'invalid'}, 400)
+            return True
+        await self.json(send, result)
+        return True
 
     async def host_call(self, name, body, scope, send):
         from .hoard_link.agent_journal import Journal, clean_identity, summarize_args, digest_args, result_ids, mask_text

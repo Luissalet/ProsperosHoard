@@ -28,6 +28,9 @@ scripted run can be exported as a recipe (see `recipes.py`).
 
 from __future__ import annotations
 
+import contextlib
+import contextvars
+import copy
 import json
 import os
 import re
@@ -167,7 +170,23 @@ FILE_RETRIES = 10
 FILE_RETRY_S = 0.05
 
 
+#: while something is rehearsed: the states it saved, kept in memory and forgotten at the end
+_rehearsed: contextvars.ContextVar[Optional[dict[str, dict[str, Any]]]] = contextvars.ContextVar("rehearsed_productions", default=None)
+
+
+@contextlib.contextmanager
+def rehearsal():
+    token = _rehearsed.set({})
+    try:
+        yield
+    finally:
+        _rehearsed.reset(token)
+
+
 def load_state(data_dir: Path, slug: str) -> dict[str, Any]:
+    kept = _rehearsed.get()
+    if kept is not None and slug in kept:
+        return copy.deepcopy(kept[slug])
     path = production_dir(data_dir, slug) / "state.json"
     if not path.is_file():
         raise NotFound("production", slug)
@@ -198,6 +217,10 @@ def load_fresh(data_dir: Path, slug: str) -> dict[str, Any]:
 
 
 def save_state(data_dir: Path, state: dict[str, Any]) -> None:
+    kept = _rehearsed.get()
+    if kept is not None:
+        kept[state["slug"]] = copy.deepcopy(state)
+        return
     folder = production_dir(data_dir, state["slug"])
     folder.mkdir(parents=True, exist_ok=True)
     state["updated_at"] = now_iso()

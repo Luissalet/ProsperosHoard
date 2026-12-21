@@ -1,0 +1,175 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Hoard trace span",
+  "description": "Wire shape of a trace.span event. The Hub stores only recognized technical identifiers, or the generic value unknown.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "trace_id",
+    "span_id",
+    "parent_id",
+    "caller",
+    "callee",
+    "operation",
+    "label_es",
+    "label_en",
+    "started_at",
+    "duration_ms",
+    "outcome",
+    "detail"
+  ],
+  "properties": {
+    "version": {
+      "const": "hoard.trace/v1"
+    },
+    "trace_id": {
+      "$ref": "#/$defs/id"
+    },
+    "span_id": {
+      "$ref": "#/$defs/id"
+    },
+    "parent_id": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/id"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "caller": {
+      "$ref": "#/$defs/name"
+    },
+    "callee": {
+      "$ref": "#/$defs/name"
+    },
+    "operation": {
+      "$ref": "#/$defs/name"
+    },
+    "label_es": {
+      "type": "string"
+    },
+    "label_en": {
+      "type": "string"
+    },
+    "started_at": {
+      "$ref": "#/$defs/nonnegative",
+      "description": "Unix UTC time in seconds at the start of the span."
+    },
+    "duration_ms": {
+      "$ref": "#/$defs/nonnegative",
+      "description": "Elapsed monotonic time in milliseconds."
+    },
+    "outcome": {
+      "enum": [
+        "ok",
+        "error",
+        "fallback",
+        "cancelled",
+        "timeout"
+      ]
+    },
+    "detail": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "model": {
+          "$ref": "#/$defs/name"
+        },
+        "engine": {
+          "$ref": "#/$defs/name"
+        },
+        "gpu": {
+          "description": "Integral GPU index. The Hub stores it as an integer.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255
+        },
+        "fallback": {
+          "type": "boolean"
+        }
+      }
+    }
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "label_es": {
+          "const": "Llamada a herramienta"
+        },
+        "label_en": {
+          "const": "Tool call"
+        }
+      }
+    },
+    {
+      "properties": {
+        "label_es": {
+          "const": "Transcribir"
+        },
+        "label_en": {
+          "const": "Transcribe"
+        }
+      }
+    },
+    {
+      "properties": {
+        "label_es": {
+          "const": "Entender"
+        },
+        "label_en": {
+          "const": "Understand"
+        }
+      }
+    },
+    {
+      "properties": {
+        "label_es": {
+          "const": "Hablar"
+        },
+        "label_en": {
+          "const": "Speak"
+        }
+      }
+    },
+    {
+      "properties": {
+        "label_es": {
+          "const": "Ejecutar"
+        },
+        "label_en": {
+          "const": "Execute"
+        }
+      }
+    },
+    {
+      "properties": {
+        "label_es": {
+          "const": "Etapa"
+        },
+        "label_en": {
+          "const": "Stage"
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "id": {
+      "type": "string",
+      "minLength": 32,
+      "maxLength": 32,
+      "pattern": "^(?!0{32}$)[a-f0-9]{32}$"
+    },
+    "name": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}(?![\\s\\S])"
+    },
+    "nonnegative": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1000000000000000
+    }
+  }
+}

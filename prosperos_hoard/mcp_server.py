@@ -107,9 +107,11 @@ def _token() -> str:
 
 
 def _agent_headers() -> dict[str, str]:
-    """X-Agent-Id / X-Agent-Session from HOARD_AGENT_ID / HOARD_AGENT_SESSION (set by whoever launches this server)."""
+    """X-Agent-Id / X-Agent-Session from HOARD_AGENT_ID / HOARD_AGENT_SESSION (set by whoever launches this server), and
+    X-Hoard-Mode / X-Hoard-Proposal when this agent's writes are kept apart as a proposal."""
     out: dict[str, str] = {}
-    for name, header, limit in (("HOARD_AGENT_ID", "X-Agent-Id", 80), ("HOARD_AGENT_SESSION", "X-Agent-Session", 120)):
+    for name, header, limit in (("HOARD_AGENT_ID", "X-Agent-Id", 80), ("HOARD_AGENT_SESSION", "X-Agent-Session", 120),
+                                ("HOARD_AGENT_MODE", "X-Hoard-Mode", 20), ("HOARD_PROPOSAL", "X-Hoard-Proposal", 80)):
         value = "".join(c for c in str(os.environ.get(name) or "") if " " <= c <= "~").strip()[:limit]
         if value:
             out[header] = value

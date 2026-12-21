@@ -313,8 +313,8 @@ def isolation(real_hubs: Any = (), real_data: Any = ()) -> str:
         return "data"
     try:
         folder = Path(token).parent.resolve()
-        parents = Path(__file__).resolve().parents
-        install = next((parent for parent in parents[1:5] if (parent / "faustus-plugin.json").is_file()), parents[1])
+        from ._install import app_folder
+        install = app_folder(__file__) or Path(__file__).resolve().parents[1]
         if folder == (install / "data").resolve():
             return ""
         roots = os.environ.get("HOARD_MAIL_REAL_DATA_DIRS", "").split(os.pathsep)

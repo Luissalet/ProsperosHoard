@@ -22,6 +22,7 @@ session through per-tool ``undo`` handlers, and extra tokens with a profile (``r
 # classes imported there (fastapi resolves the annotations from the function, not from this module).
 import contextlib
 import contextvars
+import functools
 import hashlib
 import inspect
 import json
@@ -432,7 +433,7 @@ def make_agent_router(*, tools_fn: Callable[..., Sequence[Mapping[str, Any]]], c
                       error_types: Sequence[type] = (), reasons: bool = False, data_dir: Any = None,
                       tools: Union[Sequence[Tool], Mapping[str, Tool], None] = None, ctx_fn: Optional[Callable[..., Any]] = None,
                       journal_max_bytes: int = agent_journal.MAX_JOURNAL_BYTES, skills: Any = None,
-                      audit_call: Optional[Callable[..., None]] = None) -> Any:
+                      audit_call: Optional[Callable[..., None]] = None, proposals: Any = None) -> Any:
     """The ``APIRouter`` (prefix ``/api/agent``) for the MCP bridge.
 
     * ``GET /tools`` -> ``{"instructions", "tools", "app"}`` (no token: the catalogue is not a secret).
@@ -480,6 +481,12 @@ def make_agent_router(*, tools_fn: Callable[..., Sequence[Mapping[str, Any]]], c
       here, never by ``call_fn``), ``GET /tools`` also returns ``"skills"`` (the MCP bridge offers them as prompts) and the
       app gets its skills page at ``/api/agent/skills/page`` (choose, add, take away, write a new one).
 
+    * ``proposals``: the app's :class:`hoard_link.fam_proposals.Proposals`. The catalogue gains the common ``proposal_*``
+      tools and a write call can be made «as a proposal» (``X-Hoard-Mode: propose`` / ``X-Hoard-Proposal: <id>``, ``mode`` /
+      ``proposal`` in the body, the arguments ``_mode`` / ``_proposal``, or a session that opened one): its effect is kept
+      apart as changes the person keeps or discards. An app without it refuses such a write (``proposals_unsupported``)
+      instead of applying it. See ``docs/commons/proposals.md``.
+
     Journal lines, the undo answer and the profile rules are described in ``docs/COMMONS.md`` (section *Accountable agents*)."""
     from fastapi import APIRouter, Request
     from fastapi.concurrency import run_in_threadpool
@@ -494,6 +501,8 @@ def make_agent_router(*, tools_fn: Callable[..., Sequence[Mapping[str, Any]]], c
         session: Optional[str] = Field(default=None, max_length=120)
         session_alias: Optional[str] = Field(default=None, alias="_session", max_length=120)
         reason: Optional[str] = Field(default=None, max_length=5000)
+        mode: Optional[str] = Field(default=None, max_length=20)
+        proposal: Optional[str] = Field(default=None, max_length=80)
 
     class UndoBody(BaseModel):
         session: str = Field(..., min_length=1, max_length=120)
@@ -610,6 +619,12 @@ def make_agent_router(*, tools_fn: Callable[..., Sequence[Mapping[str, Any]]], c
                 f"Every tool that changes something needs a `reason` ({REASON_MIN}-{REASON_MAX} characters, one sentence for the "
                 "history); a call without it is refused with reason_required. Tell the session apart with X-Agent-Id and "
                 "X-Agent-Session so the person can undo everything one session did.")
+        if proposals is not None:
+            taken = {str(entry.get("name")) for entry in listing if isinstance(entry, Mapping)}
+            listing = [*listing, *(entry for entry in proposals.catalog() if entry["name"] not in taken)]
+            text = (text or "") + ("\n\n" if text else "") + (
+                "To change something without touching it until the person decides, call proposal_open first: your next writes are "
+                "kept apart as changes, reads show them, and proposal_ready hands them over.")
         out: dict[str, Any] = {"instructions": text, "tools": listing, "app": app_name}
         if reasons:
             out["reasons_required"] = True
@@ -644,6 +659,21 @@ def make_agent_router(*, tools_fn: Callable[..., Sequence[Mapping[str, Any]]], c
                     hint = ("This token is read-only: only tools that do not change anything." if access.profile == "read_only" else
                             "This token may only read and write drafts: use a tool that creates or edits drafts, or ask the person for a full token.")
                     return denied(f"The {access.profile} profile of this token does not allow {body.name}.", "profile_forbidden", 403, hint)
+            mode = str(arguments.get("_mode") or body.mode or request.headers.get("x-hoard-mode") or "").strip().lower()
+            wanted = agent_journal.clean_identity(arguments.get("_proposal") or body.proposal or request.headers.get("x-hoard-proposal"))
+            if proposals is not None and meta is None and proposals.has_tool(body.name):
+                if access.profile == "read_only" and not body.name.endswith(("_list", "_get")) \
+                        or access.profile == "drafts" and body.name in ("proposal_decide", "proposal_undo"):
+                    outcome["error"] = f"profile_forbidden: {access.profile}"
+                    return denied(f"The {access.profile} profile of this token does not allow {body.name}.", "profile_forbidden", 403)
+                outcome["ran"] = True
+                result = cap_result(await run_in_threadpool(functools.partial(proposals.call_tool, body.name, arguments, agent=agent, session=session)))
+                outcome["ok"], outcome["result"] = True, result
+                return result
+            if write and proposals is None and (mode == "propose" or wanted):
+                outcome["error"] = "proposals_unsupported"
+                return denied(f"{app_name} does not keep proposals yet, so {body.name} was not run.", "proposals_unsupported", 409,
+                              "Tell the person what you would change, or repeat it without the proposal if they agree.")
             if write:
                 given = body.reason if body.reason is not None else arguments.get("reason")
                 text = given.strip() if isinstance(given, str) else ""
@@ -654,6 +684,16 @@ def make_agent_router(*, tools_fn: Callable[..., Sequence[Mapping[str, Any]]], c
                     return reason_error("This tool changes data, so the call needs a reason." if not text else
                                         f"The reason must have {REASON_MIN}-{REASON_MAX} characters (yours has {len(text)}).")
                 reason = text[:REASON_MAX]
+            if proposals is not None and meta is not None:
+                apart = await run_in_threadpool(functools.partial(proposals.plan, body.name, arguments, write=write, agent=agent,
+                                                                  session=session, mode=mode, proposal=wanted, reason=reason))
+                if apart is not None:
+                    write = False                          # nothing is written now: the journal gets no line
+                    result = await run_in_threadpool(apart)
+                    tool = tool_index.get(body.name)
+                    result = cap_result(result) if tool is None or tool.capped else result
+                    outcome["ran"], outcome["ok"], outcome["result"] = True, True, result
+                    return result
             journal = journal_of(request) if write else None
             tool = tool_index.get(body.name) if journal is not None else None
             if tool is not None and tool.capture is not None:

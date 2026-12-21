@@ -160,6 +160,10 @@ class Services:
 
     # ------------------------------------------------------------ events
     def emit(self, type_: str, data: dict[str, Any]) -> None:
+        from ..hoard_link import fam_proposals
+
+        if fam_proposals.rehearsing():
+            return
         try:
             if self._emit is not None:
                 self._emit(type_, data)

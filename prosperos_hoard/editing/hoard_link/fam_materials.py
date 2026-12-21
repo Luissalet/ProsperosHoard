@@ -95,9 +95,8 @@ KIN: dict[str, tuple[str, ...]] = {
     "quote/json": ("text/plain",),
     "code": ("text",),
     "code/text": ("text/plain",),
-    "page": ("link",),
-    "page/markdown": ("text/markdown", "text/plain", "link/url"),
-    "page/html": ("text/html", "document/html", "link/url"),
+    "page/markdown": ("text/markdown", "text/plain"),
+    "page/html": ("text/html", "document/html"),
     "text/markdown": ("text/plain", "document/md"),
     "text/plain": ("document/txt",),
     "text/srt": ("text/plain",),
@@ -555,24 +554,40 @@ class Ref:
     kind: str
     id: str
     locator: Optional[str] = None
+    address: str = ""                 # as it was written
 
     @property
     def uri(self) -> str:
-        return uri_of(self.app, self.kind, self.id)
+        return self.address or uri_of(self.app, self.kind, self.id)
+
+    def forms(self) -> list[str]:
+        """The ways this address may be written: as given, with the id encoded (:func:`uri_of`) and with its bars plain."""
+        plain = f"hoard://{quote(self.app, safe='')}/{quote(self.kind, safe='')}/{quote(self.id, safe='/')}"
+        return list(dict.fromkeys((self.uri, uri_of(self.app, self.kind, self.id), plain)))
 
 
 def uri_of(app: str, kind: str, id: Any) -> str:
+    """The address of a thing, with its id encoded whole. An app whose addresses keep the bars of the id
+    (``hoard://app/kind/a/b``) gives them itself (``thing(..., uri=...)``): both forms name the same thing."""
     return f"hoard://{quote(app, safe='')}/{quote(kind, safe='')}/{quote(str(id), safe='')}"
+
+
+def same_thing(a: Any, b: Any) -> bool:
+    """Whether two addresses name the same thing, however their id is written."""
+    one, two = parse_uri(a), parse_uri(b)
+    return one is not None and two is not None and (one.app, one.kind, one.id) == (two.app, two.kind, two.id)
 
 
 _URI = re.compile(r"^hoard://([^/?#\s]+)/([^/?#\s]+)/([^?#\s]+)(?:#(.*))?$")
 
 
 def parse_uri(uri: Any) -> Optional[Ref]:
-    match = _URI.match(str(uri or "").strip())
+    text_ = str(uri or "").strip()
+    match = _URI.match(text_)
     if not match:
         return None
-    return Ref(unquote(match.group(1)), unquote(match.group(2)), unquote(match.group(3)), unquote(match.group(4)) if match.group(4) else None)
+    return Ref(unquote(match.group(1)), unquote(match.group(2)), unquote(match.group(3)), unquote(match.group(4)) if match.group(4) else None,
+               text_.partition("#")[0])
 
 
 def iso(value: Any) -> Optional[str]:
@@ -988,7 +1003,7 @@ class Provider:
 
     async def one(self, ref: Ref) -> Optional[dict[str, Any]]:
         rows = await self._rows(Query(limit=MAX_THINGS, kinds=[ref.kind], id=ref.id))
-        return next((r for r in rows if r["uri"] == ref.uri), None)
+        return next((r for r in rows if same_thing(r["uri"], ref.uri)), None)
 
     async def things(self, params: dict[str, str]) -> tuple[int, dict[str, Any]]:
         try:
@@ -1031,7 +1046,7 @@ class Provider:
         extra = got if isinstance(got, dict) and "blocks" in got else {}
         blocks = extra.get("blocks") if extra else ([got] if isinstance(got, dict) else list(got))
         row = await self.one(ref) or {}
-        uri = ref.uri
+        uri = row.get("uri") or ref.uri
         return 200, {"ok": True, "v": VERSION, "uri": uri, "title": extra.get("title") or row.get("title") or ref.id,
                      "type": row.get("type") or self.kinds().get(ref.kind, {}).get("type") or "data", "revision": row.get("revision"),
                      "summary": row.get("summary") or "", "updated": row.get("updated"),

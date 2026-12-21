@@ -484,10 +484,9 @@ def wants_of(manifest: Union[str, Path, Mapping[str, Any], None]) -> dict[str, A
 
 def own_manifest() -> Optional[Path]:
     """The ``faustus-plugin.json`` of the app this copy of the package belongs to."""
-    for parent in list(Path(__file__).resolve().parents)[1:4]:
-        if (parent / "faustus-plugin.json").is_file():
-            return parent / "faustus-plugin.json"
-    return None
+    from ._install import MANIFEST, app_folder
+    folder = app_folder(__file__)
+    return folder / MANIFEST if folder is not None and (folder / MANIFEST).is_file() else None
 
 
 def auto(app: str, data_dir: Any = None) -> Optional[Shelf]:

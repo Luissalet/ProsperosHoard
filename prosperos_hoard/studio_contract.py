@@ -1,4 +1,7 @@
 """Static common project/control tools; importing this never imports an engine."""
+import json
+
+from .hoard_link.proposals_element import PROPOSAL_TOOLS_JSON
 
 
 def entry(name, description, properties=None, required=(), *, read=False, draft=True):
@@ -33,3 +36,9 @@ TOOLS = [
            'seconds':{'type':'number'},'engine':{'type':'string'}}, ['path']),
 ]
 NAMES = {item['name'] for item in TOOLS}
+# The tools every app of the family has for changes a person keeps or discards one by one.
+PROPOSALS = [{'name': name, 'description': tool['description'].replace('{kinds}', 'hoard://prospero/production/<id>')
+              + '\nKeywords: propose, review, keep, discard, propuesta, conservar, descartar',
+              'inputSchema': tool['inputSchema'], 'x-common': 'proposals',
+              'annotations': {'readOnlyHint': tool['readOnly'], 'destructiveHint': False, 'idempotentHint': tool['readOnly'], 'openWorldHint': False}}
+             for name, tool in json.loads(PROPOSAL_TOOLS_JSON).items()]

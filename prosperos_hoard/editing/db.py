@@ -243,8 +243,10 @@ class _Transaction:
 
     def __enter__(self):
         self.db.lock.acquire()
+        # Inside another transaction (a rehearsal, or an edit made of several) this one is a step of it.
+        self.nested = self.db.conn.in_transaction
         try:
-            self.db.conn.execute("BEGIN IMMEDIATE")
+            self.db.conn.execute("SAVEPOINT step" if self.nested else "BEGIN IMMEDIATE")
         except Exception:
             self.db.lock.release()
             raise
@@ -253,7 +255,10 @@ class _Transaction:
     def __exit__(self, exc_type, exc, tb):
         try:
             if exc_type is None:
-                self.db.conn.execute("COMMIT")
+                self.db.conn.execute("RELEASE step" if self.nested else "COMMIT")
+            elif self.nested:
+                self.db.conn.execute("ROLLBACK TO step")
+                self.db.conn.execute("RELEASE step")
             else:
                 self.db.conn.execute("ROLLBACK")
         finally:

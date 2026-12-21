@@ -15,7 +15,7 @@ def main():
     from prosperos_hoard.family_api import catalogue
     from prosperos_hoard.editing.agent_tools import tool_catalog
     from prosperos_hoard.hoard_link.agentkit import _with_reason
-    from prosperos_hoard.studio_contract import TOOLS
+    from prosperos_hoard.studio_contract import PROPOSALS, TOOLS
     with tempfile.TemporaryDirectory(prefix='prospero-catalog-') as raw:
         app = create_app(Path(raw), port=64239, start_workers=False)
         try:
@@ -25,6 +25,7 @@ def main():
                 editing = editing['tools']
             data = {k: [_with_reason(t) for t in v] for k, v in
                     {'generation': generation, 'editing': editing, 'host': TOOLS}.items()}
+            data['host'] += PROPOSALS       # each change carries its own reason
             output = ROOT / 'prosperos_hoard' / 'studio_catalog.json'
             output.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
             os.environ['PROSPERO_CATALOG_BUILD'] = '1'

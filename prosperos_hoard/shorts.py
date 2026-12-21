@@ -223,6 +223,8 @@ def normalise_script(script: Any) -> dict[str, Any]:
         if not isinstance(seg, dict) or not str(seg.get("text") or "").strip():
             raise ShortError("bad_script", f"script.segments[{i}] needs text")
         entry = {"text": " ".join(str(seg["text"]).split())[:600]}
+        if re.fullmatch(r"[A-Za-z0-9_-]{1,40}", str(seg.get("id") or "")):
+            entry["id"] = str(seg["id"])
         for key in ("visual", "query"):
             if str(seg.get(key) or "").strip():
                 entry[key] = " ".join(str(seg[key]).split())[:400]

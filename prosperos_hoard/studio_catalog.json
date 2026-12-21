@@ -20142,6 +20142,372 @@
         "draftSafeHint": true,
         "openWorldHint": false
       }
+    },
+    {
+      "name": "proposal_open",
+      "description": "Start a proposal: from here on the writes of this session are kept apart as changes and the person keeps or discards each one. uri is hoard://prospero/production/<id>. Finish with proposal_ready.\nAbrir una propuesta de cambios sin tocar los datos.\nKeywords: propose, review, keep, discard, propuesta, conservar, descartar",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "uri",
+          "request"
+        ],
+        "properties": {
+          "uri": {
+            "type": "string",
+            "description": "What the proposal is about."
+          },
+          "request": {
+            "type": "string",
+            "description": "What the person asked for, in their words."
+          },
+          "title": {
+            "type": "string"
+          },
+          "changes": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 200,
+            "description": "The changes, all stored or none.",
+            "items": {
+              "type": "object",
+              "required": [
+                "path"
+              ],
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "description": "The place, by ids: title, slides/<id>/notes."
+                },
+                "after": {
+                  "description": "The new value; for a quoted passage, the text that replaces it."
+                },
+                "quote": {
+                  "type": "string",
+                  "description": "Only this passage of the text, copied exactly."
+                },
+                "op": {
+                  "type": "string",
+                  "enum": [
+                    "set",
+                    "insert",
+                    "delete"
+                  ]
+                },
+                "position": {
+                  "type": "object",
+                  "description": "For a new item: {\"after\": <id of the item before it> | null}."
+                },
+                "reason": {
+                  "type": "string",
+                  "description": "Why, in one sentence for the person."
+                },
+                "depends_on": {
+                  "type": "array",
+                  "items": {},
+                  "description": "Changes that have to be kept first (id, number or ref)."
+                },
+                "ref": {
+                  "type": "string",
+                  "description": "A name for this change, for depends_on in the same call."
+                },
+                "uri": {
+                  "type": "string",
+                  "description": "Another thing of this app, when it is not the proposal's."
+                },
+                "split": {
+                  "type": "boolean",
+                  "description": "false keeps a long text as one change instead of one per sentence."
+                }
+              }
+            }
+          }
+        }
+      },
+      "x-common": "proposals",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "proposal_add",
+      "description": "Add changes to a proposal: a value, a quoted passage of a text, a new item or one to take out.\nAñadir cambios a una propuesta.\nKeywords: propose, review, keep, discard, propuesta, conservar, descartar",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "proposal",
+          "changes"
+        ],
+        "properties": {
+          "proposal": {
+            "type": "string",
+            "description": "The proposal's id."
+          },
+          "changes": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 200,
+            "description": "The changes, all stored or none.",
+            "items": {
+              "type": "object",
+              "required": [
+                "path"
+              ],
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "description": "The place, by ids: title, slides/<id>/notes."
+                },
+                "after": {
+                  "description": "The new value; for a quoted passage, the text that replaces it."
+                },
+                "quote": {
+                  "type": "string",
+                  "description": "Only this passage of the text, copied exactly."
+                },
+                "op": {
+                  "type": "string",
+                  "enum": [
+                    "set",
+                    "insert",
+                    "delete"
+                  ]
+                },
+                "position": {
+                  "type": "object",
+                  "description": "For a new item: {\"after\": <id of the item before it> | null}."
+                },
+                "reason": {
+                  "type": "string",
+                  "description": "Why, in one sentence for the person."
+                },
+                "depends_on": {
+                  "type": "array",
+                  "items": {},
+                  "description": "Changes that have to be kept first (id, number or ref)."
+                },
+                "ref": {
+                  "type": "string",
+                  "description": "A name for this change, for depends_on in the same call."
+                },
+                "uri": {
+                  "type": "string",
+                  "description": "Another thing of this app, when it is not the proposal's."
+                },
+                "split": {
+                  "type": "boolean",
+                  "description": "false keeps a long text as one change instead of one per sentence."
+                }
+              }
+            }
+          }
+        }
+      },
+      "x-common": "proposals",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "proposal_ready",
+      "description": "Hand the proposal to the person, with one sentence on what it does.\nEntregar la propuesta para que se decida.\nKeywords: propose, review, keep, discard, propuesta, conservar, descartar",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "proposal"
+        ],
+        "properties": {
+          "proposal": {
+            "type": "string",
+            "description": "The proposal's id."
+          },
+          "summary": {
+            "type": "string"
+          }
+        }
+      },
+      "x-common": "proposals",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "proposal_list",
+      "description": "List the proposals waiting for a decision, or those of one thing.\nVer las propuestas pendientes.\nKeywords: propose, review, keep, discard, propuesta, conservar, descartar",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "uri": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "description": "open, ready, closed, withdrawn (several with commas)."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 500
+          }
+        }
+      },
+      "x-common": "proposals",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "proposal_get",
+      "description": "Read a proposal with its changes, checked against the data as it is now.\nLeer una propuesta con sus cambios.\nKeywords: propose, review, keep, discard, propuesta, conservar, descartar",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "proposal"
+        ],
+        "properties": {
+          "proposal": {
+            "type": "string",
+            "description": "The proposal's id."
+          }
+        }
+      },
+      "x-common": "proposals",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "proposal_decide",
+      "description": "Keep or discard changes when the person says which ones. Keeping writes them.\nConservar o descartar cambios.\nKeywords: propose, review, keep, discard, propuesta, conservar, descartar",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "proposal"
+        ],
+        "properties": {
+          "proposal": {
+            "type": "string",
+            "description": "The proposal's id."
+          },
+          "keep": {
+            "description": "Change ids or their numbers, or \"all\".",
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "integer"
+                    }
+                  ]
+                }
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "all"
+                ]
+              }
+            ]
+          },
+          "discard": {
+            "description": "Change ids or their numbers, or \"all\".",
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "integer"
+                    }
+                  ]
+                }
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "all"
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "x-common": "proposals",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "proposal_undo",
+      "description": "Take back a decision: the last one, or that of the given changes.\nDeshacer una decisión.\nKeywords: propose, review, keep, discard, propuesta, conservar, descartar",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "proposal"
+        ],
+        "properties": {
+          "proposal": {
+            "type": "string",
+            "description": "The proposal's id."
+          },
+          "changes": {
+            "description": "Change ids or their numbers, or \"all\".",
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "integer"
+                    }
+                  ]
+                }
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "all"
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "x-common": "proposals",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
     }
   ]
 }

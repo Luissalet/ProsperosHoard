@@ -282,6 +282,7 @@ def install(app: FastAPI, ctx: Context, app_id: str = "prospero") -> None:
     contract in front of every catch-all. Call it before the catch-all routes are added; it does not matter that the other
     per-tool routes exist already (they are read when a request comes)."""
     store = ctx.store
+    app.state.family_context = ctx
 
     # ----- the production tools
     @app.post(PREFIX + "production_export_lumiere")

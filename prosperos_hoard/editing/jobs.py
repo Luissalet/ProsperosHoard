@@ -139,6 +139,10 @@ class JobQueue:
                dedupe: bool = True) -> dict[str, Any]:
         if kind not in self.fns:
             raise LumiereError(f"Unknown job kind {kind}.")
+        from ..hoard_link import fam_proposals, family
+
+        if fam_proposals.rehearsing():
+            raise family.Muted(f"a {kind} job")        # work in the background is not rehearsed: the call is kept whole
         if dedupe:
             row = self.db.one("SELECT id FROM jobs WHERE kind = ? AND state IN ('queued', 'running') AND IFNULL(media_id, '') = ? "
                               "AND IFNULL(project_id, '') = ? AND params = ?", (kind, media_id or "", project_id or "", dumps(params)))
