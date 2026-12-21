@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { useApp } from "../App.jsx";
 import { Icon } from "../components/ui.jsx";
 import { useEd } from "./EditorContext.js";
+import { ReviewLane, useChanged } from "./review.jsx";
 import TimelineClip, { visibleRange } from "./TimelineClip.jsx";
 import { clamp, clipDur, clipEnd, fmtMs, fmtRuler, frameMs, hasRamp, rulerStep, srcAt, trackRows } from "./time.js";
 
@@ -98,6 +99,7 @@ export default function Timeline() {
   const ppm = pps / 1000;
   const rows = useMemo(() => trackRows(doc), [doc]);
   const duration = ed.duration;
+  const changed = useChanged(ed.review);
 
   const live = useRef({});
   live.current = { doc, ppm, selection, snapOn, marks, viewport, pps };
@@ -558,21 +560,21 @@ export default function Timeline() {
   return (
     <div style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0 }}>
       <div className="tl-head">
-        <button type="button" className="btn btn-sm" onClick={() => actions.split()} title={`${t("split")} (S)`}><Icon name="scissors" size={14} />{t("split")}</button>
-        <button type="button" className="btn btn-sm" disabled={!selection.ids.length} onClick={() => actions.remove(true)} title={`${t("delete")} (Supr)`}><Icon name="trash" size={14} />{t("delete")}</button>
-        <button type="button" className="btn btn-sm" disabled={!selection.ids.length} onClick={() => actions.duplicate()} title="Ctrl+D"><Icon name="copy" size={14} />{t("duplicate")}</button>
-        <button type="button" className="btn btn-sm" onClick={() => actions.closeGaps()} title={t("close_gaps_help")}><Icon name="closegap" size={14} />{t("close_gaps")}</button>
-        <button type="button" className="btn btn-sm" onClick={() => actions.addMarker()} title={`${t("marker_add")} (M)`}><Icon name="marker" size={14} />{t("marker")}</button>
+        <button type="button" className="btn btn-sm btn-ghost" onClick={() => actions.split()} title={`${t("split")} (S)`}><Icon name="scissors" size={14} />{t("split")}</button>
+        <button type="button" className="btn btn-sm btn-ghost" disabled={!selection.ids.length} onClick={() => actions.remove(true)} title={`${t("delete")} (Supr)`}><Icon name="trash" size={14} />{t("delete")}</button>
+        <button type="button" className="btn btn-sm btn-ghost" disabled={!selection.ids.length} onClick={() => actions.duplicate()} title="Ctrl+D"><Icon name="copy" size={14} />{t("duplicate")}</button>
+        <button type="button" className="btn btn-sm btn-ghost" onClick={() => actions.closeGaps()} title={t("close_gaps_help")}><Icon name="closegap" size={14} />{t("close_gaps")}</button>
+        <button type="button" className="btn btn-sm btn-ghost" onClick={() => actions.addMarker()} title={`${t("marker_add")} (M)`}><Icon name="marker" size={14} />{t("marker")}</button>
         <span style={{ width: 1, height: 18, background: "var(--line-2)", margin: "0 4px" }} />
-        <button type="button" className={`btn btn-sm ${snapOn ? "btn-on" : ""}`} aria-pressed={snapOn} onClick={() => setSnapOn((v) => !v)} title={t("snap_help")}><Icon name="magnet" size={14} />{t("snap")}</button>
-        <button type="button" className="btn btn-sm" onClick={() => setMarks((m) => ({ ...m, in: Math.round(pb.t) }))} title={`${t("mark_in")} (I)`}><Icon name="inout" size={14} />I</button>
-        <button type="button" className="btn btn-sm" onClick={() => setMarks((m) => ({ ...m, out: Math.round(pb.t) }))} title={`${t("mark_out")} (O)`}><Icon name="inout" size={14} style={{ transform: "scaleX(-1)" }} />O</button>
+        <button type="button" className={`btn btn-sm ${snapOn ? "btn-on" : "btn-ghost"}`} aria-pressed={snapOn} onClick={() => setSnapOn((v) => !v)} title={t("snap_help")}><Icon name="magnet" size={14} />{t("snap")}</button>
+        <button type="button" className="btn btn-sm btn-ghost" onClick={() => setMarks((m) => ({ ...m, in: Math.round(pb.t) }))} title={`${t("mark_in")} (I)`}><Icon name="inout" size={14} />I</button>
+        <button type="button" className="btn btn-sm btn-ghost" onClick={() => setMarks((m) => ({ ...m, out: Math.round(pb.t) }))} title={`${t("mark_out")} (O)`}><Icon name="inout" size={14} style={{ transform: "scaleX(-1)" }} />O</button>
         {marks.in !== null || marks.out !== null ? <button type="button" className="btn btn-sm btn-ghost" onClick={() => setMarks({ in: null, out: null })} title={t("marks_clear")}><Icon name="x" size={12} />{t("marks_clear")}</button> : null}
         <div style={{ flex: 1 }} />
         <button type="button" className="btn btn-sm btn-ghost btn-icon" onClick={() => zoomTo(pps / 1.4)} title={`${t("zoom_out")} (-)`} aria-label={t("zoom_out")}><Icon name="zoomout" size={15} /></button>
         <input type="range" aria-label="Zoom" style={{ width: 120 }} min={Math.log(MIN_PPS)} max={Math.log(MAX_PPS)} step={0.01} value={Math.log(pps)} onChange={(e) => zoomTo(Math.exp(parseFloat(e.target.value)))} />
         <button type="button" className="btn btn-sm btn-ghost btn-icon" onClick={() => zoomTo(pps * 1.4)} title={`${t("zoom_in")} (+)`} aria-label={t("zoom_in")}><Icon name="zoomin" size={15} /></button>
-        <button type="button" className="btn btn-sm" onClick={fit} title={t("fit_help")}><Icon name="fit" size={14} />{t("fit")}</button>
+        <button type="button" className="btn btn-sm btn-ghost" onClick={fit} title={t("fit_help")}><Icon name="fit" size={14} />{t("fit")}</button>
       </div>
       <div className="tl-scroll" ref={scrollRef} data-testid="timeline">
         <div className="tl-content" ref={contentRef} style={{ width: HDR_W + laneW, height: totalH + 40, minWidth: "100%" }}>
@@ -675,9 +677,12 @@ export default function Timeline() {
                         label={nameOf(clip, media)}
                         hasTransition={!!ti}
                         transName={ti ? t(`tr_${ti.type}`) : ""}
+                        proposed={changed.get(clip.id)?.change}
+                        current={!!changed.size && ed.review.current === changed.get(clip.id)?.change}
                       />
                     );
                   })}
+                  <ReviewLane track={track} ppm={ppm} h={h} />
                 </div>
               </div>
             );

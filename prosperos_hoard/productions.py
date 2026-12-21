@@ -183,6 +183,16 @@ def rehearsal():
         _rehearsed.reset(token)
 
 
+@contextlib.contextmanager
+def as_saved():
+    """Read what is on disk in the middle of a rehearsal."""
+    token = _rehearsed.set(None)
+    try:
+        yield
+    finally:
+        _rehearsed.reset(token)
+
+
 def load_state(data_dir: Path, slug: str) -> dict[str, Any]:
     kept = _rehearsed.get()
     if kept is not None and slug in kept:

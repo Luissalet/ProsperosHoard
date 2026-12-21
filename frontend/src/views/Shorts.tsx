@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { Clapperboard, Copy, Film, Megaphone, Pencil, Play, Save } from "lucide-react";
 import {
   api, fileUrl, type CuratedVoice, type ProductionState, type ShortScript, type ShortShot, type StockStatus, type StudioVoice,
@@ -7,6 +7,7 @@ import { useT, type MessageKey } from "../i18n";
 import { Modal, useApp } from "../components/ui";
 import { ExplainerScenes } from "./Explainer";
 import { DirectorShots } from "./Director";
+import { Decide, Proposed, productionUri, type Proposals } from "../components/proposals";
 
 const SOURCES = ["auto", "stock", "generate", "mix"] as const;
 const MUSIC = ["none", "compose", "library"] as const;
@@ -174,7 +175,7 @@ function fmt(s?: number) {
 }
 
 /** A short's own cards: the script (and its review), the pictures, the renders and the publish text. */
-export function ShortDetail({ state, onChanged }: { state: ProductionState; onChanged: () => void }) {
+export function ShortDetail({ state, onChanged, proposals }: { state: ProductionState; onChanged: () => void; proposals: Proposals }) {
   const { t } = useT();
   const app = useApp();
   const [editing, setEditing] = useState(false);
@@ -185,6 +186,7 @@ export function ShortDetail({ state, onChanged }: { state: ProductionState; onCh
   const renders = state.view.renders || {};
   const publish = state.view.publish;
   const pausedAtScript = state.status === "awaiting_review" && state.stage === "script";
+  const uri = productionUri(state.slug);
   const cont = async () => {
     try { await api.continueProduction(state.slug); app.refreshJobs(); onChanged(); } catch (e) { app.toast((e as Error).message, "bad"); }
   };
@@ -192,7 +194,7 @@ export function ShortDetail({ state, onChanged }: { state: ProductionState; onCh
   return (
     <>
       {!!state.spec.explainer && <ExplainerScenes state={state} onChanged={onChanged}/>}
-      {!!state.spec.director && <DirectorShots state={state} onChanged={onChanged} />}
+      {!!state.spec.director && <DirectorShots state={state} onChanged={onChanged} proposals={proposals} />}
       {script && (
         <div className="card">
           <h2>
@@ -207,12 +209,22 @@ export function ShortDetail({ state, onChanged }: { state: ProductionState; onCh
           {script.description && <p className="small muted" style={{ marginTop: -6 }}>{script.description}</p>}
           <div className="table-scroll" tabIndex={0} role="region" aria-label={t("tableScroll")}><table className="list small">
             <tbody>
-              {script.segments.map((seg, i) => (
-                <tr key={i}>
-                  <td className="mono muted nowrap" style={{ width: 90 }}>{seg.start_s != null ? `${fmt(seg.start_s)}` : i + 1}</td>
-                  <td>{seg.text}{seg.visual && <div className="muted" style={{ fontSize: 11.5 }}>{seg.visual}</div>}</td>
-                </tr>
-              ))}
+              <NewLines p={proposals} after={null} />
+              {script.segments.map((seg, i) => {
+                const id = String((seg as { id?: string }).id || `s${i + 1}`);
+                const gone = proposals.of(`lines/${id}`);
+                return (
+                  <Fragment key={id}>
+                    <tr className={gone ? "pp-gone" : undefined}>
+                      <td className="mono muted nowrap" style={{ width: 64 }}>{seg.start_s != null ? `${fmt(seg.start_s)}` : i + 1}</td>
+                      <td><Proposed p={proposals} uri={uri} path={`lines/${id}/text`} text={seg.text} />
+                        {seg.visual && seg.visual !== seg.text && <div className="muted small"><Proposed p={proposals} uri={uri} path={`lines/${id}/visual`} text={seg.visual} /></div>}</td>
+                      {gone && <td className="pp-keepcell"><Decide p={proposals} change={gone} /></td>}
+                    </tr>
+                    <NewLines p={proposals} after={id} />
+                  </Fragment>
+                );
+              })}
             </tbody>
           </table></div>
         </div>
@@ -287,6 +299,16 @@ export function ShortDetail({ state, onChanged }: { state: ProductionState; onCh
         onSaved={() => { setEditing(false); onChanged(); }} />}
     </>
   );
+}
+
+/** The lines an agent adds, where they would be said. */
+function NewLines({ p, after }: { p: Proposals; after: string | null }) {
+  return <>{p.behind(after).map((c) => (
+    <tr key={c.id} className="pp-new" title={c.reason}>
+      <td /><td>{c.after?.text}{c.after?.visual && <div className="muted small">{c.after.visual}</div>}</td>
+      <td className="pp-keepcell"><Decide p={p} change={c} /></td>
+    </tr>
+  ))}</>;
 }
 
 function ScriptModal({ slug, script, onClose, onSaved }: { slug: string; script: ShortScript; onClose: () => void; onSaved: () => void }) {

@@ -108,8 +108,8 @@
   .ed-main { flex: 1; min-height: 0; display: flex; min-width: 0; }
   .ed-mobile-panels { display: none; }
   .ed-left { width: 372px; flex: none; display: flex; border-right: 1px solid var(--line); background: var(--panel); min-height: 0; }
-  .ed-rail { width: 70px; flex: none; border-right: 1px solid var(--line); display: flex; flex-direction: column; padding: 6px 0; gap: 2px; overflow-y: auto; background: var(--sunken); }
-  .rail-btn { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 7px 2px; border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: 10px; line-height: 1.1; border-left: 2px solid transparent; }
+  .ed-rail { width: 76px; flex: none; border-right: 1px solid var(--line); display: flex; flex-direction: column; padding: 6px 0; gap: 2px; overflow-y: auto; background: var(--sunken); }
+  .rail-btn { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 7px 2px; border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: 11px; line-height: 1.1; border-left: 2px solid transparent; }
   .rail-btn:hover { color: var(--ink); background: var(--panel-2); }
   .rail-btn[aria-selected="true"] { color: var(--accent-text); border-left-color: var(--accent); background: var(--panel-2); }
   .ed-panel { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
@@ -141,7 +141,7 @@
   .mthumb { position: relative; border-radius: 5px; overflow: hidden; background: var(--sunken); border: 1px solid var(--line); aspect-ratio: 16/10; cursor: grab; }
   .mthumb:hover { border-color: var(--accent); }
   .mthumb img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
-  .mthumb .mdur { position: absolute; right: 4px; bottom: 4px; background: #000b; border-radius: 3px; padding: 0 5px; font-size: 10.5px; }
+  .mthumb .mdur { position: absolute; right: 4px; bottom: 4px; background: #000b; border-radius: 3px; padding: 0 5px; font-size: 11px; color: #fff; }
   .mthumb .madd { position: absolute; right: 4px; top: 4px; opacity: 0; transition: opacity 0.12s; }
   .mthumb:hover .madd { opacity: 1; }
 

@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUp, Clapperboard, ImagePlus, Play, Plus, RefreshCw, Sav
 import { api, fileUrl, type CuratedVoice, type DirectorCatalog, type DirectorFilm, type DirectorShot, type ProductionState } from "../api";
 import { useT } from "../i18n";
 import { Modal, useApp } from "../components/ui";
+import { BeforeAfter, Decide, Proposed, productionUri, type Proposals } from "../components/proposals";
 
 const ASPECTS = ["16:9", "9:16", "1:1"] as const;
 type Draft = Pick<DirectorShot, "text" | "visual" | "action" | "framing" | "move" | "effects"> & { id?: string };
@@ -228,7 +229,8 @@ export function DirectorModal({ onClose, onStarted }: { onClose: () => void; onS
 }
 
 /** A directed film shot by shot: each shot's still (and its other takes), its clip, and edits that redo only that shot. */
-export function DirectorShots({ state, onChanged }: { state: ProductionState; onChanged: () => void }) {
+export function DirectorShots({ state, onChanged, proposals: p }: { state: ProductionState; onChanged: () => void; proposals: Proposals }) {
+  const uri = productionUri(state.slug);
   const { lang } = useT();
   const es = lang === "es";
   const app = useApp();
@@ -237,7 +239,7 @@ export function DirectorShots({ state, onChanged }: { state: ProductionState; on
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const busy = state.status === "running" || state.status === "queued";
-  useEffect(() => { api.directorFilm(state.slug).then((r) => setFilm(r.director)).catch(() => undefined); }, [state.slug, state.status, state.stage]);
+  useEffect(() => { api.directorFilm(state.slug).then((r) => setFilm(r.director)).catch(() => undefined); }, [state.slug, state.status, state.stage, (state as { updated_at?: string }).updated_at]);
   if (!film || !film.shots.length) return null;
 
   const send = async (changes: Record<string, unknown>[]) => {
@@ -303,10 +305,16 @@ export function DirectorShots({ state, onChanged }: { state: ProductionState; on
                 </div>
               ) : (
                 <>
-                  <span>{shot.text}</span>
-                  <span className="muted" style={{ fontSize: 11.5 }}>{shot.visual}{shot.action ? ` — ${shot.action}` : ""}</span>
+                  <span><Proposed p={p} uri={uri} path={`lines/${shot.id}/text`} text={shot.text} /></span>
+                  <span className="muted" style={{ fontSize: 11.5 }}><Proposed p={p} uri={uri} path={`lines/${shot.id}/visual`} text={shot.visual} />{shot.action ? <><br /><Proposed p={p} uri={uri} path={`lines/${shot.id}/action`} text={shot.action} /></> : null}</span>
+                  {p.changes.filter((c) => c.path === `lines/${shot.id}` || (c.path.startsWith(`lines/${shot.id}/`) && !/\/(text|visual|action)$/.test(c.path))).map((c) => (
+                    <div key={c.id} className={`pp-diffrow ${c.op === "delete" ? "pp-gone" : "pp-new"}`} title={c.reason}><b>{c.op === "delete" ? (es ? "Sale" : "Goes out") : c.label}</b>{c.op !== "delete" && <BeforeAfter change={c} name={c.path.endsWith("/framing") ? framingName : c.path.endsWith("/move") ? name : undefined} />}<Decide p={p} change={c} /></div>
+                  ))}
                 </>
               )}
+              {p.behind(shot.id).map((c) => (
+                <div key={c.id} className="pp-diffrow pp-new" title={c.reason}><b>{es ? "Plano nuevo" : "New shot"}</b><BeforeAfter change={c} /><Decide p={p} change={c} /></div>
+              ))}
             </div>
           </div>
         ))}

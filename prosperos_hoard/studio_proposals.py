@@ -16,6 +16,7 @@ from urllib.parse import quote
 from . import cut_document
 from .hoard_link import fam_proposals
 from .hoard_link.agentkit import AppError
+from .studio_response import scoped_json
 
 MISSING = fam_proposals.MISSING
 #: during a rehearsal: which shot each title and sound hung on, and when, the last time the montage was read
@@ -41,6 +42,7 @@ class Branch:
     def __init__(self, studio):
         self.studio = studio
         self.loop: Optional[asyncio.AbstractEventLoop] = None
+        self._read: dict[str, dict[str, Any]] = {}      # the montages as they were last read, to name what goes out of them
 
     def app(self, module: str):
         found = self.studio.modules[module]
@@ -80,6 +82,11 @@ class Branch:
             _hung.reset(token)
 
     # ------------------------------------------------------------------ montage
+    def _remember(self, ident: str, doc: dict[str, Any]) -> dict[str, Any]:
+        if not fam_proposals.rehearsing():
+            self._read = {**dict(list(self._read.items())[-15:]), ident: doc}
+        return doc
+
     def load_montage(self, ident: str) -> Optional[dict[str, Any]]:
         from .editing import projects
         from .editing.errors import NotFound
@@ -91,6 +98,7 @@ class Branch:
         p = projects.load(json.loads(row["doc"]))
         doc = {"name": row["name"], **cut_document.relative(p)}
         seen = _hung.get()
+        self._remember(ident, doc)
         if seen is not None:
             # A tool that moves the shots under a title without touching the title has not moved the title: it goes on
             # hanging on its shot. Otherwise every cut would bring along changes nobody asked for.
@@ -149,15 +157,20 @@ class Branch:
         if director.is_director(state):
             shots = (state["spec"].get("director") or {}).get("shots") or []
             items = ((state.get("done") or {}).get("visuals") or {}).get("items") or {}
-            return {"lines": [{"id": s["id"], **{k: s.get(k) for k in FILM_FIELDS}, "take": (items.get(s["id"]) or {}).get("asset_id")} for s in shots]}
+            was = {}
+            if fam_proposals.rehearsing():      # an edited shot loses its picture until it is made again: that is not another change
+                with productions.as_saved():
+                    was = (((productions.load_state(self.root, ident).get("done") or {}).get("visuals") or {}).get("items") or {})
+            return self._remember(ident, {"lines": [{"id": s["id"], **{k: s.get(k) for k in FILM_FIELDS},
+                                                     "take": (items.get(s["id"]) or was.get(s["id"]) or {}).get("asset_id")} for s in shots]})
         if shorts.is_short(state):
             script = (state.get("done") or {}).get("script") or (state.get("spec") or {}).get("script") or {}
-            return {"title": script.get("title") or "", "description": script.get("description") or "",
-                    "lines": [{"id": str(s.get("id") or f"s{n}"), "text": s.get("text") or "", "visual": s.get("visual") or ""}
-                              for n, s in enumerate(script.get("segments") or [], 1)]}
+            return self._remember(ident, {"title": script.get("title") or "", "description": script.get("description") or "",
+                                          "lines": [{"id": str(s.get("id") or f"s{n}"), "text": s.get("text") or "", "visual": s.get("visual") or ""}
+                                                    for n, s in enumerate(script.get("segments") or [], 1)]})
         frames = ((state.get("done") or {}).get("frames") or {}).get("items") or {}
-        return {"lines": [{"id": str(s["key"]), **{k: s.get(k) for k in SHOT_FIELDS}, "take": (frames.get(str(s["key"])) or {}).get("best")}
-                          for s in (state.get("spec") or {}).get("shots") or []]}
+        return self._remember(ident, {"lines": [{"id": str(s["key"]), **{k: s.get(k) for k in SHOT_FIELDS}, "take": (frames.get(str(s["key"])) or {}).get("best")}
+                                                for s in (state.get("spec") or {}).get("shots") or []]})
 
     def apply_script(self, ref, value: Any) -> Optional[str]:
         from . import director, productions, shorts
@@ -219,6 +232,14 @@ class Branch:
         return productions.display_name(productions.load_state(self.root, ident))
 
     def label(self, doc: dict[str, Any], path: str) -> str:
+        parts = path.split("/")
+        if parts[0] == "tracks" and len(parts) == 4:
+            here = [doc, *reversed(self._read.values())]
+            doc = next((d for d in here for t in d.get("tracks", []) if t["id"] == parts[1] and any(c["id"] == parts[3] for c in t["clips"])), doc)
+        if parts[0] == "lines" and len(parts) > 1 and not any(str(line["id"]) == parts[1] for line in doc["lines"]):
+            ids = {str(line["id"]) for line in doc["lines"]}
+            doc = next((d for d in reversed(self._read.values()) if ids & {str(x["id"]) for x in d.get("lines", [])}
+                        and any(str(x["id"]) == parts[1] for x in d["lines"])), doc)
         return describe(doc, path, self._media_name)
 
     def _media_name(self, media: str) -> str:
@@ -284,7 +305,7 @@ class Branch:
         look = projects.media_lookup(svc)
         media = {m: look(m) for m in then.media_ids() | then.sequence_ids()}
         return {"rev": rev, "marks": marks, "elsewhere": left, "doc": then.dump(), "duration_ms": then.duration, "was_ms": was.duration,
-                "media": {k: v for k, v in media.items() if v},
+                "media": scoped_json({k: v for k, v in media.items() if v}, "editing", self.studio.port),
                 "proposals": [{k: v for k, v in p.items() if k != "changes"} for p in rows]}
 
 

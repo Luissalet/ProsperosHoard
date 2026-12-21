@@ -2464,8 +2464,10 @@ def create_app(data_dir: Path, static_dir: Optional[Path] = None, port: int = 88
             body = body.model_copy(update={"template": {"animate": "wan_animate2", "wan14b": "wan22_i2v_14b", "wan": "wan22_ti2v"}[selected]})
             if body.template != "wan_animate2":
                 params = {k: v for k, v in (body.template_params or {}).items() if k in ("seconds", "length", "lightning")}
-                if body.template == "wan22_ti2v" and "seconds" in params:
-                    params["length"] = int(round(float(params.pop("seconds")) * 24)) + 1
+                if body.template == "wan22_ti2v":
+                    params.pop("lightning", None)      # the small model has no 4-step version
+                    if "seconds" in params:
+                        params["length"] = int(round(float(params.pop("seconds")) * 24)) + 1
                 body = body.model_copy(update={"driving_asset_id": None, "driving_start_s": None,
                                                "template_params": params or None})
         if body.template == "auto_sing":

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api.js";
 import { go, useApp } from "../App.jsx";
-import { Bar, Icon, Logo, Spinner } from "../components/ui.jsx";
+import { Bar, Icon, Spinner } from "../components/ui.jsx";
 import JobsDrawer from "../components/JobsDrawer.jsx";
 import ShortcutsDialog from "../components/ShortcutsDialog.jsx";
 import { useActions } from "../editor/actions.js";
@@ -14,6 +14,7 @@ import Player from "../editor/Player.jsx";
 import TextView from "../editor/TextView.jsx";
 import MontageText from "../editor/MontageText.jsx";
 import Timeline from "../editor/Timeline.jsx";
+import { ReviewBar, reviewed, reviewText, useReview } from "../editor/review.jsx";
 import { clipEnd, projectDuration, trackRows } from "../editor/time.js";
 import { useMediaInfo, useProject } from "../editor/useProject.js";
 import { CONTEXT_REQUEST } from "../copilot-core.js";
@@ -57,7 +58,6 @@ function TopBar({ ed, onExport, onContactSheet, onJobs, onHelp }) {
   return (
     <div className="ed-top" data-family-title={view.name}>
       <button type="button" className="btn btn-ghost btn-icon" onClick={() => go("")} title={t("back")} aria-label={t("back")}><Icon name="back" size={18} /></button>
-      <a href="#/" title="Prospero · Montaje" style={{ display: "flex" }}><Logo size={22} /></a>
       <input className="field hoard-display" style={{ width: 230, background: "transparent", border: "1px solid transparent", fontWeight: 700, fontSize: 15, height: 30, letterSpacing: "0.01em" }} value={name} aria-label={t("project_name")} onChange={(e) => setName(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") e.target.blur(); if (e.key === "Escape") { setName(view.name); e.target.blur(); } }} onFocus={(e) => e.target.select()} />
       <span style={{ width: 1, height: 20, background: "var(--line-2)", margin: "0 4px" }} />
       <button type="button" className="btn btn-ghost btn-icon" disabled={!view.can_undo} onClick={ed.undo} title={`${t("undo")}${view.undo_label ? `: ${view.undo_label}` : ""} (Ctrl+Z)`} aria-label={t("undo")}><Icon name="undo" size={17} /></button>
@@ -70,11 +70,11 @@ function TopBar({ ed, onExport, onContactSheet, onJobs, onHelp }) {
       {issues.length ? <span className="chip chip-err" title={issues.map((i) => i.message).join("\n")}><Icon name="help" size={12} />{t("issues_n", { n: issues.length })}</span> : null}
       {ed.busy > 0 ? <Spinner /> : null}
       <div style={{ flex: 1 }} />
-      <button type="button" className={`btn btn-sm ${jobs.active.length ? "btn-on" : ""}`} onClick={onJobs} title={t("jobs_title")} data-testid="jobs-btn">
+      <button type="button" className={`btn btn-sm ${jobs.active.length ? "btn-on" : "btn-ghost"}`} onClick={onJobs} title={t("jobs_title")} data-testid="jobs-btn">
         {jobs.active.length ? <span className="spinner" style={{ width: 11, height: 11 }} /> : <Icon name="activity" size={14} />}
-        {t("jobs_n", { n: jobs.active.length })}
+        {jobs.active.length ? t("jobs_n", { n: jobs.active.length }) : t("jobs_title")}
       </button>
-      <button type="button" className="btn btn-sm" onClick={onContactSheet} title={t("contact_sheet_title")} data-testid="contact-sheet-btn"><Icon name="grid" size={14} />{t("contact_sheet_short")}</button>
+      <button type="button" className="btn btn-sm btn-ghost" onClick={onContactSheet} title={t("contact_sheet_title")} data-testid="contact-sheet-btn"><Icon name="grid" size={14} />{t("contact_sheet_short")}</button>
       <button type="button" className="btn btn-ghost btn-icon" onClick={onHelp} title={`${t("shortcuts")} (?)`} aria-label={t("shortcuts")}><Icon name="help" size={17} /></button>
       <button type="button" className="btn btn-primary" onClick={onExport} title="Ctrl+E" data-testid="export-btn"><Icon name="download" size={14} />{t("export")}</button>
     </div>
@@ -94,9 +94,11 @@ function AnalysisBanner({ analysis }) {
   );
 }
 
-function EditorInner({ proj }) {
+function EditorInner({ proj: saved }) {
   const app = useApp();
-  const { t, notify, fail, jobs } = app;
+  const { t, lang, notify, fail, jobs } = app;
+  const review = useReview(saved.view.id, saved.view.rev, saved.reload);
+  const proj = useMemo(() => reviewed(saved, review, () => notify(reviewText(lang).locked, "info")), [saved, review.on, review.data, lang]); // eslint-disable-line react-hooks/exhaustive-deps
   const { view, doc } = proj;
   const projectId = view.id;
   const pb = useMemo(() => new Playback(), []);
@@ -149,7 +151,7 @@ function EditorInner({ proj }) {
   }), [jobs, proj.reload, reloadTranscript]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const ed = {
-    projectId, ...proj, pb, selection, setSelection, marks, setMarks, duration, mediaInfo, transcript, reloadTranscript, tlApi, textApi,
+    projectId, ...proj, review, pb, selection, setSelection, marks, setMarks, duration, mediaInfo, transcript, reloadTranscript, tlApi, textApi,
     leftTab, setLeftTab, bottomTab, setBottomTab,
   };
   ed.actions = useActions(ed, { notify, fail, t, jobs });
@@ -277,6 +279,7 @@ function EditorInner({ proj }) {
         </div>
         <div className="ed-bottom" style={{ height: bottomH }}>
           <div className={`splitter${resizing ? " on" : ""}`} onPointerDown={startResize} role="separator" aria-orientation="horizontal" />
+          <ReviewBar />
           <div className="tabs" role="tablist" style={{ padding: "0 8px", borderBottom: "1px solid var(--line)", flex: "none" }}>
             <button type="button" role="tab" className="tab" aria-selected={bottomTab === "timeline"} onClick={() => setBottomTab("timeline")} data-tab="timeline"><Icon name="clip" size={13} /> {t("tab_timeline")}</button>
             <button type="button" role="tab" className="tab" aria-selected={bottomTab === "text"} onClick={() => setBottomTab("text")} data-tab="textview"><Icon name="type" size={13} /> {t("tab_transcript")}</button>

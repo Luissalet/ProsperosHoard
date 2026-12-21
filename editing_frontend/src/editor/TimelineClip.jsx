@@ -87,7 +87,7 @@ function Waveform({ clip, media, ppm, h, visL, visR, bottom }) {
 
 const TrimIcon = null;
 
-function TimelineClipImpl({ clip, track, media, info, x, w, h, ppm, selected, dragging, visL, visR, onBody, onEdge, label, hasTransition, transName }) {
+function TimelineClipImpl({ clip, track, media, info, x, w, h, ppm, selected, dragging, visL, visR, onBody, onEdge, label, hasTransition, transName, proposed, current }) {
   const isText = clip.type === "text";
   const isAudio = track.kind === "audio";
   const isSeq = clip.type === "sequence";
@@ -101,7 +101,8 @@ function TimelineClipImpl({ clip, track, media, info, x, w, h, ppm, selected, dr
   const tiny = w < 20;
   return (
     <div
-      className={`tl-clip${selected ? " sel" : ""}${dragging ? " dragging" : ""}`}
+      className={`tl-clip${selected ? " sel" : ""}${dragging ? " dragging" : ""}${proposed ? " rv-changed" : ""}`}
+      data-current={current ? "" : undefined}
       data-clip={clip.id}
       style={{ left: x, width: Math.max(2, w), background: bg }}
       onPointerDown={(e) => onBody(e, clip, track)}
