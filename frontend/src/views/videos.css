@@ -26,7 +26,7 @@
 .from-list small { color: var(--hoard-tinta-3); white-space: nowrap; }
 .from-list .when { width: 92px; text-align: right; }
 .from-body hoard-preview { display: block; height: 420px; min-width: 0; }
-@media (max-width: 760px) { .from-body { grid-template-columns: minmax(0, 1fr); height: 52vh; } .from-body hoard-preview, .from-list .when { display: none; } }
+@media (max-width: 760px) { .from-body { grid-template-columns: minmax(0, 1fr); height: 52vh; } .from-body hoard-preview, .from-list .when { display: none !important; } }
 @media (max-width: 1100px) { .videos-body { grid-template-columns: minmax(0, 1fr) 300px; } .videos th:nth-child(4), .videos td:nth-child(4) { display: none; } }
 @media (max-width: 760px) {
   .videos-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }

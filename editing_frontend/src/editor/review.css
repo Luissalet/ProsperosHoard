@@ -31,7 +31,8 @@
 .rv-note kbd { margin-left: 6px; }
 @media (max-width: 720px) {
   .rv-bar { flex-wrap: wrap; row-gap: 2px; }
-  .rv-ask { flex-basis: 100%; }
+  .rv-ask { flex: 1 1 55%; } .rv-len { display: none; }
+  .rv-bar .h-seg { flex: 1; } .rv-bar .h-seg button { flex: 1; padding: 0 6px; }
   .rv-bar .h-btn, .rv-bar .h-seg, .rv-note .h-btn { min-height: 40px; }
   .rv-note { width: calc(100vw - 16px); }
 }
