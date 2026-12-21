@@ -43,7 +43,7 @@ body.pr > .pr-foot { grid-area: e; display: flex; align-items: center; gap: 14px
 body.pr :is(.hoard-copilot-toggle, .prospero-copilot-toggle) { display: none; }
 body.pr { --hoard-copilot-bottom: -14px; --hoard-copilot-right: 0px; }
 @media (max-width: 760px) {
-  body.pr { grid-template: "b" 48px "c" minmax(0, 1fr) / minmax(0, 1fr); }
+  body.pr[data-side] { grid-template: "b" 48px "c" minmax(0, 1fr) / minmax(0, 1fr); }
   body.pr > .pr-foot { display: none; }
   body.pr[data-side="open"] > .pr-side { grid-area: c; z-index: 60; border: 0; background: var(--hoard-base); }
   .pr-side .h-fila { height: 44px; }
