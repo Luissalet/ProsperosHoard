@@ -472,6 +472,7 @@ class Proposals:
         self._briefed: set[str] = set()
         self._prosed: dict[str, int] = {}
         self._followed: dict[str, float] = {}
+        self._deciding: dict[str, Any] = {}
         self._found: Optional[Callable[[], dict[str, Any]]] = None
         self._call: Optional[Callable[[Any, str, dict], Any]] = None
         self._rehearse: Callable[[str], bool] = lambda name: False
@@ -698,7 +699,7 @@ class Proposals:
                 "tool": row["tool"], "arguments": _load(row["arguments"]), "applied": applied,
                 "corrected": _load(row["corrected"]) if "corrected" in row.keys() else None,      # a store its app has not opened since
                 "why": row["why"] if "why" in row.keys() else "", "decided_at": _iso(row["decided_ts"]), "decided_by": row["decided_by"],
-                "undoable": row["op"] != "call" or not applied or bool(applied.get("undo"))}
+                "undoable": row["op"] != "call" or not applied or bool(applied.get("going") or applied.get("undo"))}
 
     def _changes(self, pid: str) -> list[dict[str, Any]]:
         return [self._change(r) for r in self.db.query("SELECT * FROM changes WHERE proposal_id = ? ORDER BY n", (pid,))]
@@ -963,7 +964,9 @@ class Proposals:
             if dep in by_id and by_id[dep]["status"] in (STALE,):
                 return "dependency", None
         if change["op"] == "call":
-            return (None, None) if change["tool"] in self._tools or not self._tools else ("gone", None)
+            if self._tools and change["tool"] not in self._tools:
+                return "gone", None
+            return ("already" if (change["applied"] or {}).get("going") else None), None
         parts = split_path(change["path"])
         try:
             now = self._value(change["uri"], change["path"], docs)
@@ -1009,16 +1012,69 @@ class Proposals:
         """Compare the waiting changes with the app and mark those that no longer fit (or fit again)."""
         changes = self._changes(pid) if changes is None else changes
         docs = {} if docs is None else docs
-        by_id = {c["id"]: c for c in changes}
+        by_id, ended = {c["id"]: c for c in changes}, False
         with self.db.tx():
             for change in changes:
                 if change["status"] not in (PENDING, STALE):
                     continue
+                if (change["applied"] or {}).get("going") and change["op"] != "call":
+                    if self._landed(change, changes):
+                        ended = True
+                        continue
+                    self._save(change, applied=None)
                 why, now = self._check(change, docs, by_id)
                 status = STALE if why else PENDING
                 if (status, why) != (change["status"], change["stale_reason"]) or not same(now, change["current"]):
                     self._save(change, status=status, stale_reason=why, current=None if now is MISSING else now)
+            if ended:
+                row = self._settle(pid)
+        if ended:
+            self._told(row, self._counts(pid))
         return changes
+
+    def _landed(self, change: dict[str, Any], changes: list[dict[str, Any]]) -> bool:
+        """The app stopped while it was writing this change, before noting it: whether it got there, and then it is kept,
+        with what takes it back. A call leaves nothing to compare: it is not run again by itself."""
+        record, docs, there = dict(change["applied"]), {}, False
+        going, items = record.pop("going"), record.pop("items", None)
+        try:
+            now = self._value(change["uri"], change["path"], docs)
+            if change["op"] == "delete":
+                there = now is MISSING
+            elif change["anchor"]:
+                there = isinstance(now, str) and locate(now, change["anchor"])[0] is None and locate(now, record["anchor"])[0] is not None
+            elif change["op"] != "insert":
+                there = now is not MISSING and same(now, change["after"])
+            elif now is not MISSING:
+                there = True
+                if not same(now, change["after"]):
+                    record["value"] = now
+            elif items is not None:
+                home, wanted = split_path(change["path"])[:-1], change["after"] if isinstance(change["after"], dict) else {}
+                found = self._value(change["uri"], join_path(home), docs)
+                mine = [i for i in (found if isinstance(found, list) else []) if isinstance(i, dict) and str(i.get("id")) not in items
+                        and all(k == "id" or same(i.get(k), v) for k, v in wanted.items())]
+                if len(mine) == 1:                                 # the app gave it its own id
+                    there, record["path"] = True, join_path((*home, str(mine[0]["id"])))
+                    if not same(mine[0], change["after"]):
+                        record["value"] = mine[0]
+                    self._rename(changes, change, record["path"])
+        except (AppError, ValueError, LookupError):                # the thing is gone: it is said as always
+            there = False
+        if not there:
+            return False
+        self._save(change, status=KEPT, stale_reason=None, current=None, applied=record, decided_ts=going.get("ts"), decided_by=going.get("by"))
+        row = self.db.one("SELECT kept FROM decisions WHERE id = ?", (going.get("decision"),))
+        kept = _load(row["kept"], []) if row is not None else []
+        if row is not None and change["id"] not in kept:
+            self.db.execute("UPDATE decisions SET kept = ? WHERE id = ?", (_dump([*kept, change["id"]]), going["decision"]))
+        return True
+
+    def _going(self, group: Sequence[dict[str, Any]], records: Sequence[dict[str, Any]]) -> None:
+        """Note that these changes are about to be written, with what would take them back."""
+        going = {**self._deciding, "ts": self.clock()}
+        for change, record in zip(group, records):
+            self._save(change, applied={**record, "going": going})
 
     # ------------------------------------------------------------------ reading
     def get(self, pid: str, *, check: bool = True) -> dict[str, Any]:
@@ -1033,6 +1089,9 @@ class Proposals:
     def list(self, *, uri: str = "", status: Union[str, Sequence[str]] = "", limit: int = 50, check: bool = False) -> dict[str, Any]:
         wanted = [s for s in (status.split(",") if isinstance(status, str) else status) if s] or [OPEN, READY]
         self._show_idle()
+        for row in self.db.query("SELECT DISTINCT proposal_id FROM changes WHERE status = ? AND applied IS NOT NULL", (PENDING,)):
+            with self._lock:
+                self._refresh(row["proposal_id"])
         sql = f"SELECT * FROM proposals WHERE status IN ({','.join('?' for _ in wanted)})"
         values: list[Any] = list(wanted)
         if uri:
@@ -1125,8 +1184,16 @@ class Proposals:
             refused = self._pick(changes, discard, (PENDING, STALE))
             if {c["id"] for c in chosen} & {c["id"] for c in refused}:
                 raise AppError("invalid_arguments", "A change cannot be kept and discarded at once.")
+            self._deciding = {}
             result: dict[str, Any] = {"ok": True, "kept": [], "also_kept": [], "discarded": [], "also_discarded": [], "stale": [], "failed": []}
             also = self._closure(refused, changes, down=True)
+            for change in chosen:                                  # the person says to run it again
+                if (change["applied"] or {}).get("going"):
+                    self._save(change, applied=None)
+            if chosen or refused:                                  # the decision is written first: a cut leaves it with what was done
+                self._deciding = {"by": by, "decision": self.db.insert("decisions", {
+                    "proposal_id": pid, "ts": self.clock(), "by": by, "kept": "[]", "discarded": _dump([c["id"] for c in [*refused, *also]]),
+                    "why": " ".join(str(why or "").split())[:400]})}
             for change in [*refused, *also]:
                 self._save(change, status=DISCARDED, decided_ts=self.clock(), decided_by=by, stale_reason=None)
             result["discarded"], result["also_discarded"] = [c["id"] for c in refused], [c["id"] for c in also]
@@ -1139,8 +1206,10 @@ class Proposals:
             kept = [*result["kept"], *result["also_kept"]]
             dropped = [*result["discarded"], *result["also_discarded"]]
             if kept or dropped:
-                self.db.insert("decisions", {"proposal_id": pid, "ts": self.clock(), "by": by, "kept": _dump(kept), "discarded": _dump(dropped),
-                                             "why": " ".join(str(why or "").split())[:400]})
+                self.db.execute("UPDATE decisions SET kept = ? WHERE id = ?", (_dump(kept), self._deciding["decision"]))
+            elif self._deciding:
+                self.db.execute("DELETE FROM decisions WHERE id = ?", (self._deciding["decision"],))
+            self._deciding = {}
             self._refresh(pid)
             row = self._settle(pid)
             result["proposal"] = self._summary(row)
@@ -1153,7 +1222,7 @@ class Proposals:
         with self._lock:
             self._row(pid)
             chosen = self._pick(self._changes(pid), changes, (KEPT, DISCARDED))
-            last = None if changes else self.db.one("SELECT id FROM decisions WHERE proposal_id = ? AND undone = 0 ORDER BY id DESC LIMIT 1", (pid,))
+            last = None if changes else self.db.one("SELECT id FROM decisions WHERE proposal_id = ? AND undone = 0 AND (kept <> '[]' OR discarded <> '[]') ORDER BY id DESC LIMIT 1", (pid,))
             if not chosen and last is None:
                 raise AppError("not_found", "There is no such decision.")
             for change in chosen:
@@ -1289,11 +1358,15 @@ class Proposals:
         except Exception as error:  # noqa: BLE001 - one change that the app refuses does not stop the others
             if not isinstance(error, (AppError, ValueError, LookupError)):
                 log.exception("could not apply %s", ready[0]["id"])
+            for change in ready:
+                self._save(change, applied=None)
             result["failed"] += [{"id": c["id"], "code": getattr(error, "code", "failed"), "error": str(getattr(error, "message", error))[:300]} for c in ready]
             return
         for change, record in zip(ready, applied):
             self._save(change, status=KEPT, stale_reason=None, current=None, applied=record, decided_ts=self.clock(), decided_by=by)
             result["kept"].append(change["id"])
+        if self._deciding:
+            self.db.execute("UPDATE decisions SET kept = ? WHERE id = ?", (_dump(result["kept"]), self._deciding["decision"]))
 
     # ------------------------------------------------------------------ writing with the app's functions
     def _put(self, uri: str, path: str, op: str, value: Any, after: Any = None, change: Optional[dict[str, Any]] = None) -> Any:
@@ -1327,6 +1400,7 @@ class Proposals:
             text = self._value(uri, path, docs)
             spots = [(locate(text, c["anchor"])[0], c["after"]) for c in group]
             new, moved = _splice(text, spots)
+            self._going(group, [{"anchor": make_anchor(new, *m)} for m in moved])
             self._put(uri, path, "set", new, change=first)
             fresh = self._value(uri, path, {})
             if isinstance(fresh, str) and fresh != new:            # the app tidied the text: find each passage again
@@ -1343,6 +1417,8 @@ class Proposals:
                 record["place"] = _position(items, at)
         if first["op"] == "set" and self._value(uri, path, docs) is MISSING:
             record["created"] = True
+        beside = self._value(uri, join_path(split_path(path)[:-1]), docs) if first["op"] == "insert" and path else None
+        self._going([first], [{**record, **({"items": [str(i.get("id")) for i in beside if isinstance(i, dict)]} if isinstance(beside, list) else {})}])
         made = self._put(uri, path, first["op"], value, after, first)
         if first["op"] == "insert" and not path:
             named = _uri(self.app, *self._names(uri)[:1], made) if made else uri
@@ -1427,6 +1503,7 @@ class Proposals:
             validated = validate_arguments(tool, args)
             if tool.capture is not None:
                 before = tool.capture(ctx, validated)
+        self._going([change], [{}])
         result = self._call(ctx, change["tool"], args)
         if hasattr(result, "__await__"):                           # an asynchronous tool; this runs in a worker thread
             import asyncio
@@ -1458,7 +1535,7 @@ class Proposals:
             by_id = {c["id"]: c for c in rows}
             last = None
             if changes in (None, "", []):
-                last = self.db.one("SELECT * FROM decisions WHERE proposal_id = ? AND undone = 0 ORDER BY id DESC LIMIT 1", (pid,))
+                last = self.db.one("SELECT * FROM decisions WHERE proposal_id = ? AND undone = 0 AND (kept <> '[]' OR discarded <> '[]') ORDER BY id DESC LIMIT 1", (pid,))
                 if last is None:
                     raise AppError("not_found", "There is no decision to undo.")
                 chosen = [by_id[i] for i in [*_load(last["kept"], []), *_load(last["discarded"], [])]
@@ -1563,6 +1640,8 @@ class Proposals:
         if change["op"] == "set" and change["anchor"]:
             spot = locate(now, applied["anchor"])[0] if isinstance(now, str) else None
             if spot is None:
+                if isinstance(now, str) and locate(now, change["anchor"])[0] is not None:
+                    return                                         # it is back already
                 raise edited
             text, _moved = _splice(now, [(spot, change["before"] or "")])
             self._put(uri, path, "set", text, change=change)
@@ -1572,6 +1651,8 @@ class Proposals:
         expected = applied["value"] if "value" in applied else change["after"]
         if change["op"] == "delete":
             if now is not MISSING:
+                if same(now, change["before"]):
+                    return
                 raise AppError("conflict", "There is something in its place again.")
             position = change["position"]
             after = self._put_back(change, docs) if position else None
@@ -1590,7 +1671,9 @@ class Proposals:
                 raise AppError("conflict", "The item it followed is gone.")
             self._put(uri, path, "set", back, change=change)
             return
-        if not same(now, expected):
+        if not same(now, expected):                                # the app may have stopped before noting that it was back
+            if now is MISSING if change["op"] == "insert" or applied.get("created") else same(now, change["before"]):
+                return
             raise edited
         if change["op"] == "insert" or applied.get("created"):
             self._put(uri, path, "delete", MISSING, change=change)

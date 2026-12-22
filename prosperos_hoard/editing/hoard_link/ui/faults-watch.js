@@ -16,7 +16,7 @@
   const now = () => Math.round(performance.now());
   const keep = (list, row, max) => { list.push(row); if (list.length > max) list.splice(0, list.length - max); return row; };
   const realFetch = window.fetch;
-  const W = window.__hoardWatch = { version: '1', route: ROUTE, began: Date.now(), start: location.href, steps: [], console: [], requests: [], errors: [], asked: new Map(), sent: 0, watching: [], stored: null, fetch: realFetch };
+  const W = window.__hoardWatch = { version: '1', route: ROUTE, began: Date.now(), start: location.href, steps: [], console: [], requests: [], errors: [], asked: new Map(), replies: new Map(), sent: 0, watching: [], stored: null, fetch: realFetch };
   // While faults.js points, it answers before the page does; the rest of the time this is one empty call.
   for (const type of ['keydown', 'keyup', 'keypress', 'pointerdown', 'pointerup', 'pointermove', 'mousedown', 'mouseup', 'mousemove', 'click', 'dblclick', 'auxclick', 'contextmenu']) window.addEventListener(type, (e) => { if (W.gate) W.gate(e); }, true);
   try { const all = JSON.stringify({ local: { ...localStorage }, session: { ...sessionStorage } }); if (all.length < 300000) W.stored = all; } catch { /* storage is off */ }
@@ -92,10 +92,12 @@
   // ---------------------------------------------------------------------------------------------- requests
   const local = (url) => { try { const u = new URL(url, location.href); return u.origin === location.origin ? u.pathname + u.search : u.href.split('?')[0]; } catch { return String(url); } };
   const AWAY = /unavailable|not_running|not_built|app_away|offline|no_model|not_configured|hub_|faustus_/i;
-  const mine = (path) => !path.startsWith(here) && !path.startsWith('/api/copilot/');
+  // An app has routes of its own beside those of the common code.
+  const COMMON = /^(faults|gestures|related|known|uri-links|offline|proposals|open|things|embeds?|agenda|theme|player|place|motion|fast|world|modelq?|milestones|material|hub|fonts|voice|caller|undo|spans|comeback)\b|\.(js|css|woff2?)$/;
+  const mine = (path) => !path.startsWith('/api/copilot/') && !(path.startsWith(here) && COMMON.test(path.slice(here.length)));
   function answered(row, status, header, read) {
     row.status = status; row.ms = now() - row.t; row.type = (header('content-type') || '').split(';')[0];
-    if (status < 400) { if (row.method === 'GET' && /json/.test(row.type) && row.path.startsWith('/')) { W.asked.delete(row.path); W.asked.set(row.path, now()); if (W.asked.size > 120) W.asked.delete(W.asked.keys().next().value); } passed(row); return; }
+    if (status < 400) { if (row.method === 'GET' && /json/.test(row.type) && row.path.startsWith('/')) { W.asked.delete(row.path); W.asked.set(row.path, now()); if (W.asked.size > 120) W.asked.delete(W.asked.keys().next().value); } else if (row.method === 'POST' && /json/.test(row.type) && row.path.startsWith('/') && mine(row.path)) Promise.resolve(read()).then((text) => { if (text && text.length < 200000) replied(`POST ${row.path} ${row.sent || ''}`, text); }, () => {}); passed(row); return; }
     if (!mine(row.path)) return;
     keep(W.requests, row, 20);
     Promise.resolve(/json|text/.test(row.type) ? read() : '').catch(() => '').then((text) => {
@@ -103,12 +105,14 @@
       if (status >= 500 && !(status !== 500 && AWAY.test(row.answer))) told('request', `HTTP ${status}`, saying(row.answer), '', { method: row.method, path: row.path, status });
     });
   }
+  // Many screens read with a POST, which cannot be asked again to see: what it answered stays, the last forty.
+  function replied(key, text) { W.replies.delete(key); W.replies.set(key, text); let size = 0; for (const v of W.replies.values()) size += v.length; while (W.replies.size > 40 || size > 3000000) { const first = W.replies.keys().next().value; size -= W.replies.get(first).length; W.replies.delete(first); } }
   const saying = (text) => { try { const d = JSON.parse(text); return cut(d.error?.message || d.error || d.detail || d.message || text, 300); } catch { return cut(text, 300); } };
   const lost = (row, message) => { row.ms = now() - row.t; row.status = 0; row.error = cut(message, 200); if (mine(row.path)) keep(W.requests, row, 20); };
   const body = (value) => (typeof value === 'string' ? cut(value, 4000) : value instanceof FormData ? cut(JSON.stringify([...value].map(([k, v]) => [k, typeof v === 'string' ? v : `(${v.name || 'file'}, ${v.size})`])), 2000) : undefined);
   if (realFetch) window.fetch = function (input, init) {
     let row = null;
-    try { const asked = typeof input === 'object' && input !== null && 'url' in input; row = { t: now(), method: String(init?.method || (asked && input.method) || 'GET').toUpperCase(), path: local(asked ? input.url : input), sent: body(init?.body) }; W.sent += 1; } catch { row = null; }
+    try { const asked = typeof input === 'object' && input !== null && 'url' in input; row = { t: now(), method: String(init?.method || (asked && input.method) || 'GET').toUpperCase(), path: local(asked ? input.url : input), sent: body(init?.body) }; if (mine(row.path)) W.sent += 1; } catch { row = null; }
     const answer = realFetch.apply(this, arguments);
     if (row) answer.then((r) => answered(row, r.status, (h) => r.headers.get(h), () => r.clone().text()), (e) => { if (e?.name !== 'AbortError') lost(row, e?.message || e); }).catch(() => {});
     return answer;
@@ -119,7 +123,7 @@
     X.open = function (method, url, ...rest) { this.__hoard = { method: String(method).toUpperCase(), path: local(url) }; return open.call(this, method, url, ...rest); };
     X.send = function (data) {
       const row = this.__hoard && { t: now(), ...this.__hoard, sent: body(data) };
-      if (row) { W.sent += 1; this.addEventListener('loadend', () => { try { if (this.status) answered(row, this.status, (h) => this.getResponseHeader(h), () => (this.responseType === '' || this.responseType === 'text' ? this.responseText : '')); else if (!this.__stopped) lost(row, 'network'); } catch { /* never the app's problem */ } }); this.addEventListener('abort', () => { this.__stopped = true; }); }
+      if (row) { if (mine(row.path)) W.sent += 1; this.addEventListener('loadend', () => { try { if (this.status) answered(row, this.status, (h) => this.getResponseHeader(h), () => (this.responseType === '' || this.responseType === 'text' ? this.responseText : '')); else if (!this.__stopped) lost(row, 'network'); } catch { /* never the app's problem */ } }); this.addEventListener('abort', () => { this.__stopped = true; }); }
       return send.call(this, data);
     };
   }

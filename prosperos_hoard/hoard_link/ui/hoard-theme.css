@@ -32,6 +32,7 @@
   --hoard-canto:rgba(42,42,41,.97);   /* canto del cristal junto al borde de la ventana */
   --hoard-velo:rgba(10,10,10,.42);
   --hoard-grano:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 .9 0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23g)' opacity='.045'/%3E%3C/svg%3E");
+  --hoard-galon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='13' height='9'%3E%3Cpath d='M3 1 6.5 4.5 3 8' fill='none' stroke='%23acaba7' stroke-width='1.4'/%3E%3C/svg%3E"); --hoard-galon-abierto:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='13' height='9'%3E%3Cpath d='M1.5 2.7 5 6.2 8.5 2.7' fill='none' stroke='%23acaba7' stroke-width='1.4'/%3E%3C/svg%3E");
 
   /* Lo que hay detrás de la ventana: formas grises desenfocadas, nunca color */
   --hoard-fondo:linear-gradient(112deg,#121212 0,#121212 9%,#3b3b39 17%,#1a1a19 27%,#343432 36%,#181817 48%,#232322 74%,#131313 100%);
@@ -96,8 +97,10 @@
   --hoard-pozo:#d6d7d5; --hoard-campo:#ffffff; --hoard-base:#ececea; --hoard-alza:#f5f5f3; --hoard-tecla:#fdfdfc; --hoard-tecla-alta:#ffffff; --hoard-tecla-baja:#dedfdd;
   --hoard-pasar:rgba(0,0,0,.05); --hoard-elegido:rgba(0,0,0,.10);
   --hoard-papel:#fffefa; --hoard-papel-2:#fffefa; --hoard-papel-tinta:#232321;
-  --hoard-cristal:rgba(236,237,235,.60); --hoard-cristal-denso:rgba(244,245,243,.70); --hoard-desenfoque-denso:blur(18px) saturate(60%) contrast(.5) brightness(1.5); --hoard-desenfoque-barra:blur(10px) saturate(60%) contrast(.5) brightness(1.5); --hoard-canto:rgba(243,244,242,.97); --hoard-velo:rgba(70,72,70,.30);
+  --hoard-cristal:rgba(236,237,235,.80); --hoard-cristal-denso:rgba(244,245,243,.85); --hoard-desenfoque-denso:blur(18px) saturate(60%) contrast(.5) brightness(1.5); --hoard-desenfoque-barra:blur(10px) saturate(60%) contrast(.5) brightness(1.5); --hoard-canto:rgba(243,244,242,.97); --hoard-velo:rgba(70,72,70,.30);
   --hoard-fondo:linear-gradient(112deg,#b9bab8 0,#b9bab8 9%,#e6e7e5 17%,#c0c1bf 27%,#dfe0de 36%,#c3c4c2 48%,#d2d3d1 74%,#bcbdbb 100%);
+  --hoard-grano:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 .9 0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23g)' opacity='.022'/%3E%3C/svg%3E");
+  --hoard-galon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='13' height='9'%3E%3Cpath d='M3 1 6.5 4.5 3 8' fill='none' stroke='%23575855' stroke-width='1.4'/%3E%3C/svg%3E"); --hoard-galon-abierto:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='13' height='9'%3E%3Cpath d='M1.5 2.7 5 6.2 8.5 2.7' fill='none' stroke='%23575855' stroke-width='1.4'/%3E%3C/svg%3E");
   --hoard-tinta:#1c1d1c; --hoard-tinta-2:#4b4c4a; --hoard-tinta-3:#575855; --hoard-tinta-off:#90918e;
   --hoard-filo:rgba(255,255,255,.95); --hoard-filo-vivo:rgba(255,255,255,1); --hoard-filo-alto:rgba(255,255,255,1);
   --hoard-linea:rgba(0,0,0,.15); --hoard-linea-suave:rgba(0,0,0,.085); --hoard-borde:rgba(0,0,0,.21);
@@ -212,6 +215,7 @@ textarea.h-campo{height:auto;padding:6px 9px;resize:vertical;line-height:19px;di
 .h-tabla{font:inherit;color:inherit;width:100%;border-collapse:separate;border-spacing:0}
 .h-tabla th{position:sticky;top:0;z-index:1;height:28px;padding:0 10px;text-align:left;font-weight:500;font-size:var(--hoard-f1);color:var(--hoard-tinta-3);background:var(--hoard-alza);border-bottom:1px solid var(--hoard-linea);white-space:nowrap}
 .h-tabla td{height:var(--hoard-fila);padding:0 10px;border-bottom:1px solid var(--hoard-linea-suave);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:760px){.h-tabla :is(td,th):first-child{padding-left:12px}.h-tabla :is(td,th):last-child{padding-right:12px}}
 .h-tabla tbody tr{cursor:default}.h-tabla tbody tr:hover{background:var(--hoard-pasar)}
 .h-tabla tbody tr[aria-selected=true]{background:var(--hoard-elegido)}
 .h-tabla tbody tr[aria-selected=true] td:first-child{box-shadow:inset 2px 0 0 var(--hoard-acento)}
@@ -316,8 +320,19 @@ body{background:var(--hoard-base);color:var(--hoard-tinta);font-family:var(--hoa
 
 /* ── Things ───────────────────────────────────────────────────────────────────────────────────────────────────────
    A thing shows its own content (<hoard-preview uri="hoard://…" small>), at the shape it has: no equal boxes. */
-/* Faustus's key stays above the status bar. */
-:root:has(.h-app>.h-estado){--hoard-copilot-bottom:34px}
+/* Faustus's key covers nothing: with a mouse it is one more key of the status bar; on a phone the last row scrolls above it. */
+@media (min-width:761px){:root:has(.h-app>.h-estado){--hoard-copilot-bottom:34px}}
+@media (min-width:761px) and (pointer:fine){
+  :root:has(.h-app>.h-estado){--hoard-copilot-bottom:2px;--hoard-copilot-right:6px;--hoard-copilot-left:6px}
+  :root:has(.h-app>.h-estado) .hoard-copilot-toggle{width:34px;height:22px;min-width:0;min-height:0;border-radius:4px}
+  :root:has(.h-app>.h-estado) .hoard-copilot-toggle svg{width:15px;height:15px}
+  :root:has(.hoard-copilot-toggle) .h-app>.h-estado{padding-right:50px}
+  :root[data-hoard-copilot-position=left]:has(.hoard-copilot-toggle) .h-app>.h-estado{padding-right:13px;padding-left:50px}
+}
+@media (max-width:760px){.h-app .h-rueda::after{content:"";display:block;flex:none;grid-column:1/-1;height:64px}}
+/* One arrow for what folds, where the browser would draw its triangle. A summary without a mark, or with its own, stays as it is. */
+:where(.h) :where(details>summary){list-style-image:var(--hoard-galon)}
+:where(.h) :where(details[open]>summary){list-style-image:var(--hoard-galon-abierto)}
 .h-corta{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .h-ic{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.35;stroke-linecap:round;stroke-linejoin:round}
 .h-cosas{display:flex;flex-wrap:wrap;align-items:flex-end;gap:22px 20px;padding:16px 20px}

@@ -296,7 +296,8 @@ class FaultsMiddleware:
 
     async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
         path = str(scope.get("path", ""))
-        if scope.get("type") != "http" or path.startswith("/api/family/"):
+        family = path.startswith("/api/family/")                      # shared code or the app's own: only when it breaks
+        if scope.get("type") != "http" or family and (path.startswith((ROUTE, WATCH_PATH)) or path.endswith((".js", ".css", ".woff2"))):
             await self.app(scope, receive, send)
             return
         asked: dict[str, Any] = {"site": self.site, "method": scope.get("method"), "path": path, "query": scope.get("query_string", b"").decode("latin-1")[:600]}
@@ -333,7 +334,7 @@ class FaultsMiddleware:
             _request.reset(mark)
         if asked.get("status", 0) >= 500 and not asked.get("told"):
             text = answer.decode("utf-8", "replace")
-            if asked["status"] == 500 or not AWAY.search(text):
+            if asked["status"] == 500 or not family and not AWAY.search(text):
                 self.site.saw(None, _said(text), asked)
 
 

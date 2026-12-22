@@ -1,6 +1,6 @@
 // voice.js — hold and talk, in every page of the family (docs/commons/talk.md). Plain browser JavaScript, no build.
 //
-//   Hold Ctrl K, the microphone of the palette, the key on the edge of a phone, or anything with data-hoard-talk: talk, let
+//   Hold Ctrl K, the microphone of the palette, the button of Faustus on a phone, or anything with data-hoard-talk: talk, let
 //   go, and what was understood is on the screen. What only looks is done at once; what changes something waits for a yes.
 //   A tap instead of a hold listens until you stop talking. Hands free goes on by itself and answers aloud.
 //
@@ -21,14 +21,14 @@ const FAMILY = new URL('.', import.meta.url).pathname;
 // «sí,» ends in a letter that \b does not count as one.
 const TEXT = {
   es: {
-    talk: 'Hablar', hold: 'Mantén pulsado y habla', listening: 'Escuchando', opening: 'Abriendo el micrófono', thinking: 'Entendiendo', doing: 'Haciendo', letGo: 'Suelta para verlo', orType: 'O escríbelo aquí', yesOrNo: '¿Sí o no?', letGoCancel: 'Suelta para cancelar',
+    talk: 'Hablar', hold: 'Mantén pulsado y habla', holdFaustus: 'Mantén pulsado para hablar', listening: 'Escuchando', opening: 'Abriendo el micrófono', thinking: 'Entendiendo', doing: 'Haciendo', letGo: 'Suelta para verlo', orType: 'O escríbelo aquí', yesOrNo: '¿Sí o no?', letGoCancel: 'Suelta para cancelar',
     said: 'Lo que has dicho', cancel: 'Cancelar', close: 'Cerrar', doIt: 'Hacerlo', doAll: (n) => `Hacer las ${n}`, undo: 'Deshacer', undone: 'Deshecho', free: 'Manos libres', aloud: 'Responder en voz alta', or: 'o', again: 'Reintentar',
     denied: 'El navegador no deja usar el micrófono. Se cambia en el candado de la dirección', none: 'No hay ningún micrófono conectado', insecure: 'El micrófono solo funciona en la dirección segura (https) o en este equipo',
     busy: 'Otro programa está usando el micrófono', off: 'No puedo escuchar ahora', yes: /^(?:s[iíì]|see|sim|vale|valeu|dale|hazlo|adelante|venga|ok(?:ay)?|claro|de acuerdo|perfecto|conf[ií]rmalo|eso es)(?![\p{L}\p{N}])/iu, no: /^(?:no|cancela|d[ée]jalo|para|olv[ií]dalo|nada)(?![\p{L}\p{N}])/iu,
     stop: /^(?:termina(?:r)?|para de escuchar|deja de escuchar|adi[óo]s|cierra)(?![\p{L}\p{N}])/iu, dropped: 'Cancelado', alone: 'Sin conexión: se guarda', kept: 'Guardado. Se mira al volver la conexión', saying: 'Respondiendo', ended: 'Fin de manos libres',
   },
   en: {
-    talk: 'Talk', hold: 'Hold and talk', listening: 'Listening', opening: 'Opening the microphone', thinking: 'Understanding', doing: 'Doing it', letGo: 'Let go to see it', orType: 'Or type it here', yesOrNo: 'Yes or no?', letGoCancel: 'Let go to cancel',
+    talk: 'Talk', hold: 'Hold and talk', holdFaustus: 'Hold to talk', listening: 'Listening', opening: 'Opening the microphone', thinking: 'Understanding', doing: 'Doing it', letGo: 'Let go to see it', orType: 'Or type it here', yesOrNo: 'Yes or no?', letGoCancel: 'Let go to cancel',
     said: 'What you said', cancel: 'Cancel', close: 'Close', doIt: 'Do it', doAll: (n) => `Do all ${n}`, undo: 'Undo', undone: 'Undone', free: 'Hands free', aloud: 'Answer aloud', or: 'or', again: 'Try again',
     denied: 'The browser does not allow the microphone. Change it at the padlock of the address', none: 'No microphone is connected', insecure: 'The microphone only works at the secure address (https) or on this computer',
     busy: 'Another program is using the microphone', off: 'I cannot listen now', yes: /^(?:yes|yeah|yep|do it|go ahead|ok(?:ay)?|sure|fine|please do|confirm)(?![\p{L}\p{N}])/iu, no: /^(?:no|cancel|leave it|stop|forget it|nothing)(?![\p{L}\p{N}])/iu,
@@ -230,8 +230,7 @@ look.replaceSync(`
 .voz .otras{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-top:5px;color:var(--hoard-tinta-3);font-size:var(--hoard-f1)}
 .voz .resp{padding:8px 8px 4px;font-size:var(--hoard-f3,15px);line-height:22px;color:var(--hoard-tinta)}.voz .cosas-v .h-fila{height:auto;min-height:32px}.voz .cosas-v .h-fila b{font-weight:500;color:var(--hoard-tinta);white-space:normal;text-align:left}.voz .cosas-v .h-fila small{white-space:nowrap;color:var(--hoard-tinta-3)}
 .voz .pie-v{display:flex;align-items:center;gap:6px;padding:8px 10px;border-top:1px solid var(--hoard-linea);flex:none}.voz .dice{color:var(--hoard-tinta-3);font-size:var(--hoard-f1)}.voz .h-btn[aria-pressed=true]{color:var(--hoard-acento-tinta)}
-.asa-voz{position:fixed;z-index:70;left:12px;bottom:var(--hoard-tray-bottom,0px);height:38px;padding:0 14px;border:0;border-radius:9px 9px 0 0;display:flex;align-items:center;gap:7px;color:var(--hoard-tinta-2);font:500 var(--hoard-f0)/1 var(--hoard-sans);touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-.asa-voz .h-ic{width:16px;height:16px}.asa-voz[data-pulsada]{color:var(--hoard-acento-tinta)}
+.pista-voz{position:fixed;z-index:86;height:34px;padding:0 12px;border-radius:7px;display:flex;align-items:center;gap:7px;color:var(--hoard-tinta);font:500 var(--hoard-f1)/1 var(--hoard-sans);pointer-events:none;white-space:nowrap}.pista-voz .h-ic{width:15px;height:15px}
 @media (max-width:760px),(pointer:coarse){.voz .h-btn{min-height:40px}.voz .paso{padding:9px 8px}.voz .cosas-v .h-fila{min-height:44px}.voz .paso{grid-template-columns:20px minmax(0,1fr)}.voz .paso .h-cas{width:20px;height:20px;margin-top:0}.voz .h-tecl{display:none}}
 `);
 const MIC = 'M8 2a2 2 0 0 0-2 2v4a2 2 0 0 0 4 0V4a2 2 0 0 0-2-2M3.800 7.500a4.200 4.200 0 0 0 8.400 0M8 11.700V14M5.800 14h4.400';
@@ -393,10 +392,42 @@ const wired = new WeakSet();
 /** Wire a button of a page: <button data-hoard-talk>. */
 export function wire(button) { if (wired.has(button)) return; wired.add(button); button.style.touchAction = 'none'; if (!button.getAttribute('aria-label') && !button.textContent.trim()) button.setAttribute('aria-label', t('hold')); holds(button, { start: (hold) => talk({ hold }), end: () => open?.release(), cancel: () => open?.cancel() }); }
 
-/** On a phone there is no Ctrl K: a key on the edge, beside the tray, unless the page has a place of its own for it. */
+/** A button with a tap of its own that, held, talks: the tap goes on doing what it did. */
+export function holdToTalk(button) {
+  if (wired.has(button)) return; wired.add(button); button.setAttribute('aria-description', t('hold'));
+  Object.assign(button.style, { touchAction: 'none', webkitUserSelect: 'none', userSelect: 'none', webkitTouchCallout: 'none' });
+  let from = null; let wait = 0; let held = false; let out = false; let ended = -1e9;
+  const move = (e) => {
+    const far = Math.hypot(e.clientX - from[0], e.clientY - from[1]); if (!held) { if (far > 14) clearTimeout(wait); return; }
+    if (far > 90 !== out) { out = far > 90; open?.leaving(out); }
+  };
+  const up = (e) => {
+    clearTimeout(wait); removeEventListener('pointermove', move, true); removeEventListener('pointerup', up, true); removeEventListener('pointercancel', up, true); from = null; if (!held) return;
+    held = false; ended = performance.now(); delete button.dataset.pulsada; if (e.type === 'pointercancel' || out) open?.cancel(); else open?.release();
+  };
+  button.addEventListener('pointerdown', (e) => {
+    if (e.button || from) return; from = [e.clientX, e.clientY]; held = out = false;
+    wait = setTimeout(() => { held = true; button.dataset.pulsada = ''; known(true); talk({ hold: true }); }, 330);
+    addEventListener('pointermove', move, true); addEventListener('pointerup', up, true); addEventListener('pointercancel', up, true);
+  });
+  button.addEventListener('click', (e) => { if (performance.now() - ended < 700) { e.preventDefault(); e.stopImmediatePropagation(); } }, true); button.addEventListener('contextmenu', (e) => e.preventDefault());
+}
+/** Whether it has been said: a cookie is the same for every app of a machine, whatever its port. */
+const known = (now) => { try { if (now) document.cookie = 'hoard-hold=1; path=/; max-age=31536000; SameSite=Lax'; return document.cookie.includes('hoard-hold=1'); } catch { return true; } };
+/** Said once, beside the button. */
+function hint(button) {
+  const at = button.getBoundingClientRect(); const low = at.top > innerHeight / 2; const note = el('div.pista-voz.h-suelto', { role: 'status' }, icon(MIC), t('holdFaustus'));
+  Object.assign(note.style, low ? { bottom: `${innerHeight - at.top + 8}px`, right: `${Math.max(8, innerWidth - at.right)}px` } : { top: `${at.bottom + 8}px`, right: '10px' });
+  const end = () => { note.remove(); removeEventListener('pointerdown', end, true); }; kit.layer().append(note); known(true); setTimeout(end, 7000); setTimeout(() => addEventListener('pointerdown', end, true), 300);
+}
+/** On a phone there is no Ctrl K, and one thing floats at most: the button of Faustus. Held, it talks. A page with its own button for Faustus marks it with
+ *  data-hoard-hold. */
 export async function edge() {
-  await styled; if (!(await canDictate()) || [...document.querySelectorAll('[data-hoard-talk]')].some((b) => b.offsetParent)) return null; kit.dress(look);
-  const key = el('button.asa-voz.h-suelto', { type: 'button', 'aria-label': t('hold') }, icon(MIC), t('talk')); key.style.bottom = kit.above(); kit.layer().append(key); wire(key);
-  kit.layer().style.setProperty('--voz', key.offsetWidth + 8 + 'px'); return key;
+  await styled; if (!(await canDictate())) return null; kit.dress(look);
+  document.addEventListener('pointerdown', (e) => { const b = e.target.closest?.('[data-hoard-hold],.hoard-copilot-toggle'); if (b) holdToTalk(b); }, true);       // a page may draw its button again
+  const find = () => [...document.querySelectorAll('[data-hoard-hold],.hoard-copilot-toggle')].find((b) => b.getClientRects().length);
+  let button = find(); for (let n = 0; !button && n < 20; n += 1) { await sleep(500); button = find(); } if (!button) return null;
+  holdToTalk(button); if (!known() && ![...document.querySelectorAll('[data-hoard-talk]')].some((b) => b.offsetParent)) setTimeout(() => { if (button.getClientRects().length && !open) hint(button); }, 900);
+  return button;
 }
 addEventListener('keyup', (e) => { if (open?.holding && ['k', 'control', 'meta'].includes(e.key?.toLowerCase())) open.release(); }, true);

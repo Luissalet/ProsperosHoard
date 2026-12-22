@@ -76,6 +76,11 @@ function* rulesOf(sheet) {
 const file = (url) => { try { const u = new URL(url, location.href); return u.origin === location.origin ? u.pathname : u.href; } catch { return ''; } };
 /** The rules of the page that draw it: what somebody would look for in its styles. */
 function drawnBy(node) {
+  const own = rulesFor(node); const paints = (r) => /(^|;)\s*color:/.test(r.css);
+  if (!own.some(paints)) for (let n = up(node); n && n !== doc.body && n !== root; n = up(n)) { const above = rulesFor(n).filter(paints).pop(); if (above) { own.unshift({ ...above, above: true }); break; } }      // its colour comes from around it
+  return own;
+}
+function rulesFor(node) {
   const scope = node.getRootNode(); const sheets = [...(scope.styleSheets || []), ...(scope.adoptedStyleSheets || [])]; const out = [];
   for (const sheet of sheets) {
     const where = sheet.href ? file(sheet.href) : sheet.ownerNode ? '<style>' : '(script)'; if (/family\/theme\.css/.test(where)) continue;
@@ -118,13 +123,13 @@ const over = (a, b) => [0, 1, 2].map((i) => a[i] * a[3] + b[i] * (1 - a[3])).con
 const lum = (c) => { const f = c.slice(0, 3).map((v) => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; }); return 0.2126 * f[0] + 0.7152 * f[1] + 0.0722 * f[2]; };
 function contrast(node) {
   let ground = null; const layers = [];
-  for (let n = node; n; n = up(n)) { const c = cs(n); if (c.backgroundImage !== 'none' || (n !== node && n.matches('canvas,video,img'))) return null; const b = rgba(c.backgroundColor); if (b[3] > 0) layers.push(b); if (b[3] > 0.99) { ground = b; break; } }
+  for (let n = node; n; n = up(n)) { const c = cs(n); if (/url\(/.test(c.backgroundImage) || (n !== node && n.matches('canvas,video,img'))) return null; const b = rgba(c.backgroundColor); if (b[3] > 0) layers.push(b); if (b[3] > 0.99) { ground = b; break; } }
   if (!ground) layers.push(/dark/.test(cs(root).colorScheme) ? [18, 18, 18, 1] : [255, 255, 255, 1]);
   const back = layers.reverse().reduce((acc, c) => over(c, acc)); let opacity = 1; for (let n = node; n; n = up(n)) opacity *= parseFloat(cs(n).opacity);
   const c = cs(node); const ink = rgba(c.color); ink[3] *= opacity; const [a, b] = [lum(over(ink, back)), lum(back)].sort((x, y) => y - x); const size = parseFloat(c.fontSize);
   return { ratio: Math.round(((a + 0.05) / (b + 0.05)) * 100) / 100, need: size >= 24 || (size >= 18.6 && +c.fontWeight >= 700) ? 3 : 4.5 };
 }
-const EN = /\b(the|and|save|saved|cancel|delete|close|search|loading|settings|edit|remove|next|back|done|failed|retry|today|yesterday|your|with|not found|new|add|open|all|select|copy|send|upload|download|unknown|name|date|amount|items?)\b/i;
+const EN = /\b(the|and|mark|paid|save|saved|cancel|delete|close|search|loading|settings|edit|remove|next|back|done|failed|retry|today|yesterday|your|with|not found|new|add|open|all|select|copy|send|upload|download|unknown|name|date|amount|items?)\b/i;
 const ES = /\b(el|la|los|las|de|del|y|en|con|guardar|cancelar|borrar|eliminar|cerrar|abrir|buscar|cargando|ajustes|editar|quitar|siguiente|volver|hecho|hoy|ayer|tu|nuevo|nueva|añadir|todo|todos|ninguno|copiar|enviar|nombre|fecha|importe)\b/i;
 const GROUP = ['font-size', 'font-weight', 'color', 'background-color', 'padding-left', 'padding-right', 'padding-top', 'padding-bottom', 'margin-left', 'margin-top', 'border-radius', 'text-align', 'text-transform', 'line-height', 'font-family', 'letter-spacing', 'opacity', 'height'];
 const CHOSEN = '[aria-selected=true],[aria-current]:not([aria-current=false]),[aria-pressed=true],[aria-checked=true],[aria-expanded=true],[disabled],[aria-disabled=true],:hover,:focus,:focus-within,.active,.selected';
@@ -317,7 +322,7 @@ function stateNow() {
 /** What the app answered to draw this screen, asked again now: enough to draw it the same in another copy of the app. */
 async function answersNow() {
   const went = W.steps.filter((s) => s.do === 'go').map((s) => s.t - 2500); const from = Math.max(0, ...went); const all = [...W.asked]; const paths = all.filter(([, at]) => all.length < 25 || at >= from).map(([p]) => p).filter((p) => !/^\/api\/(family|copilot)\//.test(p)).slice(-45);
-  const out = {}; let room = 3000000;
+  const out = {}; let room = 3000000; for (const [key, body] of [...(W.replies || [])].reverse()) if (body.length < room) { room -= body.length; out[key] = { status: 200, body }; }
   await Promise.all(paths.map(async (path) => { try { const r = await realFetch.call(window, path, { credentials: 'same-origin', headers: { Accept: 'application/json', 'X-Hoard-Request': '1' }, signal: AbortSignal.timeout(5000) }); const body = await r.text(); if (body.length < 500000 && body.length < room) { room -= body.length; out[path] = { status: r.status, body }; } } catch { /* one less */ } }));
   return out;
 }
@@ -376,7 +381,7 @@ export function start({ at = null, el: given = null } = {}) {
   const show = (n) => { node = n; const r = boxOf(n); draw(r); const name = squash(W.nameOf(n), 44); const role = roleWord(W.roleOf(n), n.localName); words(name ? `${role} «${name}»` : role, `${r[2]}×${r[3]}`); };
   const useful = (n) => { let x = n; while (up(x) && x !== doc.body && (x.matches('path,g,use,circle,rect,line,polyline,polygon,tspan,b,strong,em,i,span:only-child') || x.getBoundingClientRect().width < 6)) x = up(x); return x; };
   const aim = (x, y) => { was = [x, y]; const hit = under(x, y); if (!hit || hit.closest(OURS)) return; const n = useful(hit); if (n !== trail[0]) { trail = [n]; show(n); } };
-  const stop = (e) => { e.preventDefault(); e.stopImmediatePropagation(); };
+  const stop = (e) => { if (e.cancelable) e.preventDefault(); e.stopImmediatePropagation(); };
   const gate = {
     pointermove(e) {
       e.stopImmediatePropagation(); if (!picking) return;
@@ -447,7 +452,7 @@ function parte(report, close) {
     ['requests', String(kept('requests').length), report.requests.map((r) => [`${r.method} ${r.path}`, r.status || r.error, r.answer].filter(Boolean).join('  '))],
     ['version', version ? [version.version, version.commit?.slice(0, 7)].filter(Boolean).join(', ') || '…' : '…', report.build], ['window', `${report.window.width}×${report.window.height}, ${t(report.window.theme === 'light' ? 'light' : 'dark')}`, null],
     ['state', String(Object.keys(report.state.local).length + Object.keys(report.state.session).length + report.state.fields.length), [...Object.entries(report.state.local), ...Object.entries(report.state.session)].map(([k, v]) => `${k}: ${squash(v, 160)}`).concat(report.state.fields.map((f) => `${f.sel}: ${f.value}`))],
-    ['answers', answers ? (mine().length ? `${mine().length}, ${kb(mine().reduce((n, [, a]) => n + a.body.length, 0))}` : '0') : '…', answers && Object.entries(answers).map(([p, a]) => `${p}  ${kb(a.body.length)}`)],
+    ['answers', answers ? (mine().length ? `${mine().length}, ${kb(mine().reduce((n, [, a]) => n + a.body.length, 0))}` : '0') : '…', answers && Object.entries(answers).map(([p, a]) => `${squash(p, 140)}  ${kb(a.body.length)}`)],
   ];
   const opened = new Set();
   function draw() {

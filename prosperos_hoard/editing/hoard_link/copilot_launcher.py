@@ -237,6 +237,9 @@ LAUNCHER_JS = r"""
     .hoard-copilot-toggle:focus-visible{outline:2px solid var(--hoard-acento,#ecb84f);outline-offset:2px}
     html[data-hoard-copilot-position=left] .hoard-copilot-toggle{right:auto;left:var(--hoard-copilot-left,14px)}
     @media (pointer:coarse){.hoard-copilot-toggle{width:44px;height:44px}}
+    .hoard-copilot-toggle[data-joined]{border-top-left-radius:0;border-bottom-left-radius:0}
+    .hoard-copilot-toggle[data-pulsada]{color:var(--hoard-acento-tinta,#f0c672)}
+    [data-hoard-rest]::after{content:"";display:block;flex:none;grid-column:1/-1;width:1px;height:var(--hoard-rest,0px);pointer-events:none}
     .hoard-copilot{position:fixed;top:var(--hoard-copilot-top,14px);right:14px;bottom:calc(var(--hoard-copilot-bottom,14px) + 46px);width:min(430px,calc(100vw - 28px));z-index:2147483001;
       display:flex;flex-direction:column;background:var(--hoard-base,#212120);color:var(--hoard-tinta,#ecebe8);border:0;overflow:hidden;
       border-radius:11px;box-shadow:inset 0 1px 0 var(--hoard-filo,rgba(255,255,255,.13)),var(--hoard-s3,0 10px 28px rgba(0,0,0,.46),0 0 0 1px rgba(0,0,0,.6));font:400 13px/20px var(--hoard-sans,system-ui),sans-serif}
@@ -938,26 +941,75 @@ LAUNCHER_JS = r"""
     attach(body, title);
   }
 
-  // A bar stuck to the bottom of the page (a phone's tabs) keeps its buttons: the toggle rests on top of it.
-  // The page can still place it with ``--hoard-copilot-bottom`` on its root element.
-  function restAboveBar(toggle) {
+  // On a phone what floats keeps its room: the end of the list scrolls out from under the toggle.
+  const phone = window.matchMedia('(max-width:760px),(pointer:coarse)');
+  let resting = null;
+  function reserve(box) {
+    let target = null;
+    if (box && phone.matches) {
+      target = document.elementsFromPoint(box.left + box.width / 2, box.top + box.height / 2).find((node) => !layer.contains(node) && node.localName !== 'hoard-gestures');
+      while (target && target !== document.body && target !== document.documentElement && !/auto|scroll/.test(getComputedStyle(target).overflowY)) target = target.parentElement;
+      if (target === document.documentElement) target = document.body;
+      if (target && target.localName === 'textarea') target = null;          // it has no room of its own to give
+      if (target && !target.hasAttribute('data-hoard-rest') && !/^(none|normal)$/.test(getComputedStyle(target, '::after').content)) target = null;
+    }
+    if (resting && resting !== target) { resting.removeAttribute('data-hoard-rest'); resting.style.removeProperty('--hoard-rest'); }
+    resting = target;
+    if (!target) return;
+    const floor = target === document.body ? window.innerHeight : Math.min(window.innerHeight, target.getBoundingClientRect().bottom);
+    const room = Math.max(0, Math.round(floor - box.top + 10)) + 'px';
+    if (target.style.getPropertyValue('--hoard-rest') !== room) target.style.setProperty('--hoard-rest', room);
+    if (!target.hasAttribute('data-hoard-rest')) target.setAttribute('data-hoard-rest', '');
+  }
+
+  // The bar of the page at that point whose lower edge is at ``floor``: it does not scroll and goes from side to side.
+  function barAt(x, y, floor, most) {
     const root = document.documentElement;
-    if (root.style.getPropertyValue('--hoard-copilot-bottom') && !root.hasAttribute('data-hoard-copilot-lifted')) return;
-    root.style.removeProperty('--hoard-copilot-bottom');
-    root.removeAttribute('data-hoard-copilot-lifted');
-    const box = toggle.getBoundingClientRect();
-    if (!box.width) return;
-    const under = document.elementsFromPoint(box.left + box.width / 2, box.top + box.height / 2).find((node) => !layer.contains(node));
+    const under = document.elementsFromPoint(x, y).find((node) => !layer.contains(node) && node.localName !== 'hoard-gestures');
     let bar = null; let stuck = false; let scrolls = document.scrollingElement.scrollHeight > window.innerHeight + 1;
     for (let node = under; node && node !== document.body && node !== root; node = node.parentElement) {
+      if (node.matches('.h-app>.h-estado')) return;      // the shared theme gives it a place of its own there
       const rect = node.getBoundingClientRect(); const style = getComputedStyle(node);
       if (/fixed|sticky/.test(style.position)) stuck = true;
       if (!stuck && /auto|scroll/.test(style.overflowY) && node.scrollHeight > node.clientHeight + 1) scrolls = true;
-      if (rect.bottom >= window.innerHeight - 8 && rect.height < 120 && rect.width > window.innerWidth * .6) bar = rect;
+      if (Math.abs(rect.bottom - floor) <= 10 && rect.height < most && rect.width > window.innerWidth * .6) bar = rect;
     }
-    if (!bar || (scrolls && !stuck)) return;
-    root.style.setProperty('--hoard-copilot-bottom', Math.round(window.innerHeight - bar.top + 10) + 'px');
-    root.setAttribute('data-hoard-copilot-lifted', '');
+    return !bar || (scrolls && !stuck) ? null : bar;
+  }
+
+  // A bar stuck to the bottom of the page (a phone's tabs, and the actions over them) keeps its buttons: the toggle rests on top.
+  // The page can still place it with ``--hoard-copilot-bottom`` on its root element.
+  function restAboveBar(toggle) {
+    const root = document.documentElement;
+    if (root.style.getPropertyValue('--hoard-copilot-bottom') && !root.hasAttribute('data-hoard-copilot-lifted')) {
+      const own = toggle.getBoundingClientRect();
+      reserve(own.width ? own : null);
+      window.dispatchEvent(new CustomEvent('hoard:copilot-rest'));
+      return;
+    }
+    root.style.removeProperty('--hoard-copilot-bottom');
+    root.removeAttribute('data-hoard-copilot-lifted');
+    const box = toggle.getBoundingClientRect();
+    if (!box.width) { reserve(null); return; }
+    const x = box.left + box.width / 2; let floor = window.innerHeight;
+    if (phone.matches) {
+      for (let n = 0; n < 4; n += 1) {
+        const most = Math.min(240, window.innerHeight * .38);
+        const bar = barAt(x, floor - 4, floor, most) || barAt(x, floor - 12 - box.height / 2, floor, most);
+        if (!bar || bar.top >= floor) break;
+        floor = bar.top;
+      }
+    } else {
+      const bar = barAt(x, box.top + box.height / 2, floor, 120);
+      if (bar) floor = bar.top;
+    }
+    const wanted = Math.round(window.innerHeight - floor + 10);
+    if (floor < window.innerHeight && wanted > window.innerHeight - box.bottom) {
+      root.style.setProperty('--hoard-copilot-bottom', wanted + 'px');
+      root.setAttribute('data-hoard-copilot-lifted', '');
+    }
+    reserve(toggle.getBoundingClientRect());
+    window.dispatchEvent(new CustomEvent('hoard:copilot-rest'));
   }
 
   function start() {
@@ -979,10 +1031,11 @@ LAUNCHER_JS = r"""
       else open(toggle, mountContainer());
     });
     layer.appendChild(toggle);
-    let resting = 0;
-    const rest = () => { clearTimeout(resting); resting = setTimeout(() => restAboveBar(toggle), 200); };
+    let later = 0;
+    const rest = () => { if (!later) later = setTimeout(() => { later = 0; restAboveBar(toggle); }, 200); };
     for (const name of ['resize', 'popstate', 'hashchange', 'load']) window.addEventListener(name, rest);
     new ResizeObserver(rest).observe(document.body);
+    if (phone.matches) new MutationObserver(rest).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'open'] });   // a bar that comes or goes
     rest(); setTimeout(rest, 1500);                          // the page draws its bar after its data arrives
     const modalObserver = new MutationObserver(placeLayer);
     modalObserver.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['open'] });
