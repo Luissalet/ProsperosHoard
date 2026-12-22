@@ -38,7 +38,7 @@ Typical uses:
 **Projects and cast**
 - In Editing, switch between the preview, tools and inspector on narrow screens.
 - Select an original and one or two edited images in the library. **Compare images** shows a split view and a map of changes inside and outside the same selection.
-- Choose somebody of a world written in another app of the family instead of describing them again: **Cast > Choose from the world** brings their look, clothes and age as they are at the chapter you pick, with their portrait. The member says which moment they are of, and when a later chapter leaves them behind.
+- Choose somebody, a place or an object of a world written in another app of the family instead of describing them again: **Cast > Choose from the world** brings their look, clothes and age as they are at the chapter you pick, with their portrait. Each one says which moment it is of, warns when a later chapter leaves it behind, and is made again beside the one there was.
 - Find projects by name or brief and open their overview. The project card opens a Markdown brief with the cast, boards and cuts. Reuse its brief in a new project or open a cut directly in Editing.
 - Receive production dossiers as drafts with the original context, approved references and details to preserve.
 - Projects, characters (look prompt, negative, palette, canonical reference, voice), places and objects, ordered groups and style presets.

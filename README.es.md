@@ -37,7 +37,7 @@ Usos típicos:
 
 **Proyectos y reparto**
 - En Montaje, los paneles de vista previa, herramientas e inspector se alternan en pantallas estrechas.
-- Elige a alguien de un mundo escrito en otra app de la familia en lugar de describirlo otra vez: **Reparto > Elegir del mundo** trae su aspecto, su ropa y su edad tal como son en el capítulo que elijas, con su retrato. El personaje dice de qué momento es, y avisa cuando un capítulo posterior lo deja atrás.
+- Elige a alguien, un lugar o un objeto de un mundo escrito en otra app de la familia en lugar de describirlo otra vez: **Reparto > Elegir del mundo** trae su aspecto, su ropa y su edad tal como son en el capítulo que elijas, con su retrato. Cada uno dice de qué momento es, avisa cuando un capítulo posterior lo deja atrás y se rehace al lado del que había.
 - Busca proyectos por nombre o encargo y abre su resumen. La tarjeta del proyecto abre una ficha descargable en Markdown con el reparto, los tableros y los cortes. Puedes reutilizar el encargo en un proyecto nuevo o abrir un corte directamente en Montaje.
 - Recepción de expedientes de producción como borradores, con el contexto original, las referencias aprobadas y los detalles que deben conservarse.
 - Proyectos, personajes (prompt de aspecto, negativo, paleta, referencia canónica, voz), lugares y objetos, grupos ordenados y estilos predefinidos.
