@@ -73,16 +73,16 @@ function place() {
   const parts = location.hash.replace(/^#\/?/, "").split(/[/?]/).filter(Boolean);
   if (location.pathname.startsWith("/editing")) {
     if (parts[0] === "p" || parts[0] === "render") return { id: "videos", focus: parts[0] === "p" };
-    return { id: { media: "media", motion: "motion", templates: "templates", settings: "settings" }[parts[0]] || "videos" };
+    return { id: { media: "media", motion: "motion", templates: "templates", settings: "settings" }[parts[0]] || "videos", part: "editing" };
   }
   if (location.pathname.startsWith("/generation")) {
     if (parts[0] === "p") {
       const id = { create: "spaces" }[parts[2]] || parts[2] || "overview";
       return { id, project: parts[1], focus: id === "spaces" && !!parts[3] };
     }
-    return { id: { create: "spaces", productions: "videos", asset: "library", "": "videos" }[parts[0] || ""] || parts[0], focus: parts[0] === "create" };
+    return { id: { create: "spaces", productions: "videos", asset: "library", "": "videos" }[parts[0] || ""] || parts[0], focus: parts[0] === "create", part: "generation" };
   }
-  return { id: "settings" };
+  return { id: "settings", part: "modules" };
 }
 
 /** One way to the assistant on every page; the panel is the page's own. */
@@ -140,9 +140,12 @@ function drawSide() {
       pick.value = state.projects.some(p => p.id === state.project) ? state.project : "";
       return [pick, ...(state.project ? rows : [])];
     }
+    if (group.title === "team" && here.id === "settings") rows.push(...[["generation", G + "settings"], ["editing", E + "settings"], ["modules", "/?manage=1"]].map(([id, href]) => el("a", {
+      class: "h-fila pr-sub", href, "aria-current": here.part === id ? "true" : null, onclick: () => { if (innerWidth <= 760) open(false, false); } }, el("span", { class: "h-crece" }, t(id)))));
     return [group.title ? el("div", { class: "pr-group" }, t(group.title)) : null, ...rows].filter(Boolean);
   }));
   side.scrollTop = scroll;
+  if (drawSide.at !== location.href) { drawSide.at = location.href; [...side.querySelectorAll("[aria-current]")].at(-1)?.scrollIntoView({ block: "nearest" }); }
 }
 
 let jobsOpen = false;
@@ -231,7 +234,7 @@ async function projects() {
     const rows = (await answer.json()).things || [];
     state.projects = rows.map(row => ({ id: decodeURIComponent(row.uri.split("/").pop()), title: row.title })).sort((a, b) => a.title.localeCompare(b.title));
     if (state.project && !state.projects.some(p => p.id === state.project)) state.project = null;
-    if (!state.project && state.projects.length === 1) state.project = state.projects[0].id;
+    if (!state.project && rows.length) state.project = decodeURIComponent(rows[0].uri.split("/").pop());      // the last one that changed
     drawBar(); drawSide();
   } catch { /* drawn without names */ }
 }

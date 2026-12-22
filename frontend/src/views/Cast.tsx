@@ -211,7 +211,7 @@ export function CastView() {
       ) : (
         <div className="cast-grid">
           {list.map((c) => (
-            <article key={c.id} className="char-card" data-family-title={linked?.id === c.id ? c.name : undefined}>
+            <article key={c.id} className="char-card" data-hoard-thing={`hoard://prospero/character/${c.id}`} data-hoard-type="character" data-hoard-title={c.name} data-family-title={linked?.id === c.id ? c.name : undefined}>
               <div className="portrait" style={{ background: `linear-gradient(160deg, ${c.palette[0] || "#ff4d8d"}55, ${c.palette[1] || "#120d18"})` }}>
                 {c.canonical_asset_id && (
                   <button className="portrait-preview" onClick={() => app.openAsset(c.canonical_asset_id!)}

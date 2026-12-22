@@ -57,12 +57,13 @@ function EnginesTab() {
   const engines = useAsync(() => api.voiceEngines(), []);
   return (
     <div className="stack">
-      <div className="row"><button className="btn sm" onClick={engines.reload}><RefreshCw size={13} /> {t("refresh")}</button></div>
-      <div className="card stack">
-        <h2><Volume2 size={16} /> {t("ttsEngines")}</h2>
+      {engines.error && <p role="alert" className="err-text">{engines.error}</p>}
+      <div className="card stack engine-list">
+        <h2><Volume2 size={16} /> {t("ttsEngines")}<div className="card-actions"><button className="btn sm ghost" onClick={engines.reload}><RefreshCw size={13} /> {t("refresh")}</button></div></h2>
+        {engines.loading && !engines.data && <span className="h-carga" role="status">{t("loading")}</span>}
         {(engines.data?.tts || []).map((e) => <EngineRow key={e.id} e={e} onInstalled={engines.reload} />)}
       </div>
-      <div className="card stack">
+      <div className="card stack engine-list">
         <h2><Mic size={16} /> {t("sttEngines")}</h2>
         {(engines.data?.stt || []).map((e) => <EngineRow key={e.id} e={e} onInstalled={engines.reload} />)}
       </div>

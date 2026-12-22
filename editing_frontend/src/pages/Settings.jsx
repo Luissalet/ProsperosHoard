@@ -87,7 +87,6 @@ export default function Settings() {
   return (
     <div className="page">
       <div className="page-inner" style={{ maxWidth: 1020 }}>
-        <div className="section-title" style={{ marginTop: 0 }}><h2>{t("nav_settings")}</h2></div>
         <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 3fr) minmax(0, 2fr)", gap: 18, alignItems: "start" }}>
           <div className="panel" style={{ padding: 16 }}>
             <h3 style={{ fontSize: 13.5, marginBottom: 12 }}>{t("settings_speech")}</h3>

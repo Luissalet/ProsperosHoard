@@ -20,7 +20,7 @@ const LABELS: Record<string, Record<string, string>> = {
 export function DesignerView() {
   const { lang } = useT();
   const [mode, setMode] = useState("templates");
-  return <><div className="segmented" aria-label={lang === "es" ? "Modo de diseño" : "Design mode"}>
+  return <><div className="segmented designer-mode" aria-label={lang === "es" ? "Modo de diseño" : "Design mode"}>
     <button className={mode === "templates" ? "on" : ""} onClick={() => setMode("templates")}>{lang === "es" ? "Plantillas" : "Templates"}</button>
     <button className={mode === "spatial" ? "on" : ""} onClick={() => setMode("spatial")}>{lang === "es" ? "Composición de imagen" : "Image composition"}</button>
   </div>{mode === "spatial" ? <SpatialView /> : <TemplateDesignerView />}</>;

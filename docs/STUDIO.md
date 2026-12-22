@@ -2,11 +2,17 @@
 
 Prospero owns two complete native modules: generation and editing. Both start asleep on each process start. Connecting MCP, listing tools or listing what the studio holds does not construct a native app or resume jobs. Opening a module's page or calling one of its tools starts it; the requests an open tab keeps sending to a module that was stopped do not. `studio_module_set` and the module controls start or stop one by hand. `automatic=false` is the default; previous queued/running work is held until the person explicitly chooses to resume it. Switching a module off disconnects its owned responses, joins its work and closes its services before reporting OFF. Another module does not share that transition lock.
 
-The common home is `/`; the complete generation client is `/generation/` and the complete editing client is `/editing/`. Hash navigation remains inside each client. There are no iframes, retired-server proxies or executable dependencies on a second repository. `video_export` answers with the finished MP4 of any video, whichever module made it, and `clip_from_image` brings a picture in and animates it in one call. The existing generation API paths remain available while that module is ON. Voice HTTP and MCP routes also work with Generation OFF. They start a voice runtime on demand and share the persisted voice jobs without starting the generation workers. Editing retains its native API under `/editing/api/`, including project/media/preview/render/history/creative-engine tools. Model, codec, hardware and external generation-service prerequisites remain necessary for the corresponding functions.
+`/` opens the list of videos. The generation client is `/generation/` and the editing client is `/editing/`; both, and the modules page at `/?manage=1` (**Settings > Modules**), are drawn inside one frame (`prosperos_hoard/studio_ui/shell.js`) with the list of places, the search, the language, the theme and the jobs of both modules. `/api/studio/now` feeds that frame without starting a module. There are no iframes, retired-server proxies or executable dependencies on a second repository. `video_export` answers with the finished MP4 of any video, whichever module made it, and `clip_from_image` brings a picture in and animates it in one call.
+
+`video_from_thing` makes an edit from anything the Hub can preview and `video_update` compares it later with its source (`prosperos_hoard/living.py`). The montage keeps, per shot, the picture digest and the words it came from; an update lays the source out on a copy of the timeline as it is now, and the difference is stored as a proposal. Shots taken out or discarded are remembered and do not return. An update nobody decided on is replaced by the next one.
+
+Proposals (`prosperos_hoard/studio_proposals.py`) cover montages and scripts. A tool called under one runs in a database transaction that is rolled back, and what it would have changed is kept as takes, cuts and lines. `/api/family/montage-proposals` gives the timeline its marks and the edit as it would be.
+
+ The existing generation API paths remain available while that module is ON. Voice HTTP and MCP routes also work with Generation OFF. They start a voice runtime on demand and share the persisted voice jobs without starting the generation workers. Editing retains its native API under `/editing/api/`, including project/media/preview/render/history/creative-engine tools. Model, codec, hardware and external generation-service prerequisites remain necessary for the corresponding functions.
 
 ## Setup from source
 
-Use Python 3.13 and Node 22.13 or later. Install `requirements-lock.txt` into a local virtual environment, then run `python scripts/build_studio_assets.py` to build both clients and self-host Cinzel/Source Sans with their licences. `scripts/start.ps1` does these steps when needed; it does not compile Rust or install models. Native editing engines can be built explicitly with `python native/editing/build.py` (Cargo is required, new builds use two jobs). Install the Playwright Chromium runtime explicitly for HTML motion rendering with `python -m playwright install chromium`. Optional speech recognition and optical-flow analysis are in `pip install -e ".[editing-analysis]"`; these do not download model weights. ffmpeg/ffprobe are needed by media operations. No engine or model is installed by opening a catalogue.
+Use Python 3.13 and Node 22.13 or later. Install `requirements-lock.txt` into a local virtual environment, then run `python scripts/build_studio_assets.py` to build both clients. Fonts come with the common family theme. `scripts/start.ps1` does these steps when needed; it does not compile Rust or install models. Native editing engines can be built explicitly with `python native/editing/build.py` (Cargo is required, new builds use two jobs). Install the Playwright Chromium runtime explicitly for HTML motion rendering with `python -m playwright install chromium`. Optional speech recognition and optical-flow analysis are in `pip install -e ".[editing-analysis]"`; these do not download model weights. ffmpeg/ffprobe are needed by media operations. No engine or model is installed by opening a catalogue.
 
 Run `python -m prosperos_hoard --no-browser` or the normal launcher. `--data-dir <isolated-directory>` is suitable for QA. The owner port remains 8815 by default. Source installation is the supported delivery here; a standalone wheel, installer or desktop redistribution has not been certified.
 
@@ -25,7 +31,7 @@ Original assets are referenced by their existing paths. They are not copied, mov
 ## API and MCP
 
 The [native MCP catalogue](../prosperos_hoard/studio_mcp_catalog.json) contains
-Generation, Editing and the six common control and project tools. Generation
+Generation, Editing and the common control, project, video and proposal tools. Generation
 MCP schemas keep the original wrapper arguments and image results. The HTTP
 catalogue is maintained separately. The common tools are `audiovisual_objects`,
 `studio_modules`, `studio_module_set`, `audiovisual_projects`,
@@ -60,8 +66,7 @@ Keep the existing Prospero data root and configuration unchanged. The editor's o
 
 The task receipt records synthetic API and real stdio MCP transfer/reopen/OFF checks, native tests and the two native Rust binary hashes. Headless HTML worker tests exercise their rendering runtime, but do not constitute visual approval of either client. Coordinator CUA, real-data continuity, deployment of the global-model contract, live models and optional hardware/model paths remain separate acceptance steps. Theseus is incomplete and paused and is outside this merger.
 
-The common home and module bar are in Spanish. The Generation and Editing
-clients offer English and Spanish.
+Every screen offers English and Spanish.
 
 CAS2 correction: repeated caller cancellation now retains owned cleanup until its task finishes before publishing OFF. Response URL scoping applies only to known derived link fields and native media URL maps; native documents, snapshots, manifests, text and disk paths remain exact.
 

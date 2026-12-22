@@ -141,6 +141,9 @@
   .mthumb { position: relative; border-radius: 5px; overflow: hidden; background: var(--sunken); border: 1px solid var(--line); aspect-ratio: 16/10; cursor: grab; }
   .mthumb:hover { border-color: var(--accent); }
   .mthumb img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+  .page .page-inner .panel { border: 0; background: none; box-shadow: none; padding-inline: 0; }
+  .tile-acts { display: flex; gap: 2px; margin: 2px 0 0 -8px; }
+  .tile-acts > .btn:not(:hover) { background: none; box-shadow: none; color: var(--hoard-tinta-3); }
   .mthumb .mdur { position: absolute; right: 4px; bottom: 4px; background: #000b; border-radius: 3px; padding: 0 5px; font-size: 11px; color: #fff; }
   .mthumb .madd { position: absolute; right: 4px; top: 4px; opacity: 0; transition: opacity 0.12s; }
   .mthumb:hover .madd { opacity: 1; }

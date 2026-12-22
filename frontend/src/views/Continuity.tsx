@@ -251,8 +251,8 @@ export function ContinuityView() {
           {regenOut && <RegenerateOutcome out={regenOut} />}
           <div className="ep-row" style={{ marginTop: 8 }}>
             <input placeholder="id" value={shot.id} onChange={(e) => setShot({ ...shot, id: e.target.value })} />
-            <input type="number" step={0.1} placeholder="start" value={shot.start_s} onChange={(e) => setShot({ ...shot, start_s: e.target.value })} />
-            <input type="number" step={0.1} placeholder="end" value={shot.end_s} onChange={(e) => setShot({ ...shot, end_s: e.target.value })} />
+            <input type="number" step={0.1} placeholder={L(lang, "from (s)", "desde (s)")} value={shot.start_s} onChange={(e) => setShot({ ...shot, start_s: e.target.value })} />
+            <input type="number" step={0.1} placeholder={L(lang, "to (s)", "hasta (s)")} value={shot.end_s} onChange={(e) => setShot({ ...shot, end_s: e.target.value })} />
             <input className="grow" placeholder={L(lang, "Description", "Descripción")} value={shot.description} onChange={(e) => setShot({ ...shot, description: e.target.value })} />
             <input placeholder={L(lang, "entries (a, b)", "entradas (a, b)")} value={shot.uses} onChange={(e) => setShot({ ...shot, uses: e.target.value })} />
             <button className="btn sm" disabled={!shot.id || !!busy} onClick={saveShot} data-testid="cb-shot">{L(lang, "Save shot", "Guardar plano")}</button>
@@ -273,8 +273,8 @@ export function ContinuityView() {
             {videos.map((a) => <option key={a.id} value={a.id}>{a.name || a.id}{a.duration_s ? ` · ${a.duration_s.toFixed(1)} s` : ""}</option>)}</select>
           <select value={rep.replacement} onChange={(e) => setRep({ ...rep, replacement: e.target.value })} data-testid="cb-rep-replacement" aria-label={L(lang, "Replacement", "Sustituto")}><option value="">{L(lang, "Replacement", "Sustituto")}…</option>
             {videos.map((a) => <option key={a.id} value={a.id}>{a.name || a.id}</option>)}</select>
-          <input type="number" step={0.1} min={0} placeholder="start s" data-testid="cb-rep-start" value={rep.start} onChange={(e) => setRep({ ...rep, start: e.target.value })} />
-          <input type="number" step={0.1} min={0} placeholder="end s" data-testid="cb-rep-end" value={rep.end} onChange={(e) => setRep({ ...rep, end: e.target.value })} />
+          <input type="number" step={0.1} min={0} placeholder={L(lang, "from (s)", "desde (s)")} title={L(lang, "First second to replace", "Primer segundo que se sustituye")} data-testid="cb-rep-start" value={rep.start} onChange={(e) => setRep({ ...rep, start: e.target.value })} />
+          <input type="number" step={0.1} min={0} placeholder={L(lang, "to (s)", "hasta (s)")} title={L(lang, "Last second to replace", "Último segundo que se sustituye")} data-testid="cb-rep-end" value={rep.end} onChange={(e) => setRep({ ...rep, end: e.target.value })} />
           <input type="number" step={0.1} min={0} placeholder={L(lang, "replacement from s", "sustituto desde s")} title={L(lang, "Where the replacement starts being used", "Desde qué segundo del sustituto se usa")}
             value={rep.repIn} onChange={(e) => setRep({ ...rep, repIn: e.target.value })} data-testid="cb-rep-in" />
           {bible && <select value={rep.shot} onChange={(e) => setRep({ ...rep, shot: e.target.value })} data-testid="cb-rep-shot" aria-label={L(lang, "Shot", "Plano")}><option value="">{L(lang, "Range above", "Rango de arriba")}</option>

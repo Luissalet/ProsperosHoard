@@ -1,5 +1,17 @@
 # Prospero video workspace
 
+## Videos that follow their source / Vídeos que siguen a su origen
+
+To turn something of another app into a video, call `video_from_thing` with its `hoard://` address (find it with the Hub's `hub_things`). Presentations give one shot per slide with the speaker notes as captions; articles, one per sentence; recordings keep their sound with each spoken line on screen; tables, one shot per row. `shape` forces 16:9, 9:16 or 1:1. The answer has `production` (a montage id) and `left_out` (pictures the app does not show at once).
+
+`video_sources` lists the videos made this way and which are behind their source. `video_update` puts what changed on the timeline as a proposal; it never edits the montage. Tell the person to open it and decide, or use `proposal_decide` when they say which changes to keep.
+
+Para poner al día un vídeo: `video_sources`, y `video_update` con los que tengan `changed: true`.
+
+## Edits as proposals / Cambios como propuesta
+
+When the person wants to review before anything changes, open a proposal on `hoard://prospero/production/<id>` with `proposal_open`, then use `timeline_edit`, `text_cut`, `studio_director` (`edit`), `studio_production_script` or `studio_production_shots` as usual, with a reason for each call. They answer with what would change and `applied: false`. Close with `proposal_ready` and one sentence. Give each cut its own call and its own reason: that is what the person reads beside it.
+
 ## Timed word edits / Retoma por palabras
 
 Use `voice_transcribe(asset_id=…, word_limit=24)` and read each word's `index` and timestamps. To continue, pass the same asset, limit and `transcript_id` with `word_offset=next_offset` until `next_offset` is null. For an audio asset, pass that ID to `voice_retake_words` with `first_word`, `last_word` (zero-based and inclusive) and replacement `text`. On `stale_transcript` get a fresh first page and reselect. Compare the derived take with the original. [Word editing](docs/VOICE.md#fix-words-with-indexed-timings).

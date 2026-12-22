@@ -139,32 +139,22 @@ export function ProjectsView({ projects, loadState, reload }: {
           <button className="btn primary" onClick={() => setCreating(true)}><FolderPlus size={16} /> {t("newProject")}</button>
         </Empty>
       ) : (
-        <div className="project-cards">
+        <div className="table-scroll" tabIndex={0} role="region" aria-label={t("projectsTitle")}><table className="h-tabla projects-table"><thead><tr>
+          <th style={{ width: 76 }} /><th>{t("project")}</th><th className="h-num">{lang === "es" ? "Recursos" : "Assets"}</th><th className="h-num">{lang === "es" ? "Personajes" : "Characters"}</th>
+          <th className="h-num">{lang === "es" ? "Cortes" : "Cuts"}</th><th className="h-num">{lang === "es" ? "Cambiado" : "Changed"}</th><th style={{ width: 72 }} /></tr></thead><tbody>
           {shown.map((p) => (
-            <div key={p.id} className="project-card-wrap">
-            <button className="project-card-del btn sm icon ghost" title={t("projDelete")} aria-label={t("projDelete")}
-              onClick={() => setDeleting(p)}><Trash2 size={14} /></button>
-            <a className="project-card" href={"#/p/" + encodeURIComponent(p.id)}>
-              <div className="cover">
-                {(p.cover_asset_id || p.auto_cover_asset_id) && <img src={thumbUrl({ id: (p.cover_asset_id || p.auto_cover_asset_id)!, thumb_path: "x", kind: "image" })} alt="" loading="lazy" decoding="async" />}
-              </div>
-              <div className="info">
-                <strong style={{ fontSize: 16 }}>{p.name}</strong>
-                {p.brief && <span className="muted small" style={{ display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{p.brief}</span>}
-                <div className="row wrap small">
-                  <span className="pill">{t("assetsCount", { n: p.counts.assets })}</span>
-                  <span className="pill">{t("charactersCount", { n: p.counts.characters })}</span>
-                  <span className="pill">{t("timelinesCount", { n: p.counts.timelines })}</span>
-                  <span className="muted" style={{ marginLeft: "auto" }}>{timeAgo(p.updated_at, lang)}</span>
-                </div>
-              </div>
-            </a>
-            <button type="button" className="btn ghost project-brief-button" onClick={() => setShowingBrief(p)}>
-              <FileText size={15} /> {t("projectBriefTitle")}
-            </button>
-            </div>
+            <tr key={p.id} data-hoard-thing={`hoard://prospero/project/${p.id}`} data-hoard-type="data" data-hoard-title={p.name} tabIndex={0}
+              onClick={(e) => { if (!(e.target as HTMLElement).closest("button,a")) window.location.hash = "#/p/" + encodeURIComponent(p.id); }}
+              onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) window.location.hash = "#/p/" + encodeURIComponent(p.id); }}>
+              <td><span className="frame">{(p.cover_asset_id || p.auto_cover_asset_id) && <img src={thumbUrl({ id: (p.cover_asset_id || p.auto_cover_asset_id)!, thumb_path: "x", kind: "image" })} alt="" loading="lazy" decoding="async" />}</span></td>
+              <td><a href={"#/p/" + encodeURIComponent(p.id)}>{p.name}</a>{p.brief && <small>{p.brief}</small>}</td>
+              <td className="h-num">{p.counts.assets || ""}</td><td className="h-num">{p.counts.characters || ""}</td><td className="h-num">{p.counts.timelines || ""}</td>
+              <td className="h-num">{timeAgo(p.updated_at, lang)}</td>
+              <td><span className="row-acts"><button type="button" className="btn sm icon ghost" title={t("projectBriefTitle")} aria-label={`${t("projectBriefTitle")}: ${p.name}`} onClick={() => setShowingBrief(p)}><FileText size={15} /></button>
+                <button type="button" className="btn sm icon ghost" title={t("projDelete")} aria-label={`${t("projDelete")}: ${p.name}`} onClick={() => setDeleting(p)}><Trash2 size={14} /></button></span></td>
+            </tr>
           ))}
-        </div>
+        </tbody></table></div>
       )}
       {trash.length > 0 && (
         <div className="card" style={{ marginTop: 22 }}>

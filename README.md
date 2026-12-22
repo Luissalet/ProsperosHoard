@@ -17,7 +17,7 @@ Prospero brings image, audio and video production into one workspace. It keeps t
 
 Generation and rendering run as queued operations with recorded recipes. `@Name` inserts a cast member's description into a prompt, generated assets retain their settings and inputs, and songs can be analysed and cut on the beat with ffmpeg.
 
-The studio uses FastAPI, React, SQLite, and CPU and GPU workers. Hoard Link resolves media backends such as ComfyUI, Faustus TTS and Piper. Features that need a language or vision model use the global model configured in [Faustus](https://github.com/Luissalet/Faustus). The Generation and Editing clients offer English and Spanish. The common projects and modules page is in Spanish.
+The studio uses FastAPI, React, SQLite, and CPU and GPU workers. Hoard Link resolves media backends such as ComfyUI, Faustus TTS and Piper. Features that need a language or vision model use the global model configured in [Faustus](https://github.com/Luissalet/Faustus). Every screen is in English and Spanish.
 
 Typical uses:
 
@@ -28,6 +28,12 @@ Typical uses:
 - A ComfyUI user imports their own UI-format workflow, gets it converted and checked against the live node list, and generates with it from then on with lineage.
 
 ## What it does
+
+**One studio**
+- **Videos** lists every video, whether it was made on the timeline or by a production, with its preview, its state and what waits for a decision. The same list of places, the same search (Ctrl K) and the same status line are on every page. Generation and Editing start on their own when you open one of their pages.
+- **New video > From something in another app** turns a presentation, an article, a recording, a set of pictures or a table into an editable edit: one shot per slide, sentence or picture, with its caption, and the sound of a recording under its words. It takes seconds and uses no model.
+- That video remembers its source. When the source changes, the edit says so and **See what changes** puts the difference on the timeline. Cuts and texts made by hand stay, and what you discard does not come back.
+- When an agent edits a montage or a script under a proposal, its changes appear in place: what goes is hatched over the clip, what comes stands on its spot, and texts show before and after. **With the changes** plays the video as it would be. Keep or discard each change with the mouse or with J, K, A, X and Z.
 
 **Projects and cast**
 - In Editing, switch between the preview, tools and inspector on narrow screens.
@@ -79,8 +85,8 @@ Typical uses:
 **Timeline and editing**
 - Beat-synced auto-cut into an editable timeline, ffmpeg renderer with Ken Burns moves, transitions that keep cuts on the beat, lyric captions, colour grade and finishing effects, and a Spotify Canvas loop.
 - Video enhancement of saved clips on a spare GPU (`media_enhance`, `clip_enhance`, `enhance_benchmark`): noise reduction, upscaling, sharpening, frame-rate interpolation and HDR10, with the cost per frame measured.
-- In **Generation → Library → Pixel art effect**, choose Portal, Flame or Starbloom. Set the palette, tile size, frame count, frame rate and seed. Pause the loop and click a thumbnail to inspect that frame. Toggle the background to check transparency. **Save atlas** adds a PNG to the project. **Download ZIP** includes the atlas, JSON timing and coordinates, an animated PNG and individual frames. To make a variant, click **Select**, mark just the atlas and choose **Edit effect**. The original stays in the library.
-- In **Editing**, import images and choose **Delivery walkthrough** in Projects or Media. Pick the views to show, reorder them and set the duration and optional title for each. **Review views** shows the selection without saving. **Create edit** opens a separate project with the full images and editable titles on their own track. Check the details visible in each view, play the result and export a local MP4.
+- In **Library > Pixel art effect**, choose Portal, Flame or Starbloom. Set the palette, tile size, frame count, frame rate and seed. Pause the loop and click a thumbnail to inspect that frame. Toggle the background to check transparency. **Save atlas** adds a PNG to the project. **Download ZIP** includes the atlas, JSON timing and coordinates, an animated PNG and individual frames. To make a variant, click **Select**, mark just the atlas and choose **Edit effect**. The original stays in the library.
+- In **Editing**, import images and choose **Videos > New video > Walk through pictures**. Pick the views to show, reorder them and set the duration and optional title for each. **Review views** shows the selection without saving. **Create edit** opens a separate project with the full images and editable titles on their own track. Check the details visible in each view, play the result and export a local MP4.
 - A board of photos, slides or sprite poses sent from another app opens in **Editing** as an editable montage with its captions and voice. The **Shots** tab lists the shots, changes one picture or caption without moving the rest, speaks the captions with the family's voice app and opens each original. Sending the board again after replacing a photo changes only that shot.
 - Every export keeps the numbered version it was made from. **Versions** in the same tab opens an older one, says what changed between two, exports it again and sends an export to Mercator as a post draft or one still per shot to Daguerre as an album, always with its version.
 - In **Editing → Media**, choose **Build layers** under a video. Pick a UTF-8 SRT file, a saved transcript or no text. **Analyse and review** shows source cuts and the destination interval. Under **Reference shot**, compare each interval with an image or video from the library. Replace several shots, set a start time in milliseconds for each video and select **Review takes**. The cut preserves the source timing and audio. **Append to timeline** creates muted shots, a continuous track if sound is present and one text clip per cue, even across picture cuts. Change a shot without cutting the sound, or undo the entire insertion in one step. Cues must not overlap or extend past the video. Objects and burnt-in titles remain part of the picture.
@@ -159,7 +165,8 @@ Tool discovery works before either module is enabled. Results generally return I
 | --- | --- |
 | Status and services | `studio_status`, `studio_services`, `studio_service_start`, `studio_service_stop`, `studio_gpu_memory` |
 | Projects and cast | `studio_projects`, `studio_create_project`, `studio_project_update`, `studio_delete_project`, `studio_cast`, `cast_import_character`, `studio_project_brief` (the project card as Markdown), `studio_family_references`, `studio_project_from_reference`, `studio_project_publish` |
-| Modules and audiovisual projects | `studio_modules`, `studio_module_set`, `audiovisual_objects`, `audiovisual_projects`, `studio_project_create`, `studio_project_transfer`, `video_export` (the finished MP4 of any video), `clip_from_image` |
+| Modules and audiovisual projects | `studio_modules`, `studio_module_set`, `audiovisual_objects`, `audiovisual_projects`, `studio_project_create`, `studio_project_transfer`, `video_export` (the finished MP4 of any video), `clip_from_image`, `video_from_thing` (a video from anything of another app), `video_update`, `video_sources` |
+| Proposals | `proposal_open`, `proposal_add`, `proposal_ready`, `proposal_list`, `proposal_get`, `proposal_decide`, `proposal_undo`; the writes of a session with an open proposal are kept apart |
 | Images | `studio_generate_image`, `studio_edit_image`, `studio_image_compare`, `studio_regional_edit`, `studio_review_character_key`, `studio_outpaint`, `studio_reframe`, `studio_prompt_enhance`, `studio_cinema`, `workflow_preflight`, `studio_import_app` |
 | Video and clips | `studio_video_engines`, `studio_animate`, `studio_retake`, `studio_clip_edit`, `studio_interpolate`, `studio_review_clip`, `studio_video_frames`, `studio_spaces`, `studio_graphic_shot`, `studio_graphic_render`, `manim_*` |
 | Audio and voice | `studio_compose`, `studio_analyze_audio`, `studio_time_lyrics`, `studio_stems`, `studio_voice`, `voice_*` (engines, create, list, speak, transcribe, audiobook, dub, retake words) |
@@ -188,7 +195,7 @@ The end-to-end procedure an agent follows is in [skills/idol-production/SKILL.md
 
 **Family addresses.** The Hub opens projects, productions, assets, cast members, spaces, timelines, boards, editing projects and render previews at their detail views. The entry view highlights the item opened. The project brief provides **Copy address**.
 
-**Materials.** Prospero shows the Hub its videos, projects, assets, characters, cuts, canvases and boards with a preview, also while its modules sleep. A video leaves as MP4, SRT or a Markdown script; a character, with its look and portrait. It takes text (a narrated short or a project brief), pictures, sound and video (a new edit or a project library), web addresses (a recorded walkthrough) and characters from other apps.
+**Materials.** Prospero shows the Hub its videos, projects, assets, characters, cuts, canvases and boards with a preview, also while its modules sleep. A video leaves as MP4, SRT or a Markdown script; a character, with its look and portrait. It takes text (a narrated short or a project brief), pictures, sound and video (a new edit or a project library), web addresses (a recorded walkthrough) and characters from other apps. Presentations, articles, documents, recordings, tables and recipes also become an edit that follows its source.
 
 **Central memory.** Add a family reference when creating a project to search the index and keep the selected source's address in the brief. Project and completed production details have **Related across the family**. The project brief can publish the project's title, address and counts to the index. The manifest's `x-knowledge` block tells the central memory what this app knows: it writes `project`, emits `prospero.job.done`, `prospero.job.failed` and `lumiere.job.done`, and its catalog may read the `assets`, `characters`, `projects` and `style_presets` tables without their free-text columns (see the Hub's docs/KNOWLEDGE.md).
 

@@ -25,6 +25,8 @@ body.pr > .pr-foot { grid-area: e; display: flex; align-items: center; gap: 14px
 .pr-bar > .pr-slot { flex: 1 1 0; justify-content: flex-end; }
 .pr-end { margin-left: auto; }
 .pr-side .h-fila { height: 26px; text-decoration: none; }
+@media (max-height: 960px) and (min-width: 761px) { .pr-side .h-fila { height: 24px; } .pr-group { padding-top: 9px; } }
+.pr-side .pr-sub { padding-left: 22px; }
 .pr-group { padding: 12px 8px 4px; font-size: var(--hoard-f0); color: var(--hoard-tinta-3); }
 .pr-pick.h-sel { margin: 10px 0 4px; height: 28px; font-weight: 500; }
 .pr-status { display: flex; align-items: center; gap: 8px; height: 22px; padding: 0 6px; margin-left: -6px; border: 0; border-radius: var(--hoard-r1); background: none; color: inherit; font: inherit; cursor: pointer; }

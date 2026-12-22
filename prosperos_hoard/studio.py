@@ -6,6 +6,7 @@ Each module owns its transition and active requests; streams never hold a global
 from __future__ import annotations
 
 import asyncio
+import contextlib
 from contextlib import asynccontextmanager
 import json
 from functools import partial
@@ -79,6 +80,7 @@ class Module:
         self.automatic = False
         self.requests = {}
         self.transition = None
+        self.ready = None           # what the host does with the native app once it is up; it never stops it from opening
 
     def status(self):
         return dict(id=self.name, enabled=self.phase == 'on', phase=self.phase, automatic=self.automatic,
@@ -110,6 +112,9 @@ class Module:
                 self.app, self.context, self.automatic = app, context, bool(automatic)
                 self.context_exited = False
                 self.phase = 'on'
+                if self.ready is not None:
+                    with contextlib.suppress(Exception):
+                        await asyncio.to_thread(self.ready, app)
             except BaseException:
                 if app is not None and hasattr(app.state, 'shutdown'):
                     await asyncio.to_thread(app.state.shutdown)
@@ -232,6 +237,8 @@ class Studio:
                     self.editing_handoff(native, payload, context), loop).result()
                 return native
             self.modules['generation'].factory = owned_generation
+        if owns_generation:
+            self.modules['editing'].ready = lambda native: self._name_media(native.state.services)
         self.catalogs = catalog()
         if owns_generation:         # the Hub is asked from the host too, with both modules asleep; nothing is written
             from .hoard_link import family
@@ -376,6 +383,8 @@ class Studio:
             from urllib.parse import parse_qs
             project = parse_qs(scope.get('query_string', b'').decode('latin-1')).get('project', [''])[0]
             return await self.json(send, await self.now(project))
+        if path == '/api/studio/editing-jobs' and method == 'GET':
+            return await self.json(send, {'jobs': await asyncio.to_thread(self.editing_jobs)})
         if path in ('/api/studio/sources', '/api/studio/source') and method == 'GET':
             from urllib.parse import parse_qs
             project = parse_qs(scope.get('query_string', b'').decode('latin-1')).get('project', [''])[0]
@@ -547,6 +556,18 @@ class Studio:
             return counts, waiting
         counts, waiting = await asyncio.to_thread(counted)
         return {'modules': [m.status() for m in self.modules.values()], 'jobs': jobs, 'counts': counts, 'proposals': waiting}
+
+    def editing_jobs(self):
+        """The editor's last jobs in the words of the studio's list; read without starting it."""
+        from datetime import datetime, timezone
+        from .family_materials import Library
+        rows = Library(self.root).rows('editing', 'SELECT j.*, p.name AS project FROM jobs j LEFT JOIN projects p ON p.id = j.project_id '
+                                               "WHERE NOT (j.kind = 'prepare' AND j.state = 'done') "
+                                               'ORDER BY j.created_ts DESC LIMIT 80')
+        return [{'id': r['id'], 'type': r['kind'], 'label': r['label'], 'lane': 'cpu', 'state': {'canceled': 'cancelled'}.get(r['state'], r['state']), 'progress': r['progress'],
+                 'message': r['error'] or r['detail'], 'params': {}, 'outputs': {}, 'project_id': None, 'project': r['project'], 'module': 'editing',
+                 'url': f"/editing/#/p/{r['project_id']}" if r['project'] else None,
+                 'created_at': datetime.fromtimestamp(r['created_ts'], timezone.utc).isoformat(timespec='seconds')} for r in rows]
 
     async def object_catalog(self):
         result = {'generation': [], 'editing': []}
@@ -835,15 +856,12 @@ class Studio:
         child['asgi'] = {**scope.get('asgi', {}), 'spec_version': '2.3'}
         await self.modules[name].request(child, receive, NativeResponse(send, name, self.port))
 
-    @staticmethod
-    def _name_media(store, services):
+    def _name_media(self, services):
         """What came from the library keeps the name it has there, instead of that of its file."""
-        rows = services.db.query("SELECT id, name FROM media WHERE name GLOB 'a_[0-9A-Z]*'")
-        for row in rows:
-            try:
-                name = store.get_asset(row['name']).get('name')
-            except Exception:       # a file that only looks like one of ours
-                continue
+        from .family_materials import Library
+        library = Library(self.root)
+        for row in services.db.query("SELECT id, name FROM media WHERE name GLOB 'a_[0-9A-Z]*'"):
+            name = (library.asset(row['name']) or {}).get('name')
             if name:
                 services.db.execute('UPDATE media SET name = ? WHERE id = ?', (name.replace('@', '')[:200], row['id']))
 
@@ -882,7 +900,7 @@ class Studio:
         if not xml_path.exists():
             write_text_atomic(xml_path, xml)
         result = project_from_timeline(target.state.services, title=timeline.get('name') or tid, fcpxml_path=str(xml_path))
-        self._name_media(store, target.state.services)
+        self._name_media(target.state.services)
         target_id = result['project_id']
         asset_ids = {c.get('asset_id') for t in timeline.get('tracks', []) for c in t.get('clips', []) if c.get('asset_id')}
         if timeline.get('audio_asset_id'):

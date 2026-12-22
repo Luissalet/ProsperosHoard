@@ -17,7 +17,7 @@ Prospero reúne la producción de imagen, audio y vídeo en un espacio de trabaj
 
 La generación y el renderizado se encolan y guardan sus recetas. `@Nombre` incorpora la descripción de un miembro del reparto al prompt, los recursos generados conservan sus ajustes y entradas y las canciones se pueden analizar y cortar al compás con ffmpeg.
 
-El estudio usa FastAPI, React, SQLite y procesos de CPU y GPU. Hoard Link localiza servicios de medios como ComfyUI, Faustus TTS y Piper. Las funciones que requieren un modelo de texto o visión usan el modelo global configurado en [Faustus](https://github.com/Luissalet/Faustus). Las interfaces de Generación y Montaje están en castellano e inglés. La página común de proyectos y módulos está en castellano.
+El estudio usa FastAPI, React, SQLite y procesos de CPU y GPU. Hoard Link localiza servicios de medios como ComfyUI, Faustus TTS y Piper. Las funciones que requieren un modelo de texto o visión usan el modelo global configurado en [Faustus](https://github.com/Luissalet/Faustus). Todas las pantallas están en castellano e inglés.
 
 Usos típicos:
 
@@ -28,6 +28,12 @@ Usos típicos:
 - Un usuario de ComfyUI importa su flujo en formato UI, lo ve convertido y comprobado contra la lista de nodos en vivo, y genera con él desde entonces con linaje.
 
 ## Qué hace
+
+**Un solo estudio**
+- **Vídeos** reúne todos los vídeos, hechos en la línea de tiempo o por una producción, con su vista previa, su estado y lo que espera una decisión. La misma lista de sitios, la misma búsqueda (Ctrl K) y la misma línea de estado están en todas las páginas. Generación y Montaje arrancan solos al abrir una de sus páginas.
+- **Nuevo vídeo > Desde algo de otra app** convierte una presentación, un artículo, una grabación, unas fotos o una tabla en un montaje editable: un plano por diapositiva, frase o imagen, con su rótulo, y el sonido de la grabación bajo sus palabras. Tarda segundos y no usa ningún modelo.
+- Ese vídeo recuerda su origen. Cuando el origen cambia, el montaje lo dice y **Ver qué cambia** pone la diferencia en la línea de tiempo. Los cortes y textos hechos a mano se quedan, y lo que descartas no vuelve.
+- Cuando un agente edita un montaje o un guion como propuesta, sus cambios se ven en su sitio: lo que sale va rayado sobre el clip, lo que entra se apoya en su punto y los textos enseñan el antes y el después. **Con los cambios** reproduce el vídeo como quedaría. Conserva o descarta cada cambio con el ratón o con J, K, A, X y Z.
 
 **Proyectos y reparto**
 - En Montaje, los paneles de vista previa, herramientas e inspector se alternan en pantallas estrechas.
@@ -159,7 +165,8 @@ El catálogo se puede consultar antes de activar los módulos. Las respuestas su
 | --- | --- |
 | Estado y servicios | `studio_status`, `studio_services`, `studio_service_start`, `studio_service_stop`, `studio_gpu_memory` |
 | Proyectos y reparto | `studio_projects`, `studio_create_project`, `studio_project_update`, `studio_delete_project`, `studio_cast`, `cast_import_character`, `studio_project_brief` (la ficha del proyecto en Markdown), `studio_family_references`, `studio_project_from_reference`, `studio_project_publish` |
-| Módulos y proyectos audiovisuales | `studio_modules`, `studio_module_set`, `audiovisual_objects`, `audiovisual_projects`, `studio_project_create`, `studio_project_transfer`, `video_export` (el MP4 terminado de cualquier vídeo), `clip_from_image` |
+| Módulos y proyectos audiovisuales | `studio_modules`, `studio_module_set`, `audiovisual_objects`, `audiovisual_projects`, `studio_project_create`, `studio_project_transfer`, `video_export` (el MP4 terminado de cualquier vídeo), `clip_from_image`, `video_from_thing` (un vídeo con algo de otra app), `video_update`, `video_sources` |
+| Propuestas | `proposal_open`, `proposal_add`, `proposal_ready`, `proposal_list`, `proposal_get`, `proposal_decide`, `proposal_undo`; lo que escribe una sesión con una propuesta abierta queda aparte |
 | Imágenes | `studio_generate_image`, `studio_edit_image`, `studio_image_compare`, `studio_regional_edit`, `studio_review_character_key`, `studio_outpaint`, `studio_reframe`, `studio_prompt_enhance`, `studio_cinema`, `workflow_preflight`, `studio_import_app` |
 | Vídeo y clips | `studio_video_engines`, `studio_animate`, `studio_retake`, `studio_clip_edit`, `studio_interpolate`, `studio_review_clip`, `studio_video_frames`, `studio_spaces`, `studio_graphic_shot`, `studio_graphic_render`, `manim_*` |
 | Audio y voz | `studio_compose`, `studio_analyze_audio`, `studio_time_lyrics`, `studio_stems`, `studio_voice`, `voice_*` (motores, crear, listar, hablar, transcribir, audiolibro, doblaje, repetir palabras) |
@@ -188,7 +195,7 @@ El procedimiento completo que sigue el agente está en [skills/idol-production/S
 
 **Direcciones de familia.** El Hub abre proyectos, producciones, recursos, personajes, espacios, líneas de tiempo, tableros, montajes y vistas previas de renders en su ficha. Al llegar, se resalta el elemento abierto. La ficha de proyecto ofrece **Copiar dirección**.
 
-**Materiales.** Prospero enseña al Hub sus vídeos, proyectos, recursos, personajes, cortes, lienzos y tableros con su vista previa, también con los módulos apagados. Un vídeo sale como MP4, SRT o guion en Markdown; un personaje, con su aspecto y su retrato. Recibe texto (corto narrado o encargo de un proyecto), imágenes, audio y vídeo (montaje nuevo o biblioteca de un proyecto), direcciones web (recorrido grabado) y personajes de otras aplicaciones.
+**Materiales.** Prospero enseña al Hub sus vídeos, proyectos, recursos, personajes, cortes, lienzos y tableros con su vista previa, también con los módulos apagados. Un vídeo sale como MP4, SRT o guion en Markdown; un personaje, con su aspecto y su retrato. Recibe texto (corto narrado o encargo de un proyecto), imágenes, audio y vídeo (montaje nuevo o biblioteca de un proyecto), direcciones web (recorrido grabado) y personajes de otras aplicaciones. Las presentaciones, artículos, documentos, grabaciones, tablas y recetas también se convierten en un montaje que sigue a su origen.
 
 **Memoria central.** Al crear un proyecto, usa **Añadir referencia de la familia** para buscar en el índice y guardar en el encargo la dirección de la fuente elegida. Los detalles de proyectos y producciones terminadas muestran **Relacionado en la familia**. La ficha permite publicar el título, la dirección y los recuentos del proyecto en la memoria central. El bloque `x-knowledge` del manifiesto dice a la memoria central qué sabe esta app: escribe `project`, emite `prospero.job.done`, `prospero.job.failed` y `lumiere.job.done`, y su catálogo puede leer las tablas `assets`, `characters`, `projects` y `style_presets` sin sus columnas de texto libre (ver docs/KNOWLEDGE.md del Hub).
 

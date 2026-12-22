@@ -118,7 +118,7 @@ function MediaCard({ m, onChanged }) {
       <div className="muted num" style={{ fontSize: 11 }}>
         {m.kind === "image" ? `${m.width}×${m.height}` : m.kind === "audio" ? t("kind_audio") : `${m.width}×${m.height}`} · {fmtBytes(m.bytes)}
       </div>
-      <div style={{ display: "flex", gap: 5, marginTop: 5 }}>
+      <div className="tile-acts">
         <button type="button" className="btn btn-sm" onClick={() => setEditing(true)}>{t("rename")}</button>
         <ConfirmButton label={t("delete")} confirmLabel={t("confirm_delete")} cancelLabel={t("cancel")} onConfirm={remove} />
       </div>
