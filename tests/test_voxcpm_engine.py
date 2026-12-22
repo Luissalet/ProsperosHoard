@@ -12,8 +12,9 @@ from prosperos_hoard import voxcpm_engine as vx
 
 
 def _fake_env(root: Path) -> None:
-    (root / "venv" / "Scripts").mkdir(parents=True)
-    (root / "venv" / "Scripts" / "python.exe").write_bytes(b"")
+    python = vx.venv_python(root)                     # Scripts or bin, as the machine wants it
+    python.parent.mkdir(parents=True)
+    python.write_bytes(b"")
     (root / "venv" / "Lib" / "site-packages" / "voxcpm").mkdir(parents=True)
 
 

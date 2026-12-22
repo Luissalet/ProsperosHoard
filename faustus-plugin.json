@@ -19,7 +19,7 @@
         "route": "/generation/",
         "asset_base": "/generation/",
         "html_inserts": {
-          "head_start": {"bytes": 302, "sha256": "91b24a759fb6267d71d42a72bffa1b44b1c963e1c562847f9c89fb601cd7ed38"}
+          "head_start": {"bytes": 360, "sha256": "48db06358610bd73938c6e15a13c10a3d722ebf67039fe77f699464936b8cfee"}
         }
       },
       {
@@ -28,7 +28,7 @@
         "route": "/editing/",
         "asset_base": "/editing/",
         "html_inserts": {
-          "head_start": {"bytes": 299, "sha256": "b3f5db848588d68209553c9ed1f7eea2898ea25a650dac697c1b57240191552f"},
+          "head_start": {"bytes": 357, "sha256": "a9aa6d90cfe172fa25b6fcfe6485368b9fb86596dc5c14a4d9d795fa95e362a8"},
           "body_end": {"bytes": 70, "sha256": "bd05f8d38ba436e39de92842fc117de4574df631848790d00925dbf2c9bfbabf"}
         }
       }
