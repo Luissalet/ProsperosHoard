@@ -41,7 +41,7 @@
     },
     {
       "name": "cast_import_character",
-      "description": "Add a cast member that another app describes / importar personaje al reparto desde otra app.\n\nname, description (bio), look (the prompt that keeps its appearance), images (reference image paths in the\nfolders Prospero may import from; the first becomes the canonical image) and source_ref (hoard://... of the\noriginal). Or `card`: the character as the other app exports it (its name, look, description, role and image are read).\nGoes into `project`, or the \"Casting\" project. The same name and source_ref again returns the same\nmember (existing=true). Returns ok, character_id.\n\nKeywords: import character, cast, family, from another app, writer, importar personaje, reparto, personaje de otra app",
+      "description": "Add a cast member that another app describes / importar personaje al reparto desde otra app.\n\nname, description (bio), look (the prompt that keeps its appearance), images (reference image paths in the\nfolders Prospero may import from; the first becomes the canonical image) and source_ref (hoard://... of the\noriginal). Or `card`: the character as the other app exports it (its name, look, description, role and image are read;\nwith traits, the look, clothes and age of the moment of the story it is of). `element`: character, location or prop.\nGoes into `project`, or the \"Casting\" project. The same name and source_ref again returns the same\nmember (existing=true), unless they look different by now: then they are a new member beside the first.\nReturns ok, character_id.\n\nKeywords: import character, cast, family, from another app, writer, importar personaje, reparto, personaje de otra app",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -99,6 +99,17 @@
             "default": null,
             "description": "Cast it into this project (default: the 'Casting' project).",
             "title": "Project"
+          },
+          "element": {
+            "default": "character",
+            "description": "A person, a place or an object of the cast.",
+            "enum": [
+              "character",
+              "location",
+              "prop"
+            ],
+            "title": "Element",
+            "type": "string"
           },
           "reason": {
             "type": "string",
