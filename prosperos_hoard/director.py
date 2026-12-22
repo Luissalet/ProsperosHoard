@@ -307,7 +307,7 @@ def _framing_text(framing: str) -> str:
 
 
 def _mentions(shot: dict[str, Any]) -> str:
-    if shot.get("who"):                           # already a phrase: "@Ana and @Luis in @The attic"
+    if shot.get("who"):                           # already a phrase: "@Ana and @Hugo in @The attic"
         return shot["who"]
     return " ".join(f"@{name}" for name in shot.get("cast") or [])
 
