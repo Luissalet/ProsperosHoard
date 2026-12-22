@@ -374,6 +374,7 @@ blockSheet.replaceSync(`
 .pq table{width:100%;border-collapse:collapse;font-size:clamp(6.5px,4cqw,10.5px);line-height:1.2}
 .pq :is(td,th){height:1.75em;padding:0 .6em;border-bottom:1px solid var(--hoard-linea-suave);white-space:nowrap;text-align:left;font-weight:400;color:var(--hoard-tinta-2);max-width:12em;overflow:hidden;text-overflow:ellipsis}
 .pq th{color:var(--hoard-tinta-3);background:var(--hoard-pasar)}.pq td:first-child{color:var(--hoard-tinta)}
+.pq table.junta :is(td,th):not(.r){max-width:7.5em}.pq :is(td,th)[hidden]{display:none}
 .r{text-align:right!important}
 .pq .on{position:absolute;inset:0;width:100%;height:100%;color:var(--hoard-tinta-2)}
 .pq .tc{position:absolute;right:5px;bottom:5px;font-size:11px;line-height:16px;padding:0 5px;border-radius:2px;background:rgba(0,0,0,.66);color:#f1f0ec}
@@ -531,6 +532,16 @@ function tableNode(b, { small = false } = {}) {
     el('tbody', null, rows.map((r) => el('tr', null, columns.slice(0, small ? 6 : 60).map((_, i) => el('td' + (right[i] ? '.r' : ''), { title: small ? null : cell(r[i]).length > 40 ? cell(r[i]) : null }, cell(r[i])))))));
 }
 
+/** Fewer columns, and whole ones: words are shortened first, and then what does not fit goes, from the right. */
+function wholeColumns(table, box) {
+  const fit = () => {
+    const room = box.clientWidth; if (!room) return; const rows = [...table.rows]; let n = rows[0]?.cells.length || 0;
+    table.classList.remove('junta'); for (const r of rows) for (const c of r.cells) c.hidden = false;
+    if (table.offsetWidth > room + 1) table.classList.add('junta');
+    while (n > 1 && table.offsetWidth > room + 1) { n -= 1; for (const r of rows) if (r.cells[n]) r.cells[n].hidden = true; }
+  };
+  fit(); let was = box.clientWidth; new ResizeObserver(() => { if (box.clientWidth !== was) { was = box.clientWidth; fit(); } }).observe(box);
+}
 function paintSmall(raiz, data, b, done) {
   const box = el('div.pq');
   raiz.append(box);
@@ -545,7 +556,7 @@ function paintSmall(raiz, data, b, done) {
     case 'gallery': (b.images || [])[0] ? box.append(picture(b.images[0])) : nothing(); break;
     case 'text': box.classList.add('papel'); box.append(prose(b, literary(data), 1400)); break;
     case 'code': box.append(el('pre', null, String(b.text || '').slice(0, 1200))); break;
-    case 'table': box.append(tableNode(b, { small: true })); break;
+    case 'table': { const table = tableNode(b, { small: true }); box.append(table); wholeColumns(table, box); break; }
     case 'audio': {
       const draw = () => { const w = box.clientWidth || 240; box.querySelector('svg.on')?.remove(); const svg = bars(b.peaks && b.peaks.length ? b.peaks : [0.02], w / 3.2); svg.setAttribute('class', 'on'); svg.style.padding = '10% 4%'; svg.style.boxSizing = 'border-box'; box.prepend(svg); };
       draw(); if (!box.clientWidth) requestAnimationFrame(draw);

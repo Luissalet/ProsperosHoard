@@ -407,27 +407,46 @@ export function holdToTalk(button) {
   };
   button.addEventListener('pointerdown', (e) => {
     if (e.button || from) return; from = [e.clientX, e.clientY]; held = out = false;
-    wait = setTimeout(() => { held = true; button.dataset.pulsada = ''; known(true); talk({ hold: true }); }, 330);
+    wait = setTimeout(() => { held = true; button.dataset.pulsada = ''; learnt(); talk({ hold: true }); }, 330);
     addEventListener('pointermove', move, true); addEventListener('pointerup', up, true); addEventListener('pointercancel', up, true);
   });
   button.addEventListener('click', (e) => { if (performance.now() - ended < 700) { e.preventDefault(); e.stopImmediatePropagation(); } }, true); button.addEventListener('contextmenu', (e) => e.preventDefault());
 }
-/** Whether it has been said: a cookie is the same for every app of a machine, whatever its port. */
-const known = (now) => { try { if (now) document.cookie = 'hoard-hold=1; path=/; max-age=31536000; SameSite=Lax'; return document.cookie.includes('hoard-hold=1'); } catch { return true; } };
-/** Said once, beside the button. */
-function hint(button) {
-  const at = button.getBoundingClientRect(); const low = at.top > innerHeight / 2; const note = el('div.pista-voz.h-suelto', { role: 'status' }, icon(MIC), t('holdFaustus'));
-  Object.assign(note.style, low ? { bottom: `${innerHeight - at.top + 8}px`, right: `${Math.max(8, innerWidth - at.right)}px` } : { top: `${at.bottom + 8}px`, right: '10px' });
-  const end = () => { note.remove(); removeEventListener('pointerdown', end, true); }; kit.layer().append(note); known(true); setTimeout(end, 7000); setTimeout(() => addEventListener('pointerdown', end, true), 300);
+/** Whether it has been said is kept by the Hub (`told` of /api/talk): once for the person, not once per app or per browser. The cookie only saves asking again. */
+const learnt = () => { if (document.cookie.includes('hoard-told=1')) return; document.cookie = 'hoard-told=1; path=/; max-age=31536000; SameSite=Lax'; hub('/told', {}).catch(() => {}); };
+const CONTROL = 'a,button,input,select,textarea,label,summary,img,video,canvas,iframe,[role=button],[role=tab],[role=link],[role=option],[role=menuitem],[contenteditable=true]';
+/** Whether nothing that is read or pressed is under that box. */
+function clear(box) {
+  if (box.left < 6 || box.top < 6 || box.right > innerWidth - 6 || box.bottom > innerHeight - 6) return false;
+  const under = new Set(); const last = (from, to, step) => { const out = []; for (let v = from; v < to; v += step) out.push(v); return [...out, to]; };
+  for (const y of last(box.top, box.bottom, 8)) for (const x of last(box.left, box.right, 10)) for (const node of document.elementsFromPoint(x, y)) under.add(node);
+  for (const node of under) {
+    if (node.localName === 'hoard-gestures' || node === document.documentElement) continue; if (node.closest(CONTROL) || (node.localName.includes('-') && node !== document.body)) return false;
+    for (const text of node.childNodes) {
+      if (text.nodeType !== 3 || !text.data.trim()) continue; const range = document.createRange(); range.selectNodeContents(text);
+      if ([...range.getClientRects()].some((q) => q.width && q.left < box.right && q.right > box.left && q.top < box.bottom && q.bottom > box.top)) return false;
+    }
+  }
+  return true;
+}
+/** Said once in a lifetime, for two seconds, and only where it covers nothing; if there is no such place, another page says it. */
+async function hint(button) {
+  if (document.hidden || open || document.cookie.includes('hoard-told=1')) return; const s = await hub('').catch(() => null); if (s?.told) learnt(); if (s?.told !== false || open || !button.getClientRects().length) return;
+  const note = el('div.pista-voz.h-suelto', { role: 'status' }, icon(MIC), t('holdFaustus')); note.style.visibility = 'hidden'; kit.layer().append(note);
+  const at = button.getBoundingClientRect(); const { width, height } = note.getBoundingClientRect(); const right = Math.min(at.right, innerWidth - 8);
+  const place = [[right - width, at.top - height - 8], [at.left - width - 8, at.top + (at.height - height) / 2], [right - width, at.bottom + 8]].find(([x, y]) => clear({ left: x, top: y, right: x + width, bottom: y + height }));
+  if (!place) { note.remove(); return; } Object.assign(note.style, { left: `${place[0]}px`, top: `${place[1]}px`, visibility: '' }); learnt();
+  const end = () => { note.remove(); removeEventListener('pointerdown', end, true); removeEventListener('scroll', end, true); }; setTimeout(end, 2000); addEventListener('pointerdown', end, true); addEventListener('scroll', end, true);
 }
 /** On a phone there is no Ctrl K, and one thing floats at most: the button of Faustus. Held, it talks. A page with its own button for Faustus marks it with
  *  data-hoard-hold. */
 export async function edge() {
   await styled; if (!(await canDictate())) return null; kit.dress(look);
   document.addEventListener('pointerdown', (e) => { const b = e.target.closest?.('[data-hoard-hold],.hoard-copilot-toggle'); if (b) holdToTalk(b); }, true);       // a page may draw its button again
+  for (const b of document.querySelectorAll('[data-hoard-talk]')) if (b.dataset.hoardTalk !== 'on') { b.dataset.hoardTalk = 'on'; wire(b); }                 // from the first press, sliding away cancels
   const find = () => [...document.querySelectorAll('[data-hoard-hold],.hoard-copilot-toggle')].find((b) => b.getClientRects().length);
   let button = find(); for (let n = 0; !button && n < 20; n += 1) { await sleep(500); button = find(); } if (!button) return null;
-  holdToTalk(button); if (!known() && ![...document.querySelectorAll('[data-hoard-talk]')].some((b) => b.offsetParent)) setTimeout(() => { if (button.getClientRects().length && !open) hint(button); }, 900);
+  holdToTalk(button); if (![...document.querySelectorAll('[data-hoard-talk]')].some((b) => b.offsetParent)) setTimeout(() => hint(button), 900);
   return button;
 }
 addEventListener('keyup', (e) => { if (open?.holding && ['k', 'control', 'meta'].includes(e.key?.toLowerCase())) open.release(); }, true);
