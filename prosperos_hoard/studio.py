@@ -852,7 +852,8 @@ class Studio:
         # stripped path plus a prefixed root makes nested StaticFiles mounts
         # look for assets/assets instead of the packaged asset.
         child_path = '/' + name + path
-        child = dict(scope, path=child_path, raw_path=child_path.encode(), root_path='/' + name)
+        child = dict(scope, path=child_path, raw_path=child_path.encode(), root_path='/' + name,
+            headers=[(k, v) for k, v in scope.get('headers', []) if k != b'accept-encoding'])      # plain, so it can be read here; the studio compresses
         child['asgi'] = {**scope.get('asgi', {}), 'spec_version': '2.3'}
         await self.modules[name].request(child, receive, NativeResponse(send, name, self.port))
 
@@ -915,11 +916,12 @@ class Studio:
 
 
 def create_app(data_dir, **kwargs):
+    from .hoard_link.fast import Shrink
     from .hoard_link.guard import GuardMiddleware, parse_allowed_hosts
     import os
     studio = Studio(data_dir, **kwargs)
     from .compat_mcp import install
-    guarded = GuardMiddleware(install(studio), port_getter=lambda: studio.port,
+    guarded = GuardMiddleware(Shrink(install(studio)), port_getter=lambda: studio.port,
         allowed=parse_allowed_hosts(os.environ.get('PROSPERO_ALLOWED_HOSTS', '')), strict_ports=True)
     guarded.studio = studio
     return guarded
