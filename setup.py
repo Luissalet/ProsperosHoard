@@ -72,12 +72,15 @@ class CompleteBuild(build_py):
 class WindowsWheel(bdist_wheel):
     def finalize_options(self):
         super().finalize_options()
+        # An editable install only links to this checkout: nothing is bundled, so any system can do it.
+        if 'editable_wheel' in self.distribution.commands:
+            return
         if sys.platform != 'win32' or struct.calcsize('P') != 8:
             raise RuntimeError('The bundled engine distribution must be built on Windows x64.')
         self.root_is_pure = False
 
     def get_tag(self):
-        return 'py3', 'none', 'win_amd64'
+        return ('py3', 'none', 'any') if 'editable_wheel' in self.distribution.commands else ('py3', 'none', 'win_amd64')
 
 
 setup(cmdclass={'build': FreshBuild, 'build_py': CompleteBuild, 'bdist_wheel': WindowsWheel})

@@ -6,6 +6,11 @@ on:
   pull_request:
     branches: [main]
 
+# A newer push replaces the run of the one before it.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   backend:
     strategy:
