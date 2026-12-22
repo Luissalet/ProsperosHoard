@@ -96,7 +96,7 @@ export function SettingsView() {
             <textarea value={roots} onChange={(e) => setRoots(e.target.value)} rows={3} className="mono" placeholder="D:\\Music" />
             <span className="hint">{t("importRootsHint")}</span>
             {s && <span className="hint mono">{builtinRoots(s).join(" · ")}</span>}</label>
-          <button className="btn primary" onClick={save} disabled={saving}><Save size={15} /> {t("save")}</button>
+          <button className="btn primary" style={{ alignSelf: "flex-start" }} onClick={save} disabled={saving}><Save size={15} /> {t("save")}</button>
         </div>
         <div className="card stack">
           <h2>{t("customWorkflows")}</h2>

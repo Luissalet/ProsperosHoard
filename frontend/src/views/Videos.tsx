@@ -175,7 +175,7 @@ export function VideosView({ projectId }: { projectId?: string }) {
           const state = STATES[thing.status || ""], waiting = pending[thing.uri];
           return <tr key={thing.uri} tabIndex={current === thing ? 0 : -1} aria-selected={current === thing} data-hoard-thing={thing.uri} data-hoard-type="video" data-hoard-title={thing.title}
             onClick={() => setChosen(thing.uri)} onDoubleClick={() => open(thing)} onKeyDown={event => move(event, at)}>
-            <td><span className="frame">{thing.cover && <img src={`/api/family/thumb?uri=${encodeURIComponent(thing.uri)}`} alt="" loading="lazy" />}</span></td>
+            <td><span className="frame">{thing.cover && <img src={`/api/family/thumb?uri=${encodeURIComponent(thing.uri)}`} alt="" loading="lazy" onError={event => { event.currentTarget.style.display = "none"; }} />}</span></td>
             <td><b>{thing.title}</b></td><td>{(FORMS[thing.form || "video"] || FORMS.video)[es ? 0 : 1]}</td>
             {!projectId && <td>{thing.project?.title}</td>}<td className="h-num">{thing.shots || ""}</td><td className="h-num">{clock(thing.seconds)}</td>
             <td>{waiting ? <span className="h-ins h-ins-on">{say(`${waiting} por decidir`, `${waiting} to decide`)}</span> : sources[idOf(thing)]?.changed ? <span className="h-ins h-ins-on">{say("Su origen cambió", "Source changed")}</span> : state && <span className={`h-ins ${state[2]}`}>{state[es ? 0 : 1]}</span>}</td>

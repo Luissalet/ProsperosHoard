@@ -31,6 +31,7 @@
 @media (max-width: 760px) {
   .videos-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
   .videos .h-herr { flex-wrap: wrap; padding-block: 6px; } .videos .find { flex: 1 1 140px; } .videos .h-herr > .h-crece { display: none; }
+  .videos .h-herr > .h-seg { flex: 1; } .videos .h-herr > .h-seg > button { flex: 1; padding: 0 6px; } .videos .find { flex-basis: 100%; }
   .videos .h-tabla :is(th, td):is(:nth-child(3), :nth-child(4), :nth-child(5), :nth-child(6), :nth-child(8)) { display: none; }
   .videos .h-tabla td { white-space: normal; height: 48px; }
   .videos-side { border: 0; border-top: 1px solid var(--hoard-linea); } .videos-side .h-rueda { display: none; }

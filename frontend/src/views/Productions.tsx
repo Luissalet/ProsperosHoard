@@ -909,7 +909,7 @@ export function ProductionCard({ p, projectName, onOpen, compact }: {
         </span>
         {!p.legacy && (
           <>
-            <div className="prod-progress"><i style={{ width: `${pct}%` }} /></div>
+            {p.status !== "done" && <div className="prod-progress"><i style={{ width: `${pct}%` }} /></div>}
             <span className={`small ellipsis ${p.status === "awaiting_review" ? "gold-text" : p.status === "failed" ? "err-text" : "muted"}`}>{cardHint()}</span>
           </>
         )}

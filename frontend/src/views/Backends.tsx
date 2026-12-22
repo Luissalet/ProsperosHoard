@@ -3,10 +3,11 @@ import { Cpu, Download, HardDrive, Loader2, Music, RefreshCw, Server, Type as Ty
 import { api } from "../api";
 import { useT } from "../i18n";
 import { ConfirmButton, ErrorNote, useApp, useAsync } from "../components/ui";
+import { engineState } from "./engineState";
 import { LocalServices } from "./LocalServices";
 
 export function BackendsView() {
-  const { t } = useT();
+  const { t, lang } = useT();
   const app = useApp();
   const status = useAsync(() => api.backend(), []);
   const voices = useAsync(() => api.voices(), [app.dataVersion]);
@@ -65,15 +66,15 @@ export function BackendsView() {
           {s.demo && <div className="demo-banner"><Zap size={14} /> {t("demoHint")}</div>}
           <LocalServices initial={s.services} onChange={status.reload} />
           <div className="card" style={{ padding: 6 }}>
-            <div className="table-scroll" tabIndex={0} role="region" aria-label={t("tableScroll")}><table className="list">
+            <div className="table-scroll" tabIndex={0} role="region" aria-label={t("tableScroll")}><table className="list apila">
               <thead><tr><th>{t("capability")}</th><th>{t("state")}</th><th>{t("provider")}</th><th>{t("model")}</th><th style={{ width: "44%" }}>{t("reason")}</th></tr></thead>
               <tbody>
                 {Object.values(s.hoard_link).map((r) => (
                   <tr key={r.capability}>
                     <td><strong>{r.capability}</strong></td>
-                    <td><span className={`dot ${r.state === "resolved" ? "ok" : r.state === "busy" ? "warn" : "bad"}`} /> <span className="small">{r.state}</span></td>
-                    <td className="mono small">{r.provider || "-"}</td>
-                    <td className="mono small">{r.model || "-"}</td>
+                    <td><span className={`dot ${r.state === "resolved" ? "ok" : r.state === "busy" ? "warn" : "bad"}`} /> <span className="small">{engineState(r.state, lang)}</span></td>
+                    <td className={`mono small${r.provider ? "" : " sin"}`}>{r.provider || "-"}</td>
+                    <td className={`mono small${r.model ? "" : " sin"}`}>{r.model || "-"}</td>
                     <td className="small muted">{r.reason}</td>
                   </tr>
                 ))}

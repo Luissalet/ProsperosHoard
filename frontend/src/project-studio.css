@@ -44,10 +44,10 @@
 .dashboard-shortcuts { display: grid; gap: 6px; margin-top: 18px; }
 .dashboard-shortcuts .btn { justify-content: space-between; }
 .dashboard-video-list { display: grid; gap: 12px; }
-.dashboard-video-list .prod-card { width: 100%; display: flex; text-align: left; min-height: 142px; }
+.dashboard-video-list .prod-card { width: 100%; display: flex; flex-direction: row; align-items: stretch; text-align: left; min-height: 0; }
 .dashboard-video-list .prod-cover { width: 200px; flex: none; height: auto; aspect-ratio: 16/10; }
 .dashboard-video-list .prod-info { padding: 16px 18px; min-width: 0; justify-content: center; gap: 7px; }
-.dashboard-video-list .prod-info strong { font-size: 18px; }
+.dashboard-video-list .prod-info strong { font-size: var(--hoard-f3); }
 .prod-open-label { color: var(--accent-text); display: block; margin-top: 7px; font-size: 13px; font-weight: 600; }
 .dashboard-recent { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; }
 .dashboard-brief-editor, .dashboard-cast-editor { padding: 18px; margin: 18px 0 0; background: var(--surface); border: 1px solid var(--border); border-radius: 7px; }
@@ -156,7 +156,6 @@
   .project-dashboard-identity p { font-size: 13px; }
   .project-dashboard-actions .btn { flex: 1; }
   .dashboard-video-list .prod-cover { width: 110px; }
-  .dashboard-video-list .prod-info strong { font-size: 16px; }
   .dashboard-section-head .btn { white-space: normal; }
   .clip-studio-heading > .hint { flex-basis: 100%; order: 3; }
   .clip-node .monitor-toolbar { gap: 4px; }
