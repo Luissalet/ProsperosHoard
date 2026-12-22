@@ -29,6 +29,7 @@ which serves ``GET /api/family/things``, ``/api/family/things/preview``, ``/api/
 from __future__ import annotations
 
 import csv
+import functools
 import hashlib
 import inspect
 import json
@@ -72,6 +73,7 @@ TYPES: dict[str, tuple[str, str, tuple[str, ...]]] = {
     "link": ("Enlace", "Link", ("url",)),
     "code": ("Código", "Code", ("text", "zip", "json")),
     "design": ("Diseño", "Design", ("html", "json", "svg", "png", "zip")),
+    "miniapp": ("Miniapp", "Mini app", ("html",)),
     "style": ("Estilo", "Style", ("json", "css")),
     "character": ("Personaje", "Character", ("json",)),
     "place": ("Lugar", "Place", ("geojson", "json", "gpx", "kml")),
@@ -156,6 +158,7 @@ NEEDS = ("model", "gpu", "internet")
 BLOCKS = ("image", "gallery", "text", "code", "table", "audio", "video", "mesh", "document", "colors", "facts", "link", "place")
 MAX_TEXT, MAX_ROWS, MAX_IMAGES, MAX_PEAKS, MAX_FACTS = 6000, 50, 24, 400, 12
 MAX_THINGS, DEFAULT_THINGS = 500, 100
+MAX_ALL = 20_000                  # ``all=1``: the search index of the Hub asks once a day for everything there is
 
 #: The vocabulary as the Node twin and the pages read it (``js/hoard-commons/family-materials.json``, generated).
 VOCABULARY_JSON = json.dumps({
@@ -168,7 +171,12 @@ VOCABULARY_JSON = json.dumps({
 def split_type(value: Any) -> tuple[str, str]:
     """``("mesh", "stl")`` of ``"mesh/stl"``, ``("mesh", "")`` of ``"mesh"``; ValueError when it is not in the
     vocabulary (an unknown format of a known type is kept: formats grow, types do not)."""
-    text = str(value or "").strip().lower()
+    return _split_type(str(value or ""))
+
+
+@functools.lru_cache(maxsize=4096)
+def _split_type(value: str) -> tuple[str, str]:
+    text = value.strip().lower()
     kind, _, fmt = text.partition("/")
     if kind not in TYPES or not re.fullmatch(r"[a-z0-9][a-z0-9+._-]{0,30}|", fmt):
         raise ValueError(f"unknown material: {value!r}")
@@ -179,17 +187,18 @@ def is_type(value: Any) -> bool:
     try:
         split_type(value)
         return True
-    except ValueError:
+    except (ValueError, TypeError):
         return False
 
 
+@functools.lru_cache(maxsize=16384)
 def fits(have: str, want: str) -> bool:
     """Whether a material ``have`` can go where ``want`` is asked, as it is or by kinship (``deck/pdf`` where
     ``document/pdf`` is asked). ``mesh`` takes any mesh; a ``have`` with no format only fits a ``want`` with none."""
     if _same(have, want):
         return True
     ways = KIN.get(have, ())
-    if "/" in have:
+    if "/" in have and not have.endswith("/zip"):                        # a folder of code is not a text
         ways = (*ways, *(w for w in KIN.get(have.partition("/")[0], ())))
     return any(_same(w, want) for w in ways)
 
@@ -232,7 +241,9 @@ def is_textual(type_: str) -> bool:
 # ---------------------------------------------------------------------------------------------------------------------
 CONTENT_MARKS = frozenset({"path", "text", "url", "json"})
 THING_MARKS = frozenset({"uri", "origin"})
-MARKS = CONTENT_MARKS | THING_MARKS | {"id", "revision", "title", "name", "type", "format", "into", "project", "lang", "job"}
+#: Where a material that was on a web page comes from; unknown for one that comes out of an app.
+WEB_MARKS = frozenset({"source", "source_url", "author", "license"})
+MARKS = CONTENT_MARKS | THING_MARKS | WEB_MARKS | {"id", "revision", "title", "name", "type", "format", "into", "project", "lang", "folder", "job"}
 _WHOLE = re.compile(r"^\$([a-z_]+)(\?)?$")
 _INSIDE = re.compile(r"\$\{([a-z_]+)\}")
 _DROP = object()
@@ -301,6 +312,7 @@ def pick(answer: Any, path: Any) -> Any:
 # the manifest
 # ---------------------------------------------------------------------------------------------------------------------
 _KIND = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+_NOT_IN_NAMES = re.compile(r'[<>:|?*/\\\\\"\x00-\x1f]+')                # what a file name cannot hold
 _KINDS_ENTRY = re.compile(r"^[a-z0-9][a-z0-9_-]*/[A-Za-z0-9][A-Za-z0-9._-]*$")
 _PLACES = ("path", "text", "url", "json", "uri", "id")
 
@@ -462,6 +474,10 @@ def _entry(row: Any, side: str, kinds: dict[str, dict[str, Any]]) -> tuple[Optio
     if set(entry["needs"]) - set(NEEDS):
         bad.append(f"needs can hold {', '.join(NEEDS)}")
     entry["outside"] = row.get("outside") is True
+    entry["reads"] = [p for p in _list(row.get("reads")) if isinstance(p, str)]      # parts of a character it shows (fam_world)
+    if isinstance(row.get("says"), str) and row["says"].strip():
+        entry["says"] = row["says"].strip()                              # the argument that takes the person's own words
+    entry["uses"] = [str(u) for u in _list(row.get("uses")) if isinstance(u, str) and u]
     entry["asks"] = []
     for a in _list(row.get("asks")):
         label = _both(a.get("label")) if isinstance(a, dict) else None
@@ -493,6 +509,10 @@ def _give(raw: Any, kinds: dict[str, dict[str, Any]]) -> tuple[Optional[dict[str
         if not set(places) & {"id", "uri"}:
             return None, "gives: a thing needs id or uri (where they are in the answer)"
         out["kind"] = raw["kind"]
+        if raw.get("formats"):                                           # when it does not come in all the formats of its kind
+            if not all(is_type(f) and "/" in str(f) for f in _list(raw["formats"])):
+                return None, "gives: formats is a list of type/format"
+            out["formats"] = ["/".join(split_type(f)) for f in _list(raw["formats"])]
     elif raw.get("type"):
         if not is_type(raw["type"]) or "/" not in str(raw["type"]):
             return None, f"gives: type {raw.get('type')!r} must be type/format"
@@ -519,7 +539,7 @@ def check_tools(declaration: dict[str, Any], tools: Iterable[dict[str, Any]]) ->
             schema = tool.get("inputSchema") if isinstance(tool.get("inputSchema"), dict) else {}
             props = schema.get("properties") if isinstance(schema.get("properties"), dict) else {}
             asked = {a["arg"].split(".")[0] for a in entry["asks"]} if name == entry["tool"] else set()
-            for key in [*args, *asked]:
+            for key in [*args, *asked, *([entry["says"]] if entry.get("says") and name == entry["tool"] else [])]:
                 if props and key not in props:
                     bad.append(f"{entry['side']} {entry['id']}: {name} takes no argument {key}")
             for key in schema.get("required") or []:
@@ -635,22 +655,35 @@ def image(source: Any, alt: str = "", *, width: Optional[int] = None, height: Op
 
 def gallery(images: Iterable[Any], *, total: Optional[int] = None) -> dict[str, Any]:
     rows = [i if isinstance(i, dict) else image(i) for i in images if i]
-    return {"as": "gallery", "images": [{k: v for k, v in r.items() if k != "as"} for r in rows[:MAX_IMAGES]], "total": total if total is not None else len(rows)}
+    rows = [{k: v for k, v in r.items() if k != "as"} for r in rows]
+    return {"as": "gallery", "images": rows[:MAX_IMAGES], "total": total if total is not None else len(rows), **_rest("images", rows, MAX_IMAGES)}
 
 
 def text(value: Any, *, format: str = "plain") -> dict[str, Any]:
     body = str(value or "")
-    return {"as": "text", "text": body[:MAX_TEXT], "format": "markdown" if format == "markdown" else "plain", "truncated": len(body) > MAX_TEXT}
+    return {"as": "text", "text": body[:MAX_TEXT], "format": "markdown" if format == "markdown" else "plain", "truncated": len(body) > MAX_TEXT, **_rest("text", body, MAX_TEXT)}
 
 
 def code(value: Any, language: str = "") -> dict[str, Any]:
     body = str(value or "")
-    return {"as": "code", "text": body[:MAX_TEXT], "language": language, "truncated": len(body) > MAX_TEXT}
+    return {"as": "code", "text": body[:MAX_TEXT], "language": language, "truncated": len(body) > MAX_TEXT, **_rest("text", body, MAX_TEXT)}
 
 
 def table(columns: Iterable[Any], rows: Iterable[Iterable[Any]], *, total: Optional[int] = None) -> dict[str, Any]:
     body = [[_cell(c) for c in row] for row in rows]
-    return {"as": "table", "columns": [str(c) for c in columns], "rows": body[:MAX_ROWS], "total": total if total is not None else len(body)}
+    return {"as": "table", "columns": [str(c) for c in columns], "rows": body[:MAX_ROWS], "total": total if total is not None else len(body), **_rest("rows", body, MAX_ROWS)}
+
+
+def _rest(key: str, body: Any, limit: int) -> dict[str, Any]:
+    """What a cut block leaves out, kept beside it for whoever asks for it whole (:func:`_whole`). It never leaves the app otherwise."""
+    return {"_whole": {key: body[:2_000_000 if key == "text" else 20_000]}} if len(body) > limit else {}
+
+
+def _whole(block: dict[str, Any], full: bool) -> dict[str, Any]:
+    if "_whole" not in block:
+        return block
+    rest = {k: v for k, v in block.items() if k != "_whole"}
+    return {**rest, **block["_whole"], **({"truncated": False} if "truncated" in rest else {})} if full else rest
 
 
 def _cell(value: Any) -> Any:
@@ -720,9 +753,10 @@ def colors(items: Any) -> dict[str, Any]:
 
 
 def facts(items: Any) -> dict[str, Any]:
-    """``[(label, value)]``; a label is ``{es, en}`` or a pair ``("Importe", "Amount")``."""
+    """``[(label, value)]`` or ``[{label, value}]``; a label is ``{es, en}`` or a pair ``("Importe", "Amount")``."""
     out = []
-    for label, value in items:
+    for item in items:
+        label, value = (item.get("label", ""), item.get("value")) if isinstance(item, dict) else item
         if value in (None, ""):
             continue
         names = label if isinstance(label, dict) else {"es": label[0], "en": label[1]} if isinstance(label, (tuple, list)) else {"es": str(label), "en": str(label)}
@@ -832,9 +866,9 @@ def _ffmpeg_peaks(path: str, buckets: int) -> Optional[tuple[float, list[float]]
     command = command or ([exe] if exe else None)
     if not command:
         return None
-    flags = {"creationflags": 0x08000000} if os.name == "nt" else {}
-    done = subprocess.run([*command, "-v", "error", "-i", path, "-ac", "1", "-ar", "2000", "-f", "s16le", "-"], stdin=subprocess.DEVNULL,
-                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=30, **flags)
+    from ._process import run_hidden
+    done = run_hidden([*command, "-v", "error", "-i", path, "-ac", "1", "-ar", "2000", "-f", "s16le", "-"], stdin=subprocess.DEVNULL,
+                      stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=30)
     samples = array.array("h")
     samples.frombytes(done.stdout[:len(done.stdout) // 2 * 2])
     return (len(samples) / 2000.0, _peaks(samples, buckets, 32768.0)) if samples else None
@@ -920,7 +954,10 @@ def light_stl(path: str, max_bytes: int = 6_000_000) -> str:
         target = os.path.join(folder, name)
         with open(target + ".part", "wb") as fh:
             fh.write(b"light copy".ljust(80, b" ") + struct.pack("<I", len(out)) + out.tobytes())
-        os.replace(target + ".part", target)
+        try:
+            os.replace(target + ".part", target)
+        except PermissionError:                 # Windows: somebody is reading the same copy, made by another process
+            os.remove(target + ".part")
         return target
     got = _once("light", path, work)
     return got if got and os.path.isfile(got) else path
@@ -953,6 +990,7 @@ class Provider:
     preview_fn: Optional[Callable[[Ref], Any]] = None
     material_fn: Optional[Callable[[Ref, str], Any]] = None
     manifest: Optional[str] = None
+    past_fn: Optional[Callable[[Ref, str, str], Any]] = None
     _kinds: dict[str, Any] = field(default_factory=dict)
     _read_at: float = 0.0
     _assets: "OrderedDict[tuple[str, str], str]" = field(default_factory=OrderedDict)
@@ -995,7 +1033,7 @@ class Provider:
         return {**rest, "uri": raw.get("uri") or uri_of(self.app, raw["kind"], raw["id"]), "type": kind, "title": title or str(raw["id"]),
                 "updated": updated, "created": iso(raw.get("created")), "revision": revision,
                 "summary": " ".join(str(raw.get("summary") or "").split())[:160], "project": project if isinstance(project, dict) else None,
-                "formats": raw.get("formats") or known.get("formats") or []}
+                "formats": list(known.get("formats") or []) if raw.get("formats") is None else [f for f in _list(raw["formats"]) if is_type(f)]}
 
     async def _rows(self, query: Query) -> list[dict[str, Any]]:
         got = await self._run(self.things_fn, query)
@@ -1007,7 +1045,7 @@ class Provider:
 
     async def things(self, params: dict[str, str]) -> tuple[int, dict[str, Any]]:
         try:
-            limit = max(1, min(MAX_THINGS, int(params.get("limit") or DEFAULT_THINGS)))
+            limit = max(1, min(MAX_ALL if params.get("all") == "1" else MAX_THINGS, int(params.get("limit") or DEFAULT_THINGS)))
         except ValueError:
             limit = DEFAULT_THINGS
         head = {"ok": True, "v": VERSION, "app": self.app}
@@ -1020,14 +1058,17 @@ class Provider:
         since = iso(params.get("since"))
         kinds = [k for k in (params.get("kind") or "").split(",") if k] or None
         types = [t for t in (params.get("type") or "").split(",") if is_type(t)]
-        if types:
-            of_type = [k for k, v in self.kinds().items() if any(_same(v["type"], t) for t in types)]
-            kinds = [k for k in of_type if kinds is None or k in kinds]
-            if not kinds:
-                return 200, {**head, "things": [], "more": False}
         text_ = (params.get("q") or "").strip()[:200]
-        rows = await self._rows(Query(text=text_, since=datetime.fromisoformat(since.replace("Z", "+00:00")) if since else None,
-                                      limit=limit + 1, kinds=kinds))
+        when = datetime.fromisoformat(since.replace("Z", "+00:00")) if since else None
+        if types:                                                          # a row may say another type than its kind: those are looked at too
+            named = [k for k in self.kinds() if kinds is None or k in kinds]
+            of_type = [k for k in named if any(_same(self.kinds()[k]["type"], t) for t in types)]
+            rows = []
+            for some, most in ((of_type, limit + 1), ([k for k in named if k not in of_type], MAX_THINGS)):
+                rows += await self._rows(Query(text=text_, since=when, limit=most, kinds=some)) if some else []
+            rows = [r for r in rows if any(_same(r["type"], t) for t in types)]
+        else:
+            rows = await self._rows(Query(text=text_, since=when, limit=limit + 1, kinds=kinds))
         words = _fold(text_).split()
         rows = [r for r in rows if (kinds is None or r["kind"] in kinds) and (not since or (r["updated"] or "") >= since)]
         if words:
@@ -1036,21 +1077,29 @@ class Provider:
         rows.sort(key=lambda r: r["updated"] or "", reverse=True)
         return 200, {**head, "things": rows[:limit], "more": len(rows) > limit}
 
-    async def preview(self, uri: str) -> tuple[int, dict[str, Any]]:
+    async def preview(self, uri: str, revision: str = "", at: str = "", full: bool = False) -> tuple[int, dict[str, Any]]:
+        """What the thing looks like; with ``revision`` or ``at`` (a date), what it looked like then, if the app keeps it.
+        ``full``: texts and tables whole, to compare them."""
         ref = parse_uri(uri)
         if ref is None or ref.app != self.app:
             return 400, {"ok": False, "reason": "bad_uri"}
-        got = await self._run(self.preview_fn, ref) if self.preview_fn else None
+        if revision and not at and str((await self.one(ref) or {}).get("revision") or "") == revision:
+            revision = ""                                                   # the one of now
+        old = revision or at
+        got = (await self._run(self.past_fn, ref, revision, at) if self.past_fn else None) if old else await self._run(self.preview_fn, ref) if self.preview_fn else None
         if got is None or got is False:
-            return 404, {"ok": False, "reason": "not_found"}
+            return 404, {"ok": False, "reason": "no_version" if old else "not_found"}
         extra = got if isinstance(got, dict) and "blocks" in got else {}
         blocks = extra.get("blocks") if extra else ([got] if isinstance(got, dict) else list(got))
         row = await self.one(ref) or {}
         uri = row.get("uri") or ref.uri
+        head = {"revision": row.get("revision"), "summary": row.get("summary") or "", "updated": row.get("updated")}
+        if old:                                                             # its files have their own addresses: today's are others
+            head = {"revision": str(extra.get("revision") or revision), "summary": str(extra.get("summary") or ""), "updated": iso(extra.get("updated")), "asked": old}
+        mark = (f"r~{revision}!" if revision else f"a~{at}!") if old else ""
         return 200, {"ok": True, "v": VERSION, "uri": uri, "title": extra.get("title") or row.get("title") or ref.id,
-                     "type": row.get("type") or self.kinds().get(ref.kind, {}).get("type") or "data", "revision": row.get("revision"),
-                     "summary": row.get("summary") or "", "updated": row.get("updated"),
-                     "blocks": [self._served(b, uri, str(i)) for i, b in enumerate(b for b in blocks or [] if isinstance(b, dict) and b.get("as") in BLOCKS)]}
+                     "type": row.get("type") or self.kinds().get(ref.kind, {}).get("type") or "data", **head,
+                     "blocks": [self._served(_whole(b, full), uri, f"{mark}{i}") for i, b in enumerate(b for b in blocks or [] if isinstance(b, dict) and b.get("as") in BLOCKS)]}
 
     def _served(self, node: Any, uri: str, at: str) -> Any:
         """A block with every ``file`` in it replaced by the address that serves it."""
@@ -1065,7 +1114,7 @@ class Provider:
                 self._assets.move_to_end((uri, at))
                 while len(self._assets) > 4000:
                     self._assets.popitem(last=False)
-                out["src"] = f"{ASSET_PATH}?uri={quote(uri, safe='')}&n={at}"
+                out["src"] = f"{ASSET_PATH}?uri={quote(uri, safe='')}&n={quote(at, safe='')}"
             elif key in ("poster", "image") and isinstance(value, dict):
                 out[key] = self._served(value, uri, f"{at}.{key}").get("src")
             else:
@@ -1079,7 +1128,8 @@ class Provider:
         key = (ref.uri, str(at or "0"))
         path = self._assets.get(key)
         if not path or not os.path.isfile(path):
-            await self.preview(uri)
+            old = key[1].rpartition("!")[0]                                  # «r~<revision>!0» or «a~<date>!0»: a file of an earlier version
+            await self.preview(uri, old[2:] if old.startswith("r~") else "", old[2:] if old.startswith("a~") else "")
             path = self._assets.get(key)
         return (200, {"file": path}) if path and os.path.isfile(path) else (404, {"ok": False, "reason": "not_found"})
 
@@ -1087,7 +1137,8 @@ class Provider:
         ref = parse_uri(uri)
         if ref is None or ref.app != self.app:
             return 400, {"ok": False, "reason": "bad_uri"}
-        formats = self.kinds().get(ref.kind, {}).get("formats") or []
+        row = await self.one(ref) or {}                                    # what this very thing comes in, when its row says it
+        formats = row["formats"] if row else self.kinds().get(ref.kind, {}).get("formats") or []
         asked = [t for t in (wanted or "").split(",") if is_type(t)]
         if wanted and not asked:
             return 400, {"ok": False, "reason": "bad_type", "formats": formats}
@@ -1102,10 +1153,10 @@ class Provider:
             got = file(got)
         elif isinstance(got, str):
             got = url(got) if chosen == "link/url" else content(got)
-        row = await self.one(ref) or {}
         title = got.get("title") or row.get("title") or ref.id
         type_ = got.get("type") or chosen
-        name = got.get("name") or f"{re.sub(r'[<>:|?*/\\\\\"\x00-\x1f]+', ' ', str(title)).strip()[:120] or 'material'}.{suffix_of(type_)}"
+        stem = _NOT_IN_NAMES.sub(" ", str(title)).strip()[:120] or "material"
+        name = got.get("name") or f"{stem}.{suffix_of(type_)}"
         out = {"ok": True, "v": VERSION, "uri": ref.uri, "revision": got.get("revision") or row.get("revision"), "type": type_, "title": title,
                "name": name, "src": f"{MATERIAL_PATH}?uri={quote(ref.uri, safe='')}&type={quote(chosen, safe='')}&raw=1"}
         if got.get("path"):
@@ -1129,10 +1180,12 @@ def raw_bytes(described: dict[str, Any]) -> bytes:
 
 
 def install_fastapi(app: Any, app_id: str = "", *, things: Callable[[Query], Any], preview: Optional[Callable[[Ref], Any]] = None,
-                    material: Optional[Callable[[Ref, str], Any]] = None, manifest: Optional[str] = None) -> Provider:
+                    material: Optional[Callable[[Ref, str], Any]] = None, manifest: Optional[str] = None,
+                    past: Optional[Callable[[Ref, str, str], Any]] = None) -> Provider:
     """Add the routes of the contract to a FastAPI/Starlette app, ahead of any catch-all it registered and behind its
     guard. ``app_id`` defaults to the one given to ``family.configure``. The functions may be plain or ``async``; plain
-    ones run in a thread."""
+    ones run in a thread. ``past(ref, revision, at)`` is for an app that keeps earlier versions: what ``preview`` would have
+    said at that revision (or at that date; the other one is ""), or None. ``<hoard-compare>`` asks for it."""
     import logging
     from starlette.responses import FileResponse, JSONResponse, Response
     if not app_id:
@@ -1140,7 +1193,7 @@ def install_fastapi(app: Any, app_id: str = "", *, things: Callable[[Query], Any
         app_id = str(family.status().get("app") or "")
     if not app_id:
         raise ValueError("install_fastapi(app, app_id, ...): the app id is required")
-    provider = Provider(app_id, things, preview, material, manifest)
+    provider = Provider(app_id, things, preview, material, manifest, past)
     log = logging.getLogger("hoard_link.fam_materials")
     headers = {"Cache-Control": "no-store"}
 
@@ -1158,7 +1211,8 @@ def install_fastapi(app: Any, app_id: str = "", *, things: Callable[[Query], Any
         return JSONResponse(body, status_code=status, headers=headers)
 
     async def preview_route(request: Any) -> Any:
-        status, body = await provider.preview(request.query_params.get("uri") or "")
+        q = request.query_params
+        status, body = await provider.preview(q.get("uri") or "", q.get("revision") or "", q.get("at") or "", q.get("full") == "1")
         return JSONResponse(body, status_code=status, headers=headers)
 
     async def asset_route(request: Any) -> Any:

@@ -178,9 +178,8 @@ BRIDGE_JS = r"""// App Dock page bridge. Served after the copilot launcher, with
       .note:empty{display:none}
       .ring{position:absolute;left:-13px;top:-13px;width:26px;height:26px;border:2px solid var(--actor-color);border-radius:50%;opacity:0;box-sizing:border-box}
       .highlight .ring{opacity:.75;transform:scale(1.2)}
-      .thinking .arrow{animation:thinking 1.5s ease-in-out infinite}
-      @keyframes thinking{50%{opacity:.45}}
-      @media(prefers-reduced-motion:reduce){.cursor.fading{transition:none}.thinking .arrow{animation:none}}
+      .thinking .arrow{opacity:.6}
+      @media(prefers-reduced-motion:reduce){.cursor.fading{transition:none}}
     `;
     try {
       const sheet = new CSSStyleSheet();

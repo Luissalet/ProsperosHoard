@@ -948,7 +948,8 @@ const without = (b) => Object.fromEntries(Object.entries(b).filter(([k]) => k !=
 
 /** «8 frases más cortas, fuera el segundo párrafo»: the heaviest clauses, at most `most`. */
 function inOneLine(clauses, most = 3) {
-  const list = clauses.map((c, i) => [c, i]).sort((x, y) => y[0].weight - x[0].weight || x[1] - y[1]).slice(0, most).map((x) => x[0]);
+  const top = clauses.map((c, i) => [c, i]).sort((x, y) => y[0].weight - x[0].weight || x[1] - y[1]).slice(0, most).map((x) => x[0]);
+  const list = []; for (const c of top) if (!list.includes(c)) list.push(c, ...top.filter((d) => d !== c && d.from !== undefined && d.from === c.from));       // what is of one part goes together
   return each((l) => { const s = list.map((c) => c[l]).join(', '); return s ? s[0].toUpperCase() + s.slice(1) : s; });
 }
 
@@ -962,12 +963,15 @@ export function compare(a, b, { names = {} } = {}) {
   const X = asView(a, b); const Y = asView(b, a); const [ba, bb] = [X.blocks || [], Y.blocks || []]; const used = new Set(); const parts = []; const changes = [];
   const pairs = bb.map((y, j) => { const kind = KIND[y.as] || 'json'; let i = ba.findIndex((x, n) => !used.has(n) && (KIND[x.as] || 'json') === kind && (x.name || '') === (y.name || '')); if (i < 0) i = ba.findIndex((x, n) => !used.has(n) && ['image', 'gallery'].includes(x.as) && ['image', 'gallery'].includes(y.as)); if (i >= 0) used.add(i); return [i, j]; });
   ba.forEach((_, i) => { if (!used.has(i)) pairs.push([i, -1]); });
-  const clauses = [];
+  const clauses = []; const paper = pairs.find(([i, j]) => i >= 0 && j >= 0 && ba[i].sheets && bb[j].sheets && !ba[i].lost && !bb[j].lost); const echoes = []; let sheet = -1;
+  // the text that an app takes out of a document says the same as its pages: it would tell every change twice
+  const echo = ([i, j]) => Boolean(paper) && i >= 0 && j >= 0 && bb[j].as === 'text' && !bb[j].sheets && [[ba[i], ba[paper[0]]], [bb[j], bb[paper[1]]]].every(([s, whole]) => within(s.text, whole.sheets.text));
   if (X.title && Y.title && both(X.title) !== both(Y.title)) { const c = { op: 'change', how: 'title', path: 'title', label: say('Título', 'Title'), before: both(X.title), after: both(Y.title), parts: pieces(both(X.title), both(Y.title)), part: -1 }; changes.push(c); clauses.push({ weight: 7.6, es: `se llama ahora «${cut(Y.title, 40)}»`, en: `now called “${cut(Y.title, 40)}”` }); }
   for (const [i, j] of pairs) {
+    if (echo([i, j])) { echoes.push({ at: parts.length, a: i, b: j }); continue; } if (paper && j === paper[1]) sheet = parts.length;
     let [x, y] = [i < 0 ? null : ba[i], j < 0 ? null : bb[j]]; if (x && y && x.as !== y.as && [x.as, y.as].includes('gallery')) { x = x.as === 'image' ? { as: 'gallery', images: [x], total: 1 } : x; y = y.as === 'image' ? { as: 'gallery', images: [y], total: 1 } : y; }
     const r = compareBlocks(x, y, String(Y.type || X.type || '').startsWith('deck')); const n = parts.length; r.changes.forEach((c) => { c.part = n; changes.push(c); }); const main = parts.length === 0 || r.kind !== 'facts';
-    clauses.push(...r.clauses.map((c) => ({ ...c, ...(c.lone && pairs.length > 1 ? { es: c.lone[0] + c.es, en: c.lone[1] + c.en } : {}), weight: main ? c.weight - n * 0.01 : c.weight * 0.6 })));
+    clauses.push(...r.clauses.map((c) => ({ ...c, ...(c.lone && pairs.length > 1 ? { es: c.lone[0] + c.es, en: c.lone[1] + c.en } : {}), from: n, weight: main ? c.weight - n * 0.01 : c.weight * (paper ? 1.4 : 0.6) })));
     parts.push({ as: r.kind, a: i, b: j, same: !r.changes.length && !r.unknown, unknown: Boolean(r.unknown), ...(r.partial ? { partial: true } : {}), count: r.changes.length, summary: inOneLine(r.clauses), measures: r.measures, plan: r.plan });
   }
   changes.forEach((c, k) => { c.id = 'c' + (k + 1); });
@@ -975,9 +979,11 @@ export function compare(a, b, { names = {} } = {}) {
   const unknown = parts.some((p) => p.unknown); let summary = inOneLine(clauses);
   if (!changes.length) summary = unknown ? say('No sé comparar esto por dentro', 'I cannot compare the inside of this') : isBlankChange(ba, bb) ? say('Solo cambian los espacios', 'Only the spacing changes') : say('Sin cambios', 'No changes');
   const result = { v: VERSION, type: String(Y.type || X.type || (parts[0] || {}).as || '').split('/')[0], same: !changes.length && !unknown, unknown, summary, counts, changes, parts, measures: (parts[0] || {}).measures || {} };
-  Object.defineProperty(result, 'input', { value: { a, b, X, Y }, enumerable: false });
+  Object.defineProperty(result, 'input', { value: { a, b, X, Y, echoes, sheet }, enumerable: false });
   return result;
 }
+/** Whether nearly every word of a text is also in a longer one. */
+function within(text, whole) { const mine = fold(text).match(WORDS) || []; const all = new Set(fold(whole).match(WORDS) || []); return mine.length > 0 && mine.filter((word) => all.has(word)).length >= mine.length * 0.9; }
 const isBlankChange = (x, y) => x.some((b, i) => y[i] && (b.text ?? '') !== (y[i].text ?? ''));
 
 const HIDDEN = new Set(['ga', 'gb', 'rows', 'kept', 'items', 'keys', 'edited', 'size', 'boxes']);
@@ -992,8 +998,10 @@ export function plain(result, { limit = 0 } = {}) {
 export function merge(a, b, keep = 'all', result = null) {
   const r = result || compare(a, b); const ids = new Set(keep === 'all' ? r.changes.map((c) => c.id) : keep); const { X, Y } = r.input || { X: asView(a, b), Y: asView(b, a) };
   const all = r.changes.every((c) => ids.has(c.id)); if (all) return b; if (!r.changes.some((c) => ids.has(c.id))) return a;
-  const blocks = [];
+  const blocks = []; const later = Boolean(r.input) && r.changes.some((c) => c.part === r.input.sheet && ids.has(c.id));
+  const echoed = (n) => { for (const e of (r.input && r.input.echoes) || []) if (e.at === n) blocks.push(later ? Y.blocks[e.b] : X.blocks[e.a]); };
   r.parts.forEach((p, n) => {
+    echoed(n);
     const x = p.a < 0 ? null : X.blocks[p.a]; const y = p.b < 0 ? null : Y.blocks[p.b]; const mine = r.changes.filter((c) => c.part === n); const some = mine.some((c) => ids.has(c.id));
     if (!x || !y) { const chosen = some ? y : x; if (chosen) blocks.push(chosen); return; }
     if (p.as === 'text') blocks.push({ ...y, text: mergeText(String(x.text ?? ''), String(y.text ?? ''), { ...p.plan, changes: mine }, ids) });
@@ -1004,6 +1012,7 @@ export function merge(a, b, keep = 'all', result = null) {
     else if (p.as === 'facts' || p.as === 'colors') { const by = new Map(mine.map((c) => [c.path, c])); const was = factsOf(x); const items = (y.items || []).filter((f) => { const c = by.get(both(f.label ?? f.name)); return !(c && c.op === 'add' && !ids.has(c.id)); }).map((f) => { const c = by.get(both(f.label ?? f.name)); return c && c.op === 'change' && !ids.has(c.id) ? was[c.path] : f; }); for (const c of mine) if (c.op === 'remove' && !ids.has(c.id)) items.push(was[c.path]); blocks.push({ ...y, items }); }
     else blocks.push(some ? y : x);
   });
+  echoed(r.parts.length);
   if (Y.bare === 'text' && X.bare === 'text') return blocks[0].text; if (Y.bare === 'value' || X.bare === 'value') return blocks[0].value; if (Y.bare === 'block') return blocks[0];
   if (Y.bare === 'table') { const { as, ...rest } = blocks[0]; void as; return rest; } if (Y.bare === 'records' || X.bare === 'records') { const t = blocks[0]; return t.rows.map((row) => Object.fromEntries(t.columns.map((c, k) => [c, row[k]]))); }
   const title = r.changes.find((c) => c.how === 'title'); return { ...Y, title: title && !ids.has(title.id) ? X.title : Y.title, blocks };

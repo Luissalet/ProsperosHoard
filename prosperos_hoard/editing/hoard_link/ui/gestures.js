@@ -40,7 +40,7 @@ const moving = import(new URL('motion.js', import.meta.url).href).then((m) => { 
 
 const TEXT = {
   es: {
-    look: 'Vistazo', opening: (n) => (n ? `Abriendo «${n}»` : 'Abriendo'), close: 'Cerrar', previous: 'Anterior', next: 'Siguiente', ask: 'Preguntar a Faustus', open: 'Abrir', openIn: (a) => `Abrir en ${a}`,
+    look: 'Vistazo', opening: (n) => (n ? `Abriendo «${n}»` : 'Abriendo'), close: 'Cerrar', previous: 'Anterior', next: 'Siguiente', ask: 'Preguntar a Faustus', open: 'Abrir', openIn: (a) => `Abrir en ${a}`, onlyThere: 'Solo se abre en su ordenador: no está abierto al móvil',
     convert: 'Convertir en', add: 'Añadir a', tray: 'Bandeja', toTray: 'Dejar en la bandeja', tonight: 'Que lo haga esta noche', hear: 'Escuchar luego', heard: (n) => `En la lista para escuchar: ${n}`, tonightQ: (q) => `Esta noche: ${q}`,
     askQ: (q) => `Preguntar a Faustus: ${q}`, copy: 'Copiar la dirección', save: (f) => `Guardar como ${f}`, actions: 'Hacer', goto: 'Ir a', found: 'Encontrado', recent: 'Lo último',
     placeholder: 'Convertir, mover, preguntar…', placeholderAll: 'Buscar o hacer', things: (n) => `${n} cosas`, none: 'Nada con esas palabras', space: 'Espacio', enter: 'Intro',
@@ -53,7 +53,7 @@ const TEXT = {
     backTo: (a) => `Volver a ${a}`, backSearch: (a) => (a ? `Volver a la búsqueda «${a}»` : 'Volver a la búsqueda'), backTitle: (a) => `Volver a «${a}»`, backHide: 'No volver', desk: 'la Mesa',
   },
   en: {
-    look: 'Quick look', opening: (n) => (n ? `Opening “${n}”` : 'Opening'), close: 'Close', previous: 'Previous', next: 'Next', ask: 'Ask Faustus', open: 'Open', openIn: (a) => `Open in ${a}`,
+    look: 'Quick look', opening: (n) => (n ? `Opening “${n}”` : 'Opening'), close: 'Close', previous: 'Previous', next: 'Next', ask: 'Ask Faustus', open: 'Open', openIn: (a) => `Open in ${a}`, onlyThere: 'It only opens on its own computer, which is not open to the phone',
     convert: 'Turn into', add: 'Add to', tray: 'Tray', toTray: 'Leave in the tray', tonight: 'Have it done tonight', hear: 'Listen later', heard: (n) => `In the list to listen to: ${n}`, tonightQ: (q) => `Tonight: ${q}`,
     askQ: (q) => `Ask Faustus: ${q}`, copy: 'Copy the address', save: (f) => `Save as ${f}`, actions: 'Do', goto: 'Go to', found: 'Found', recent: 'Latest',
     placeholder: 'Turn into, move, ask…', placeholderAll: 'Search or do', things: (n) => `${n} things`, none: 'Nothing with those words', space: 'Space', enter: 'Enter',
@@ -69,7 +69,7 @@ const TEXT = {
 const TYPES = {
   text: ['Texto', 'Text'], quote: ['Cita', 'Quote'], document: ['Documento', 'Document'], deck: ['Presentación', 'Presentation'], table: ['Tabla', 'Table'], image: ['Imagen', 'Image'],
   audio: ['Audio', 'Audio'], video: ['Vídeo', 'Video'], voice: ['Voz', 'Voice'], mesh: ['Pieza 3D', '3D model'], print: ['Impresión', 'Print job'], page: ['Página', 'Page'], link: ['Enlace', 'Link'],
-  code: ['Código', 'Code'], design: ['Diseño', 'Design'], style: ['Estilo', 'Style'], character: ['Personaje', 'Character'], place: ['Lugar', 'Place'], task: ['Tarea', 'Task'],
+  code: ['Código', 'Code'], design: ['Diseño', 'Design'], miniapp: ['Miniapp', 'Mini app'], style: ['Estilo', 'Style'], character: ['Personaje', 'Character'], place: ['Lugar', 'Place'], task: ['Tarea', 'Task'],
   deadline: ['Plazo', 'Deadline'], contact: ['Persona', 'Contact'], expense: ['Gasto', 'Expense'], product: ['Producto', 'Product'], item: ['Objeto', 'Item'], recipe: ['Receta', 'Recipe'],
   game: ['Juego', 'Game'], card: ['Tarjeta', 'Card'], model: ['Modelo', 'Model'], data: ['Datos', 'Data'],
 };
@@ -78,7 +78,7 @@ const ALSO = {
   text: 'escrito nota parrafo markdown write', document: 'pdf word docx papel informe carta report paper', deck: 'diapositivas powerpoint pptx slides charla', table: 'hoja excel csv datos spreadsheet cifras',
   image: 'foto dibujo ilustracion picture photo render retrato', audio: 'sonido grabacion mp3 leer voz alta escuchar podcast sound read aloud', video: 'pelicula clip mp4 movie animacion', voice: 'hablar locutor narrator',
   mesh: 'modelo figura pieza stl 3d malla escultura imprimir print figure', print: 'imprimir laminar gcode slice impresora printer', page: 'web articulo article', link: 'url web marcador bookmark',
-  code: 'programa script', design: 'pantalla interfaz mockup ui', style: 'paleta colores palette', character: 'protagonista hero persona', place: 'mapa map sitio', task: 'tareas pendiente todo hacer',
+  code: 'programa script', design: 'pantalla interfaz mockup ui', miniapp: 'app aplicacion herramienta contador tool counter', style: 'paleta colores palette', character: 'protagonista hero persona', place: 'mapa map sitio', task: 'tareas pendiente todo hacer',
   deadline: 'plazos fecha calendario cita calendar date vencimiento', contact: 'contacto persona gente people', expense: 'factura recibo gasto pago invoice bill', product: 'envio pedido compra order parcel',
   item: 'cosa casa inventario stock', recipe: 'cocina comida cook', game: 'partida combate play', card: 'estudiar flashcard repaso study', model: 'ia entrenar training', data: 'json zip',
 };
@@ -125,7 +125,7 @@ const ICONS = {
   text: 'M3 3.5h10M3 6.5h10M3 9.5h10M3 12.5h6', document: 'M4 2h5.5L12 4.5V14H4zM9.5 2v2.5H12M6 8h4M6 10.5h4', audio: 'M2 8h1.5M5 5v6M7.5 3v10M10 5.5v5M12.5 7v2M14 8h.1',
   mesh: 'M8 1.8 13.5 5v6L8 14.2 2.5 11V5zM2.5 5 8 8.2 13.5 5M8 8.2v6', table: 'M2.5 3h11v10h-11zM2.5 6.3h11M2.5 9.6h11M6.5 3v10', image: 'M2.5 3h11v10h-11zM2.8 11.5 6.2 8l2.3 2.3L10.3 8.5l3 3M10.5 5.7h.1',
   video: 'M2.5 3.5h11v9h-11zM6.8 6v4l3.2-2z', link: 'M6.8 9.2a2.6 2.6 0 0 0 3.7 0l2-2a2.6 2.6 0 0 0-3.7-3.7l-.8.8M9.2 6.8a2.6 2.6 0 0 0-3.7 0l-2 2a2.6 2.6 0 0 0 3.7 3.7l.8-.8',
-  deck: 'M2 3h12v7.5H2zM8 10.5V13M5.5 13.5h5', task: 'M2.5 4.5 3.7 5.7 6 3.3M2.5 11l1.2 1.2L6 9.8M8.5 4.5h5M8.5 11h5', design: 'M2 2.5h5v3.5H2zM9 10h5v3.5H9zM4.5 6v5.8H9M11.5 10V4.2H7',
+  deck: 'M2 3h12v7.5H2zM8 10.5V13M5.5 13.5h5', task: 'M2.5 4.5 3.7 5.7 6 3.3M2.5 11l1.2 1.2L6 9.8M8.5 4.5h5M8.5 11h5', design: 'M2 2.5h5v3.5H2zM9 10h5v3.5H9zM4.5 6v5.8H9M11.5 10V4.2H7', miniapp: 'M2.5 2.5h11v11h-11zM2.5 5.5h11M5 8.5h2.5M5 11h2.5M10 8.5h1.5V11H10z',
   product: 'M2 5l6-3 6 3v6l-6 3-6-3zM2 5l6 3 6-3M8 8v6M5 3.5l6 3', deadline: 'M2.5 3.5h11v10h-11zM2.5 6.5h11M5.5 2v2.5M10.5 2v2.5M8 8.5v2l1.5 1', print: 'M2.5 13.5h11M4 11h8M5 8.5h6M8 2v3.5M6.5 5.5h3L8 7z',
   chart: 'M2.5 2.5v11h11M5.5 11V8M8.5 11V5M11.5 11V6.5', person: 'M8 2.5a2.7 2.7 0 1 0 0 5.4 2.7 2.7 0 0 0 0-5.4M2.8 13.5c.4-2.7 2.4-4.2 5.2-4.2s4.8 1.5 5.2 4.2', place: 'M8 14s4.5-4.2 4.5-7.5a4.5 4.5 0 0 0-9 0C3.5 9.8 8 14 8 14zM8 5v3',
   code: 'M5.5 4.5 2 8l3.5 3.5M10.5 4.5 14 8l-3.5 3.5', note: 'M10.5 2.5l3 3-7.5 7.5H3v-3z', search: 'M7 2.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9M10.3 10.3l3.2 3.2', x: 'M4 4l8 8M12 4l-8 8', next: 'M6 3.5 10.5 8 6 12.5', previous: 'M10 3.5 5.5 8 10 12.5',
@@ -293,9 +293,9 @@ dialog.capa>.h-suelto:focus{outline:none}
 .pal-l .h-fila[data-peligro] b{color:var(--hoard-peligro-tinta)}
 .pal-l .nada{padding:10px 8px;color:var(--hoard-tinta-3)}
 .pide{padding:12px 14px 14px;border-top:1px solid var(--hoard-linea);display:flex;flex-direction:column;gap:8px}
-.avisos{position:fixed;z-index:85;left:50%;transform:translateX(-50%);bottom:calc(18px + var(--sube,0px));display:flex;flex-direction:column;gap:6px;align-items:center;width:max-content;max-width:calc(100vw - 24px)}
+.avisos{position:fixed;z-index:85;left:50%;transform:translateX(-50%);bottom:calc(18px + max(0px,var(--hoard-notice-bottom,var(--hoard-tray-bottom,0px))) + var(--sube,0px));display:flex;flex-direction:column;gap:6px;align-items:center;width:max-content;max-width:calc(100vw - 24px)}
 .h-toast{max-width:min(640px,calc(100vw - 24px));color:var(--hoard-tinta)}.h-toast .reloj{font-size:var(--hoard-f0);min-width:26px;text-align:right}.h-toast .reloj:empty{display:none}
-.h-toast .h-prog{width:96px;flex:none}.h-toast .corta{max-width:380px}.h-toast[role=alert] .corta{white-space:normal;max-width:460px;padding:5px 0}
+.h-toast .h-prog{width:96px;flex:none}.h-toast .corta{max-width:380px}.h-toast[role=alert] .corta,.h-toast .entera{white-space:normal;max-width:min(56ch,460px);line-height:1.4;padding:5px 0}.h-toast .entera small{display:block;color:var(--hoard-tinta-2);white-space:pre-wrap;overflow-wrap:anywhere;max-height:9em;overflow:auto}
 .avisos.dentro{bottom:3px}.avisos.dentro>.h-toast:not(:last-child){display:none}
 .bandeja{position:fixed;z-index:70;left:50%;bottom:var(--hoard-tray-bottom,0px);transform:translateX(-50%);max-width:calc(100vw - 16px);color:var(--hoard-tinta);display:flex;align-items:stretch;border-radius:9px 9px 0 0;overflow:hidden}
 .bandeja .asa{display:flex;align-items:center;gap:7px;height:24px;padding:0 10px;border:0;background:none;color:var(--hoard-tinta-2);font:500 var(--hoard-f0)/1 var(--hoard-sans);cursor:pointer}
@@ -683,11 +683,11 @@ async function readMesh(buffer, format) {
   const glb = buffer.byteLength > 12 && view.getUint32(0, true) === 0x46546c67;
   const parts = [];
   const flat = (pos, color) => {
-    const out = new Float32Array((pos.length / 3) * 11);
-    for (let i = 0; i < pos.length; i += 9) {
+    const out = new Float32Array((pos.length / 3) * 11); const [red, green, blue] = color;
+    for (let i = 0, o = 0; i < pos.length; i += 9) {
       const ax = pos[i + 3] - pos[i], ay = pos[i + 4] - pos[i + 1], az = pos[i + 5] - pos[i + 2], bx = pos[i + 6] - pos[i], by = pos[i + 7] - pos[i + 1], bz = pos[i + 8] - pos[i + 2];
       let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx; const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
-      for (let k = 0; k < 3; k += 1) out.set([pos[i + k * 3], pos[i + k * 3 + 1], pos[i + k * 3 + 2], nx, ny, nz, ...color, 0, 0], ((i / 3) + k) * 11);
+      for (let k = 0; k < 9; k += 3, o += 11) { out[o] = pos[i + k]; out[o + 1] = pos[i + k + 1]; out[o + 2] = pos[i + k + 2]; out[o + 3] = nx; out[o + 4] = ny; out[o + 5] = nz; out[o + 6] = red; out[o + 7] = green; out[o + 8] = blue; }
     }
     return out;
   };
@@ -1106,18 +1106,19 @@ function windowed(className, label, { onclose, aside = false } = {}) {
 }
 
 /** toast('Hecho', {actions: [{title, run}], progress: 0..1 | {n, v, to}, since, ms: 0}) → {update, close}. `progress` says what is
- *  known: of `n` steps, `v` done and `to` the end of the one being done (0 to 1). `since` shows how long it has been. */
-export function toast(text, { actions = [], progress = null, since = 0, ms = 5200, bad = false, iconName = null, from = null, fold = null } = {}) {
+ *  known: of `n` steps, `v` done and `to` the end of the one being done (0 to 1). `since` shows how long it has been. `detail` is a
+ *  second line; `whole`: a sentence to read, on as many lines as it takes. */
+export function toast(text, { actions = [], progress = null, since = 0, ms = 5200, bad = false, iconName = null, from = null, fold = null, detail = '', whole = false } = {}) {
   layer();
   const node = el('div.h-toast.h-suelto', bad ? { role: 'alert' } : null); let timer = 0; let tick = 0; let resting = 0; let gone = false;
   const bar = el('div.h-prog', { role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100' }); const time = el('small.t3.reloj');
   const clockwork = () => { clearTimeout(tick); if (gone || !since) return; const s = (Date.now() - since) / 1000; time.textContent = s < 3 ? '' : s < 60 ? `${Math.floor(s)} s` : clock(s); tick = setTimeout(clockwork, doc.hidden ? 5000 : 1000 - ((Date.now() - since) % 1000)); };
   const handle = {
     node, bar, time,
-    update({ text: words = text, actions: list = [], progress: value = null, since: began = since, ms: wait = 5200, bad: wrong = false }) {
+    update({ text: words = text, actions: list = [], progress: value = null, since: began = since, ms: wait = 5200, bad: wrong = false, detail: more = '' }) {
       text = words; since = value !== null ? began : 0; if (wrong) node.setAttribute('role', 'alert'); else node.removeAttribute('role'); if (value === null && handle.folded) handle.unfold();
       if (value !== null) { const { n = 1, v = 0, to = 0 } = typeof value === 'object' ? value : { v: value }; bar.toggleAttribute('data-pasos', n > 1); bar.style.cssText = `--n:${n};--v:${v.toFixed(3)};--hasta:${to.toFixed(3)}`; bar.setAttribute('aria-valuenow', String(Math.round(v * 100))); }
-      node.replaceChildren(...[iconName ? icon(iconName) : null, el('span.corta', { title: words, ...(wrong ? { style: 'color:var(--hoard-peligro-tinta)' } : {}) }, words), value !== null ? bar : null, value !== null && since ? time : null,
+      node.replaceChildren(...[iconName ? icon(iconName) : null, el('span.corta' + (whole || more ? '.entera' : ''), { title: more ? null : words, ...(wrong ? { style: 'color:var(--hoard-peligro-tinta)' } : {}) }, words, more ? el('small', null, more) : null), value !== null ? bar : null, value !== null && since ? time : null,
         ...list.map((a) => el('button.h-btn' + (a.quiet ? '.h-btn-0' : '') + '.h-btn-s', { type: 'button', onclick: () => { if (a.stay !== true) handle.close(); a.run(); } }, both(a.title))),
         el('button.h-btn.h-btn-0.h-btn-i.h-btn-s', { type: 'button', 'aria-label': value !== null && fold ? t('fold') : t('close'), title: value !== null && fold ? t('fold') : null, style: 'width:24px', onclick: () => (value !== null && fold ? handle.fold() : handle.close()) }, icon(value !== null && fold ? 'down' : 'x'))].filter(Boolean));
       clearTimeout(timer); if (wait) timer = setTimeout(handle.close, wait); clockwork();
@@ -1128,7 +1129,7 @@ export function toast(text, { actions = [], progress = null, since = 0, ms = 520
     unfold() { if (gone || !handle.folded) return; handle.folded = false; fold(handle); toasts.append(node); rise(node); },
     close() { if (gone) return; gone = true; clearTimeout(timer); clearTimeout(tick); clearTimeout(resting); if (handle.folded) { handle.folded = false; fold(handle); node.remove(); } else away(node); },
   };
-  handle.update({ text, actions, progress, since, ms, bad });
+  handle.update({ text, actions, progress, since, ms, bad, detail });
   toasts.append(node); rise(node, from);
   const shown2 = [...toasts.children].filter((n) => !n.dataset.va); while (shown2.length > 4) shown2.shift().remove();
   return handle;
@@ -1151,22 +1152,48 @@ const complain = (error) => { if (error?.name !== 'AbortError') toast((error && 
 
 // ------------------------------------------------------------------------------------------------------------ opening, converting, asking
 
+const loops = (host) => /^(localhost|127\.0\.0\.1|\[?::1\]?)$|\.localhost$/.test(host);
+/** This page is seen from another machine: the Hub's by its address, an app's because the Hub opened it from there (away.js names its window). */
+const afar = () => (info.app === 'hub' ? !loops(location.hostname) : /^hoard-/.test(window.name));
+/** Who opens the window: the Hub, on its computer; or this page, on a phone or in a browser that looks at the Hub from another computer. */
+export const openMode = () => (matchMedia('(pointer: coarse)').matches || afar() ? 'page' : 'window');      // a narrow window on the desk still has a desk
+/** This page takes the person to an address the Hub named: on a trip inside the Hub, on a phone here (going back is its own gesture), else in another tab. */
+export function goTo(url, { app = '', name = '', same = false } = {}) {
+  const u = new URL(url, location.href); if (afar() && loops(u.hostname)) u.hostname = location.hostname;
+  if (window.HubAway?.open) window.HubAway.open(u.href, { app, name });
+  else if (window.name === 'hoard-away' && window.parent !== window) window.parent.postMessage({ type: 'hoard-open', url: u.href, app, name }, '*');
+  else { const w = same || matchMedia('(pointer: coarse)').matches ? null : window.open(u.href, '_blank'); if (w) w.opener = null; else location.assign(u.href); }
+}
+/** What the Hub answered to «open»: without a window of its own, this page goes. */
+export const arrive = (got, name = '') => {
+  if (got.offline && got.mode === 'url' && got.app) { try { localStorage.setItem(KEPT_APPS, JSON.stringify({ ...keptApps(), [got.app]: { url: got.url, name: got.name || '' } })); } catch { /* a private window */ } }
+  if (got.url && (!got.opened || got.mode === 'url')) goTo(got.url, { app: got.app, name: name || got.app_name || got.name }); return got;
+};
+const KEPT_APPS = 'hoard.offline.apps';
+const keptApps = () => { try { return JSON.parse(localStorage.getItem(KEPT_APPS)) || {}; } catch { return {}; } };
+/** With no connection to ask the Hub: go to an app that works without one (`x-family.offline`), where this device reached it last. False when it never did. */
+export const openKept = (app) => { const at = keptApps()[app]; if (at) goTo(at.url, { app, name: at.name }); return Boolean(at); };
+/** An address of the Hub's computer, seen from a phone in a page of another machine: the PC is not open to the phone. */
+const nowhere = (got) => !got.opened && got.url && !afar() && loops(new URL(got.url, location.href).hostname) && !loops(location.hostname) && openMode() === 'page';
+const why = (error) => (error?.body?.note ? new Error(both(error.body.note)) : error);
+
 let lastFound = { q: '', uris: [], at: 0 };                             // what the last search gave: opening one of them says it was the good one
-export async function openThing(thing) {
+/** Open a thing in its app, whatever page asks. `outside`: the page that shows it here (hoardGestures.open) is the one that asks. */
+export async function openThing(thing, { outside = false } = {}) {
   const uri = typeof thing === 'string' ? thing : thing?.uri; if (uri && lastFound.uris.includes(uri) && Date.now() - lastFound.at < 120000) ask('/api/find/picked', { method: 'POST', body: { q: lastFound.q, uri } }).catch(() => {});
   thing = asThing(thing); if (!thing) return;
   if (thing.url && !thing.uri) { window.open(thing.url, '_blank', 'noopener'); return; }
   if (!thing.uri) return;
-  if (typeof g.open === 'function' && thing.app === info.app && g.open(thing) !== false) return;
+  if (!outside && typeof g.open === 'function' && thing.app === info.app && g.open(thing) !== false) return;
   let note = null; const late = setTimeout(() => { note = toast(t('opening', thing.title), { iconName: 'open', ms: 0 }); }, 400);      // its app may have to start first
   try {
-    const got = await ask('/api/open', { method: 'POST', body: { uri: thing.uri, start: true, title: thing.title || undefined, origin: here(thing.el), mode: coarse() ? 'page' : undefined } }).catch((error) => { if (error.body && error.body.url) return error.body; throw error; });
-    if (!got.opened && got.url) follow_(got.url);
-  } catch (error) { complain(error); } finally { clearTimeout(late); note?.close(); }
+    const got = await ask('/api/open', { method: 'POST', body: { uri: thing.uri, locator: thing.locator || undefined, start: true, title: thing.title || undefined, origin: here(thing.el), mode: openMode() } }).catch((error) => { if (error.body?.url && error.body.code === 'open_failed') return error.body; throw error; });
+    if (nowhere(got)) throw new Failure(t('onlyThere'), 0, { code: 'only_here' });
+    arrive(got);
+  } catch (error) { if (error?.body?.code === 'only_here') preview(thing); complain(why(error)); } finally { clearTimeout(late); note?.close(); }
 }
-/** No window of the family's to use: another tab, or this same one on a phone, where going back is the browser's own gesture. */
-const follow_ = (url) => { if (coarse()) location.assign(url); else window.open(url, '_blank', 'noopener'); };
-const openApp = (app) => ask(`/api/apps/${q(app)}/open`, { method: 'POST', body: { mode: 'window' } }).catch(complain);
+export const openApp = (app) => ask(`/api/apps/${q(app)}/open`, { method: 'POST', body: { mode: openMode() } }).then((got) => (got.mode === 'url' ? arrive(got) : got),
+  (error) => { if (error?.status || error?.name === 'AbortError' || !openKept(app)) complain(error); });
 
 /** How the Hub is told what to convert: a thing by its address, or what is no app's yet, with its material and where it was. */
 const sourceOf = (thing) => (thing.uri ? { uri: thing.uri } : { ...(thing.path ? { path: thing.path } : thing.url ? { url: thing.url } : { text: thing.text }),
@@ -1207,7 +1234,7 @@ function follow(id, title) {
       if (job.state !== 'done') { failed(new Failure(both(job.error) || both(steps.find((s) => s.state === 'failed')?.error) || t('failed')), name); return; }
       forgetJob(); const result = job.result || {}; const thing = result.uri ? asThing({ uri: result.uri, title: result.title, type: result.type }) : null;
       forget('/things'); forget('preview '); dispatch('hoard-converted', { job, result });
-      note.update({ text: job.title || t('done'), ms: 12000, actions: [thing && { title: t('look'), stay: true, quiet: true, run: () => preview(thing) }, (thing || result.open) && { title: t('open'), run: () => (thing ? openThing(thing) : window.open(info.hub + result.open, '_blank', 'noopener')) }].filter(Boolean) });
+      note.update({ text: job.title || t('done'), ms: 12000, actions: [thing && { title: t('look'), stay: true, quiet: true, run: () => preview(thing) }, (thing || result.open) && { title: t('open'), run: () => (thing ? openThing(thing) : goTo(info.hub + result.open)) }].filter(Boolean) });
       resolve(job);
     };
     look();
@@ -1259,7 +1286,7 @@ export async function listen(things, { style, first, when } = {}) {
   } catch (error) { complain(error); return null; }
 }
 const HEARD = new Set(['text', 'page', 'document', 'audio', 'quote']);
-const canHear = (x, formats = []) => Boolean(x && x.app !== 'boltagon' && (HEARD.has(bare(x.type)) || (!x.uri && (x.text || x.url)) || formats.some((f) => /^(text|page|audio)\//.test(f))));
+const canHear = (x, formats = []) => Boolean(x && !['boltagon', 'cyrano'].includes(x.app) && (HEARD.has(bare(x.type)) || (!x.uri && (x.text || x.url)) || formats.some((f) => /^(text|page|audio)\//.test(f))));
 /** askFaustus(things, 'the question'): Faustus's panel, with those things in front. */
 export function askFaustus(things = [], text = '') {
   const list = (Array.isArray(things) ? things : [things]).map(asThing).filter(Boolean);
@@ -1445,16 +1472,18 @@ export async function begin(p, { things = null, into = p.into, args = null } = {
   const list = things || (p.with ? [asThing(p.with)] : p.loose ? [asThing(p.loose)] : []); const asks = p.asks || [];
   if (p.q && p.key) { ask('/api/can/chose', { method: 'POST', body: { q: p.q, key: p.key } }).catch(() => {}); p = { ...p, q: '' }; }      // the next time it is said, this goes first
   if (p.act === 'convert') { const route = { id: p.id.replace(/^route:/, ''), to: p.gives, to_label: p.gives_label, does: p.does, asks }; take(route, list, into?.uri); return; }
-  if (p.act === 'ask') { askFaustus(list, p.text || both(p.does)); return; }
+  if (p.act === 'ask') { askFaustus(list, both(p.text || p.does)); return; }
   if (p.act === 'shortcut') { shortcut(p.id.replace(/^shortcuts:/, ''), list, p.does); return; }
   if (p.act === 'open') {
-    if (!info.hub && String(p.path || '').startsWith('#')) { location.hash = p.path; return; }
-    const at = await ask('/api/can/start', { method: 'POST', body: { id: 'open', app: p.app, path: p.path || '', ...(p.path ? {} : { uri: list[0]?.uri || p.uri }) } }); if (at.mode === 'url' && at.url) window.open(at.url, '_blank', 'noopener'); return;
+    const spot = p.places?.[list[0]?.uri] || p.path || p.uri || list[0]?.uri || '';                      // where it opens with that one
+    if (!info.hub && spot.startsWith('#')) { location.hash = spot; return; }
+    arrive(await ask('/api/can/start', { method: 'POST', body: { id: 'open', app: p.app, mode: openMode(), ...(spot.startsWith('hoard:') ? { uri: spot } : { path: spot }) } })); return;
   }
   args = args || p.args || null;                                              // what the sentence already said
   if (!args && asks.some((a) => a.required)) { palette({ things: list, form: { to_label: p.does, asks, submit: (more) => begin(p, { things: list, into, args: more }) } }); return; }
   const done = await ask('/api/can/start', { method: 'POST', body: { id: p.id, args: args || {}, ...(list[0]?.uri ? { uri: list[0].uri } : {}), ...(into ? { into: into.uri } : {}) } });
-  if (done.url || done.open) window.open(done.url || done.open, '_blank', 'noopener'); else toast(both(p.does), { iconName: 'ok' });
+  if (done.url || done.open) goTo(done.url || done.open, { app: p.app });
+  else toast(both(done.said || p.does), { iconName: 'ok', actions: done.undo?.path ? [{ title: t('undo'), run: () => ask(done.undo.path, { method: 'POST', body: done.undo.body }).catch(complain) }] : [] });
 }
 const whichOf = (p, list, put) => palette({ title: both(p.does), only: list.map((x) => ({ id: 'which:' + x.uri, title: x.title || x.uri, detail: x.app_name ? shortName(x.app_name) : appName(x.app), after: x.updated ? when(x.updated) : '', icon: x.type || x.kind, run: () => begin(p, put(x)) })) });
 /** A plan as a row of the palette. {things}: it is for those; {group}: it goes under what one gets with it. */
@@ -1510,6 +1539,9 @@ export function palette({ things = null, query = '', form = null, into = null, o
     if (only) return only;
     const said = new Set(plans.map((p) => p.id + (p.into?.uri || '')));
     plans.forEach((p, i) => out.push({ ...planRow(p, { things: on.length && (!p.with || p.guessed || on.some((x) => x.uri === p.with.uri)) ? on : null }), always: true, weight: 62 - i * 3 }));
+    // Two of the same kind are mostly there to be compared: it goes first.
+    const pair = on.length === 2 && on.every((x) => x.uri || x.text) && { id: 'compare', title: t('compare'), detail: on.map((x) => x.title).filter(Boolean).join(', '), icon: 'compare', weight: 9, keywords: 'comparar diferencias cambios antes despues compare diff changes before after', run: () => compareThings(...on) };
+    const sort = (x) => x.type || (x.kind ? `${x.app}/${x.kind}` : ''); const alike = pair && sort(on[0]) && sort(on[0]) === sort(on[1]); if (alike) out.push({ ...pair, group: lang() === 'es' ? 'Con las dos' : 'With both' });
     // Used first in each group; what was never tried behind it, in sight. The first few of each, and the rest at a press.
     for (const g of on.length && goals ? goals : []) {
       const used = g.plans.some((p) => p.used); const list = g.plans.filter((p) => !said.has(p.id + (p.into?.uri || ''))); const cut = text || spread.has(g.id) || list.length <= 5 ? list.length : 4;
@@ -1523,7 +1555,7 @@ export function palette({ things = null, query = '', form = null, into = null, o
     if (on.length) out.push(
       one && (one.uri || one.preview) && { id: 'look', title: t('look'), icon: 'eye', keys: t('space'), keywords: 'ver vista previa mirar preview look view', run: () => preview(one) },
       one && one.uri && !one.page && { id: 'open', title: one.app && one.app !== info.app ? t('openIn', appName(one.app)) : t('open'), icon: 'open', keywords: 'abrir ir open go', run: () => openThing(one) },
-      on.length === 2 && on.every((x) => x.uri || x.text) && { id: 'compare', title: t('compare'), detail: on.map((x) => x.title).filter(Boolean).join(', '), icon: 'compare', weight: 9, keywords: 'comparar diferencias cambios antes despues compare diff changes before after', run: () => compareThings(...on) },
+      !alike && pair,
       one && one.uri && earlier.length > 0 && { id: 'changed', title: t('changedIn'), detail: t('since', when(earlier[0].since)), icon: 'compare', keywords: 'comparar diferencias cambios antes version anterior historia compare diff changes before earlier history', run: () => compareSince(one, earlier[0]) },
       ...(one && (one.uri || one.text) ? held.map(heldThing).filter((x) => (x.uri || x.text) && x.uri !== one.uri).slice(0, 4).map((x) => ({ id: 'compare:' + x.tray, title: t('compareWith', x.title || appName(x.app)), icon: 'compare', keywords: 'comparar diferencias bandeja compare diff tray', quiet: true, run: () => compareThings(x, one) })) : []),
       { id: 'ask', title: t('ask'), icon: 'faustus', keywords: 'preguntar chat ayuda ask help agente', run: () => askFaustus(on, '') },
@@ -1797,7 +1829,7 @@ function forgetWay() { if (way) session.set('left', [...(session.get('left') || 
 /** Back to where this was opened from: its window comes forward; with no window to bring, this page follows. */
 export async function goBack() {
   if (!way) return false; const { id } = way;
-  try { const got = await ask('/api/arrival/back', { method: 'POST', body: { id, mode: coarse() ? 'page' : undefined } }); forgetWay(); if (!got.opened && got.url) location.assign(got.url); return true; } catch (error) { if (error.status === 404) forgetWay(); complain(error); return false; }
+  try { const got = await ask('/api/arrival/back', { method: 'POST', body: { id, mode: openMode() } }); forgetWay(); if (got.url && (!got.opened || got.mode === 'url')) goTo(got.url, { app: got.origin?.app, name: got.origin?.app_name, same: true }); return true; } catch (error) { if (error.status === 404) forgetWay(); complain(error); return false; }
 }
 const later_ = (find, ms = 8000) => new Promise((resolve) => {
   const now = find(); if (now) { resolve(now); return; }
@@ -2012,8 +2044,8 @@ doc.addEventListener('pointerdown', (e) => {
 }, true);
 /** A style of its own for a module that draws in our layer. */
 const dress = (css) => { layer(); const sheets = host.shadowRoot.adoptedStyleSheets; if (!sheets.includes(css)) host.shadowRoot.adoptedStyleSheets = [...sheets, css]; };
-export const kit = { el, icon, ask, moving, lang, both, shade, windowed, reduced, clock, bars, loadMesh, readMesh, Scene, appName, loadNames, mark, openThing, here, convert, layer, dress, above, actionRows, openApp, follow: (id, title) => remember(id, title), canListen, info: () => info, hub: () => info.hub };
-const api = { version: VERSION, page: pageThing, preview, palette, tray, talk: (options) => voice().then((v) => v.talk(options)), handsFree: (on) => voice().then((v) => v.handsFree(on)), dictate, canDictate: canListen, convert, begin, ask: askFaustus, tonight, listen, provide, toast, paint, ratio, compare: compareWindow, selected, openThing, here, goBack, dragData, previewOf, ready, info: () => ({ ...info }), close: () => [...windows].reverse().forEach((w) => w.close()) };
+export const kit = { el, icon, ask, moving, lang, both, shade, windowed, reduced, clock, bars, loadMesh, readMesh, Scene, appName, loadNames, mark, openThing, here, convert, layer, dress, above, actionRows, openApp, goTo, follow: (id, title) => remember(id, title), canListen, info: () => info, hub: () => info.hub };
+const api = { version: VERSION, page: pageThing, preview, palette, tray, talk: (options) => voice().then((v) => v.talk(options)), handsFree: (on) => voice().then((v) => v.handsFree(on)), dictate, canDictate: canListen, convert, begin, ask: askFaustus, tonight, listen, provide, toast, paint, ratio, compare: compareWindow, selected, openThing, openApp, openKept, openMode, arrive, goTo, here, goBack, dragData, previewOf, ready, info: () => ({ ...info }), close: () => [...windows].reverse().forEach((w) => w.close()) };
 for (const [key, value] of Object.entries(api)) if (!(key in g)) g[key] = value;
 export { el, icon, windowed, ask, both, lang, appName, toneOf, when, typeName, markdown, loadNames };      // for the other modules of the family (embed.js)
 /** «This is wrong»: faults-watch.js listens to F8 and loads faults.js. */

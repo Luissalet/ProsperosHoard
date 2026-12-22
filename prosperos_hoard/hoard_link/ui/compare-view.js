@@ -34,6 +34,7 @@ sheet.replaceSync(`
 .cb{display:flex;align-items:center;gap:8px;padding:8px 12px;min-height:44px;flex:none;border-bottom:1px solid var(--hoard-linea);flex-wrap:wrap}
 .cb .res{flex:1 1 220px;min-width:0;font-weight:500;line-height:19px}.cb .h-seg{flex:none}
 .cu{flex:1;min-height:0;position:relative}
+:host([data-alto]) .cu{display:flex;flex-direction:column}:host([data-alto]) .cu>*{flex:none}:host([data-alto]) .cu>.escena{flex:1 1 0;min-height:min-content}
 :host([data-alto]) .cu{overflow:auto;scrollbar-width:thin;scrollbar-color:var(--hoard-tecla-alta) transparent;overscroll-behavior:contain}
 .pi{display:flex;align-items:center;gap:6px;min-height:40px;padding:4px 8px;flex:none;border-top:1px solid var(--hoard-linea);background:var(--hoard-alza);position:sticky;bottom:0;z-index:3}
 .pi .que{flex:1;min-width:0;padding-left:6px;color:var(--hoard-tinta-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pi .cuantos{color:var(--hoard-tinta-3);white-space:nowrap;min-width:46px;text-align:center}
@@ -43,7 +44,7 @@ del+ins{margin-left:3px}
 [data-c]{cursor:pointer;scroll-margin:96px}
 .aqui{outline:2px solid var(--hoard-acento);outline-offset:2px;border-radius:2px}
 .tx .aqui,.dos .aqui{outline:none;background:var(--hoard-elegido);box-decoration-break:clone;-webkit-box-decoration-break:clone}.aqui ins{background:color-mix(in srgb,var(--hoard-acento) 34%,transparent)}.aqui del{background:var(--hoard-peligro-velo)}
-.tb .aqui{outline-offset:-2px}.tb td.aqui:is(.entra,.fuera){outline:none}.cd .aqui{outline-offset:0}
+.tb .aqui,.dice.aqui{outline-offset:-2px}.tb td.aqui:is(.entra,.fuera){outline:none}.cd .aqui{outline-offset:0}
 .no ins,ins.no{background:none;box-shadow:none;color:var(--hoard-tinta-3);text-decoration:line-through}.no del,del.no{color:inherit;text-decoration:none}
 .tx{max-width:700px;margin:0 auto;padding:22px 24px 40px;font:400 15.5px/26px var(--hoard-serif);text-wrap:pretty}.tx.pl{font:400 14px/22px var(--hoard-sans)}
 .tx p,.dos>div{margin:0 0 14px;white-space:pre-wrap;overflow-wrap:break-word;content-visibility:auto;contain-intrinsic-size:auto 78px}
@@ -111,14 +112,16 @@ export const loaders = {
 };
 /** kind → async (x, y) => y with what comes of measuring one against the other (`against`), when both were read. */
 export const pairers = {};
+/** kind → (x, y) => null or a paint(ctx) for the two as they are, while a measuring that takes seconds goes on. */
+export const peeks = {};
 /** Kinds whose reading and painting live in their own file, loaded the first time one is compared. */
 const APART = { mesh: 'compare-solid.js', gallery: 'compare-slides.js', audio: 'compare-wave.js', document: 'compare-pages.js', video: 'compare-film.js' };
-async function withFiles(X, Y) {
+async function withFiles(X, Y, peek) {
   const kinds = new Set((X.blocks || []).map((b) => b.as).filter((as) => (Y.blocks || []).some((b) => b.as === as || (GROUP.has(as) && GROUP.has(b.as)))));
   if ([...X.blocks || [], ...Y.blocks || []].some((b) => b.as === 'gallery') && kinds.has('image')) kinds.add('gallery'); if (kinds.has('gallery')) kinds.add('image');
-  await Promise.all([...kinds].filter((as) => APART[as] && !painters[as]).map((as) => import(new URL(APART[as], import.meta.url).href).then((m) => m.install?.({ loaders, pairers, painters, sheets, foldRuns }), () => {})));
+  await Promise.all([...kinds].filter((as) => APART[as] && !painters[as]).map((as) => import(new URL(APART[as], import.meta.url).href).then((m) => m.install?.({ loaders, pairers, peeks, painters, sheets, foldRuns }), () => {})));
   const [P, Q] = await Promise.all([X, Y].map(async (view) => ({ ...view, blocks: await Promise.all((view.blocks || []).map((b) => (loaders[b.as] && kinds.has(b.as) ? loaders[b.as](b).catch(() => b) : b))) })));
-  for (const as of kinds) if (pairers[as]) { const mine = P.blocks.filter((b) => b.as === as); let n = 0; for (let j = 0; j < Q.blocks.length; j += 1) if (Q.blocks[j].as === as && mine[n]) { const x = mine[n]; n += 1; Q.blocks[j] = await pairers[as](x, Q.blocks[j]).catch(() => Q.blocks[j]); } }
+  for (const as of kinds) if (pairers[as]) { const mine = P.blocks.filter((b) => b.as === as); let n = 0; for (let j = 0; j < Q.blocks.length; j += 1) if (Q.blocks[j].as === as && mine[n]) { const x = mine[n]; n += 1; const first = peeks[as]?.(x, Q.blocks[j]); if (first) peek(first); Q.blocks[j] = await pairers[as](x, Q.blocks[j]).catch(() => Q.blocks[j]); } }
   return [P, Q];
 }
 const GROUP = new Set(['image', 'gallery']);
@@ -340,17 +343,18 @@ export class CompareView {
   tell(name, detail) { this.host.dispatchEvent(new CustomEvent(name, { bubbles: true, composed: true, detail })); }
 
   async show(before, after) {
-    const turn = ++this.turn; await styled; if (turn !== this.turn) return; const { host } = this;
+    const turn = ++this.turn; await styled; if (turn !== this.turn) return; const { host } = this; this.inside?.stop?.(); this.inside = null;
     if (!this.raiz) { this.raiz = shade(host); host.shadowRoot.adoptedStyleSheets = [...host.shadowRoot.adoptedStyleSheets, ...sheets]; this.raiz.style.display = 'block'; this.raiz.style.height = '100%'; }
     host.toggleAttribute('data-alto', Boolean(host.style.height || host.style.flex || host.hasAttribute('fill')));
-    this.bar = el('div.cb', { hidden: true }); this.body = el('div.cu', null, el('div.espera', null, el('span.h-carga', null, t('loading')))); this.foot = el('div.pi', { hidden: true }); this.box = el('div.cmp', { tabindex: '-1' }, this.bar, this.body, this.foot); this.raiz.replaceChildren(this.box);
+    this.bar = el('div.cb', { hidden: true }); this.body = el('div.cu', null, el('div.escena', null, el('div.espera', null, el('span.h-carga', null, t('loading'))))); this.foot = el('div.pi', { hidden: true }); this.box = el('div.cmp', { tabindex: '-1' }, this.bar, this.body, this.foot); this.raiz.replaceChildren(this.box);
     const measure = () => { const small = host.clientWidth < 620; if (small === this.small) return; this.small = small; this.box.classList.toggle('es', small); if (this.result) { const { at } = this; this.draw(); this.at = at; this.point(false); this.feet(); } }; this.small = undefined; this.result = null; measure(); this.size?.disconnect(); this.size = new ResizeObserver(measure); this.size.observe(host);
     try {
       const got = await Promise.all([before, after].map(read)); if (turn !== this.turn) return;
-      const [X, Y] = await withFiles(asView(got[0], got[1]), asView(got[1], got[0])); if (turn !== this.turn) return;
-      if (sheets.some((x) => !host.shadowRoot.adoptedStyleSheets.includes(x))) host.shadowRoot.adoptedStyleSheets = [...new Set([...host.shadowRoot.adoptedStyleSheets, ...sheets])];
+      const dress = () => { if (sheets.some((x) => !host.shadowRoot.adoptedStyleSheets.includes(x))) host.shadowRoot.adoptedStyleSheets = [...new Set([...host.shadowRoot.adoptedStyleSheets, ...sheets])]; };
+      const peek = (paint) => { if (turn !== this.turn) return; dress(); this.inside?.stop?.(); const place = el('div.escena'); this.body.replaceChildren(place); this.inside = paint({ box: place, names: this.names, small: this.small, host }) || null; };
+      const [X, Y] = await withFiles(asView(got[0], got[1]), asView(got[1], got[0]), peek); if (turn !== this.turn) return; dress();
       this.given = got; this.X = X; this.Y = Y; this.result = compare(X, Y); this.off = new Set(); this.at = -1; this.part = Math.max(0, this.result.parts.findIndex((p) => !p.same)); this.draw(); this.tell('hoard-compare', { result: plain(this.result) });
-    } catch (error) { if (turn !== this.turn) return; this.result = null; const said = error && error.status === 404 ? t('gone') : (error && error.message) || t('failed'); this.body.replaceChildren(el('div.vacio', { role: 'alert' }, said)); this.tell('hoard-compare', { result: null, error: said }); }
+    } catch (error) { if (turn !== this.turn) return; this.result = null; this.inside?.stop?.(); this.inside = null; const said = error && error.status === 404 ? t('gone') : (error && error.message) || t('failed'); this.body.replaceChildren(el('div.vacio', { role: 'alert' }, said)); this.tell('hoard-compare', { result: null, error: said }); }
   }
 
   draw() {
@@ -363,7 +367,7 @@ export class CompareView {
     this.body.replaceChildren(); if (!part) { this.body.append(el('div.vacio', null, both(result.summary, l))); this.feet(); return; }
     const title = result.changes.find((c) => c.how === 'title'); if (title) this.body.append(mark(title, el('div.dice', null, `${both(title.label, l)}: `, ...bits(title.parts))));
     if (part.partial) this.body.append(el('div.dice', null, t('partial')));
-    this.inside = painter.paint({ box: this.body, part, x: part.a < 0 ? null : this.X.blocks[part.a], y: part.b < 0 ? null : this.Y.blocks[part.b], X: this.X, Y: this.Y, view, names: this.names, all: this.all, small: this.small, literary: /^(writer|babel|scheherazade)$/.test((parse(this.Y.uri || this.X.uri || '') || {}).app || ''),
+    const place = el('div.escena'); this.body.append(place); this.inside = painter.paint({ box: place, part, x: part.a < 0 ? null : this.X.blocks[part.a], y: part.b < 0 ? null : this.Y.blocks[part.b], X: this.X, Y: this.Y, view, names: this.names, all: this.all, small: this.small, literary: /^(writer|babel|scheherazade)$/.test((parse(this.Y.uri || this.X.uri || '') || {}).app || ''),
       changes: result.changes.filter((c) => c.part === this.part), host: this.host, go: (id) => this.go(id, { scroll: false }) }) || {};
     for (const id of this.off) this.dim(id); this.feet();
     this.body.onclick = (e) => { const path = e.composedPath(); const node = path.find((n) => n instanceof HTMLElement && n.dataset.c); if (node && !path.some((n) => n instanceof HTMLButtonElement)) this.go(node.dataset.c, { scroll: false }); };

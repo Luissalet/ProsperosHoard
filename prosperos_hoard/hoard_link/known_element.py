@@ -29,13 +29,13 @@ const HIGHLIGHT_ON = 'hoard-known-on';
 
 const TEXT = {
   es: {
-    differs: 'No cuadra', facts: 'Datos', names: 'Nombra', ahead: 'Por delante', links: 'De dónde sale y qué salió', notes: 'Apuntado',
+    differs: 'No cuadra', facts: 'Datos', names: 'Nombra', ahead: 'Por delante', links: 'De dónde sale y qué salió', linked: 'Enlazado con', notes: 'Apuntado',
     mentions: 'También en', here: 'aquí', before: 'antes', until: 'hasta', since: 'desde', note: 'Apuntar algo', save: 'Apuntar', cancel: 'Cancelar',
     holds: 'Vale este', settled: 'Vale', open: 'Abrir', more: (n) => `${n} más`, less: 'Menos', failed: 'La memoria no responde. Prueba otra vez.',
     saved: 'Apuntado', chosen: 'Hecho', all: 'Todo lo que se sabe', noteFor: (t) => `Apuntar sobre ${t}`, notHeld: 'No está en la memoria',
   },
   en: {
-    differs: 'Does not match', facts: 'Facts', names: 'Names', ahead: 'Ahead', links: 'Where it comes from and what came of it', notes: 'Noted',
+    differs: 'Does not match', facts: 'Facts', names: 'Names', ahead: 'Ahead', links: 'Where it comes from and what came of it', linked: 'Linked to', notes: 'Noted',
     mentions: 'Also in', here: 'here', before: 'before', until: 'until', since: 'since', note: 'Note something', save: 'Note', cancel: 'Cancel',
     holds: 'This holds', settled: 'Holds', open: 'Open', more: (n) => `${n} more`, less: 'Less', failed: 'The memory does not answer. Try again.',
     saved: 'Noted', chosen: 'Done', all: 'All that is known', noteFor: (t) => `Note about ${t}`, notHeld: 'Not in the memory',
@@ -397,7 +397,7 @@ class HoardKnown extends HTMLElement {
     const base = this._endpoint().replace(/\/known$/, '/related/open');
     try {
       const res = await fetch(base, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Hoard-Request': '1' },
-        body: JSON.stringify({ uri, locator, start: true }) });
+        body: JSON.stringify({ uri, locator, start: true, title, origin: window.hoardGestures?.here?.(this) }) });
       if ((await res.json()).ok) return;
       const target = await (await fetch(`${base}?${new URLSearchParams({ uri, ...(locator ? { locator } : {}) })}`, { credentials: 'same-origin' })).json();
       if (/^https?:/i.test(String(target.url || ''))) window.open(target.url, '_blank', 'noopener');
@@ -461,8 +461,9 @@ class HoardKnown extends HTMLElement {
         }), 5)));
       }
       if (d.ahead?.length) out.push(this._section('ahead', '', ...this._list('ahead', d.ahead.map((a) => el('div', 'row', this._place(a), el('small', '', day(a.date, lang)))), 3)));
-      if (d.links?.length) {
-        out.push(this._section('links', '', ...this._list('links', d.links.map((r) => el('div', 'row', el('span', '', el('span', 'key', `${r.label} `), this._place(r)), el('small', '', day(r.when, lang)))), 5)));
+      const links = (d.links || []).filter((r) => !this.seen?.has(r.uri));      // <hoard-related> says itself where the thing comes from
+      if (links.length) {
+        out.push(this._section(this.seen?.size ? 'linked' : 'links', '', ...this._list('links', links.map((r) => el('div', 'row', el('span', '', el('span', 'key', `${r.label} `), this._place(r)), el('small', '', day(r.when, lang)))), 5)));
       }
       if (d.mentions?.length && !this.hasAttribute('data-nested')) {
         out.push(this._section('mentions', '', ...this._list('mentions', d.mentions.map((m) => el('div', '', el('div', 'row', this._place(m), el('small', '', day(m.when, lang))), m.quote ? el('span', 'line', m.quote) : '')), 4)));

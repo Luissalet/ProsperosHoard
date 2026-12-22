@@ -50,7 +50,7 @@ def test_a_script_leaves_with_its_times_and_a_character_with_its_portrait(studio
     assert srt == "1\n00:00:00,000 --> 00:00:02,500\nEl faro sigue encendido.\n\n"
     card = client.get("/api/family/material", params={"uri": f"hoard://prospero/character/{ids['character']}"}).json()["json"]
     assert card["look"] == "abrigo azul" and card["image"].endswith("faro.png")
-    assert client.get("/api/family/material", params={"uri": f"hoard://prospero/asset/{ids['asset']}", "type": "audio/wav"}).status_code == 404
+    assert client.get("/api/family/material", params={"uri": f"hoard://prospero/asset/{ids['asset']}", "type": "audio/wav"}).status_code == 406
 
 
 def test_a_tool_or_a_page_wakes_its_module_and_a_forgotten_tab_does_not(studio):

@@ -16,6 +16,8 @@ from typing import Any
 #: What is worth it: text. Woff2, images, audio and archives are compressed already.
 TEXT = re.compile(rb"^(text/(?!event-stream)|application/(json|javascript|xml|manifest\+json|wasm|x-javascript)|image/svg)|\+(json|xml)\b", re.I)
 SMALL = 1200
+#: Written in the request by the outermost app: a page of another app inside it is often completed on its way, so it comes plain.
+DONE = "hoard.shrink"
 _HERE = re.compile(rb"^(127\.|localhost|\[?::1)")
 
 
@@ -34,9 +36,10 @@ class Shrink:
         self.app = app
 
     async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
-        if scope.get("type") != "http":
+        if scope.get("type") != "http" or scope.get(DONE) or "router" in scope:      # inside another app: that one compresses
             await self.app(scope, receive, send)
             return
+        scope[DONE] = True
         asked = {k.lower(): v for k, v in scope.get("headers", [])}
         if b"gzip" not in asked.get(b"accept-encoding", b"") or b"range" in asked or not from_outside(asked, scope.get("client")):
             await self.app(scope, receive, send)
@@ -82,4 +85,4 @@ def install(app: Any) -> bool:
     return True
 
 
-__all__ = ["Shrink", "install", "from_outside"]
+__all__ = ["DONE", "Shrink", "install", "from_outside"]

@@ -136,26 +136,34 @@ def ps_quote(text: Any) -> str:
 
 def build_toast_ps1(title: str, body: str = "", url: Optional[str] = None, app_name: Optional[str] = None,
                     app_id: str = POWERSHELL_APP_ID, *, display_name: Optional[str] = None,
-                    icon: Optional[str] = None) -> str:
+                    icon: Optional[str] = None, buttons: Iterable[tuple[str, str]] = (), opens: Optional[str] = None,
+                    handler: Optional[str] = None) -> str:
     """PowerShell that shows one toast through Windows.UI.Notifications (no module needed). Only an http(s) ``url`` becomes the
-    click target. ``app_name`` adds a small attribution line under the text. Title is cut at 120 characters, body at 300.
+    click target.
+
+    With ``handler`` (the command that answers ``hoard:`` addresses, ``"…pythonw.exe" "…relaunch.py" --uri "%1"``) the script
+    registers that protocol for the current user, and the toast can have up to four ``buttons`` (``(label, hoard://…)``) and
+    ``opens``, the ``hoard://`` address of a press on the toast itself, in place of ``url``.
+ ``app_name`` adds a small attribution line under the text. Title is cut at 120 characters, body at 300.
 
     With ``display_name`` (and a custom ``app_id``) the script first registers that application id for the current user
     (``HKCU\\Software\\Classes\\AppUserModelId\\<app_id>``: ``DisplayName`` and, with ``icon``, ``IconUri``), so Windows shows the
     toast as coming from the app, with its name and icon, instead of from PowerShell; no Start-menu shortcut is needed.
     ``icon`` (an absolute image path) also becomes the toast's logo."""
     title, body = str(title or ""), str(body or "")
-    launch = http_url(url)
+    own = [(str(label), str(uri)) for label, uri in buttons if str(uri).startswith("hoard://")][:4] if handler else []
+    launch = str(opens) if handler and str(opens or "").startswith("hoard://") else http_url(url)
+    actions = "".join(f'<action content="{xml_escape(label[:40])}" activationType="protocol" arguments="{xml_escape(uri)}"/>' for label, uri in own)
     attrs = f' activationType="protocol" launch="{xml_escape(launch)}"' if launch else ""
     attribution = f'<text placement="attribution">{xml_escape(str(app_name)[:60])}</text>' if app_name else ""
     icon = str(icon or "").strip()
     logo = f'<image placement="appLogoOverride" src="{xml_escape(file_uri(icon))}"/>' if icon else ""
     xml = (f'<toast{attrs}><visual><binding template="ToastGeneric"><text>{xml_escape(title[:120])}</text>'
-           f'<text>{xml_escape(body[:300])}</text>{attribution}{logo}</binding></visual></toast>')
-    register = ""
+           f'<text>{xml_escape(body[:300])}</text>{attribution}{logo}</binding></visual>{f"<actions>{actions}</actions>" if actions else ""}</toast>')
+    register = _protocol_ps1(handler) if own or launch.startswith("hoard://") else ""
     if display_name and app_id != POWERSHELL_APP_ID:
         key = ps_quote("HKCU:\\Software\\Classes\\AppUserModelId\\" + app_id)
-        register = (
+        register += (
             f"$k = {key}\n"
             "if (-not (Test-Path -LiteralPath $k)) { New-Item -Path $k -Force | Out-Null }\n"
             f"Set-ItemProperty -LiteralPath $k -Name DisplayName -Value {ps_quote(str(display_name)[:60])}\n"
@@ -170,6 +178,21 @@ def build_toast_ps1(title: str, body: str = "", url: Optional[str] = None, app_n
         "$doc.LoadXml($xml)\n"
         "$toast = [Windows.UI.Notifications.ToastNotification]::new($doc)\n"
         f"[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{app_id}').Show($toast)\n"
+    )
+
+
+def _protocol_ps1(handler: str) -> str:
+    """``hoard:`` answered by ``handler`` for the current user; written only when it says something else."""
+    return (
+        "$p = 'HKCU:\\Software\\Classes\\hoard'\n"
+        f"$c = {ps_quote(handler)}\n"
+        "$now = (Get-ItemProperty -LiteralPath \"$p\\shell\\open\\command\" -ErrorAction SilentlyContinue).'(default)'\n"
+        "if ($now -ne $c) {\n"
+        "  New-Item -Path \"$p\\shell\\open\\command\" -Force | Out-Null\n"
+        "  Set-ItemProperty -LiteralPath $p -Name '(default)' -Value 'URL:Hoard'\n"
+        "  Set-ItemProperty -LiteralPath $p -Name 'URL Protocol' -Value ''\n"
+        "  Set-ItemProperty -LiteralPath \"$p\\shell\\open\\command\" -Name '(default)' -Value $c\n"
+        "}\n"
     )
 
 

@@ -452,7 +452,7 @@ def test_every_agent_route_has_an_mcp_tool_and_back(tmp_path, monkeypatch):
     tools = {t.name: t for t in mod.mcp._tool_manager.list_tools()}
     assert {"studio_asset_update", "studio_board", "studio_project_update", "studio_retry_job"} <= set(tools)
     # the family's generic agent routes (tool catalogue, call, journal, undo, token use) are not MCP tools
-    generic = {"call", "journal", "tools", "undo", "tokens"}
+    generic = {"call", "journal", "tools", "undo", "tokens", "changes", "plan", "apply"}
     assert routes - generic == set(tools), ((routes - generic) ^ set(tools))
     for name, t in tools.items():
         assert "Keywords:" in (t.description or ""), name

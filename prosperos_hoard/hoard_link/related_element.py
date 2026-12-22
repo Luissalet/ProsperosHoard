@@ -29,7 +29,10 @@ RELATED_JS = r"""// related.js — <hoard-related>: «Related across the family�
 // first (the app relays the hub's /api/open), the cancelable event "hoard-related-open" (detail: {url, exact, action,
 // item}) lets a page open it its own way, a stopped app is started only after an inline confirmation, and POST
 // <endpoint>/open has the Hub open it (the app's window or bridge); a browser tab only when an older app's route cannot. "hoard-related-state"
-// (detail: {state}) reports loading | ready | empty | unavailable | private | declined | idle. declined: the app's
+// (detail: {state, reason}) reports loading | slow | ready | empty | unavailable | private | declined | idle. slow: the
+// memory is up but has not answered yet; the element keeps asking by itself for a while (the app keeps the late answer)
+// and only then says so and offers to retry. unavailable: it is stopped or it failed, and the text says which.
+// declined: the app's
 // route refused this item on purpose ({ok: false, reason: "declined"}, or HTTP 403 / 404 / 409 / 410 / 451); the
 // element then draws nothing (or the private-label when the page set one) and offers no retry. An app's icon is drawn
 // only when the server sends one (it does not unless the app asks): otherwise the app's monogram. The panel is redrawn
@@ -37,6 +40,10 @@ RELATED_JS = r"""// related.js — <hoard-related>: «Related across the family�
 
 // On top of the list goes <hoard-known> (known.js, served next to this file): what the memory already knows about the thing
 // on screen (names, dated facts, figures that clash, what it was made from, notes). known="off" leaves it out.
+// This is the whole margin of a thing: the Hub says, asked once (hub/api/things/margin), what else there is about it and only
+// that is brought, each part an element of its own: where the person left it, the changes proposed for it, what it comes from
+// and what came out of it, above; where it is embedded, below. An app writes nothing for them. A part the page already shows
+// for the same thing is not repeated, and without="proposals embeds" leaves out the ones named (docs/commons/margin.md).
 
 const TAG = 'hoard-related';
 const DEFAULT_ENDPOINT = '/api/family/related';
@@ -47,6 +54,21 @@ const WATCHED = ['uri', 'item-title', 'title', 'text-from', 'scope', 'endpoint',
 const DRAWN_ONLY = new Set(['lang', 'private-label']);
 // What the panel on top of the list shares with this element.
 const SHARED = ['uri', 'item-title', 'text-from', 'scope', 'lang'];
+/** The way to the Hub, when the page has the family's gestures (gestures.js): the parts of the margin are drawn with them. */
+async function wayToHub() {
+  if (typeof window.hoardGestures?.info !== 'function') {
+    const tag = document.querySelector('script[src*="/api/family/gestures.js"]');
+    if (!tag) return null;
+    try { await import(tag.src); } catch { return null; }
+  }
+  await window.hoardGestures?.ready;
+  return window.hoardGestures?.info?.().hub || null;
+}
+/** A file of the family: served at the root, or next to this one when a part of the app has its own. */
+const bring = (name) => import(new URL('/api/family/' + name, import.meta.url).href).catch(() => import(new URL(name, import.meta.url).href)).catch(() => null);
+const MARGIN_AGAIN_MS = 20000;
+const KNOWN_ORDER = 40;
+const LIST_ORDER = 50;
 let knownReady = null;
 const loadKnown = () => (knownReady ??= import(import.meta.url.replace(/related\.js(?=[?#]|$)/, 'known.js')).then(() => true, () => false));
 // Answers of the app's own route that mean «not for this item» rather than «the memory does not answer».
@@ -67,10 +89,16 @@ function unwatchPrivacy(element) {
   if (!live.size && privacy) { privacy.disconnect(); privacy = null; }
 }
 
+/** How long to wait before asking again, each time the memory is still at it (the app itself waits a little too). */
+const SLOW_WAITS = [500, 1000, 2000, 3000, 4000];
+
 const TEXT = {
   es: {
     heading: 'Relacionado en la familia', loading: 'Buscando en las otras aplicaciones…',
-    empty: 'Nada relacionado en otras aplicaciones', unavailable: 'La memoria de la familia no responde ahora.',
+    empty: 'Nada relacionado en otras aplicaciones', slow: 'La memoria tarda. Sigo buscando.',
+    why: { slow: 'La memoria tarda demasiado en contestar.', hub_down: 'El Hub no responde.', app_down: 'La memoria está parada.',
+      app_missing: 'El Hub no tiene la memoria instalada.', tool_missing: 'La memoria es de una versión que no sabe contestar a esto.',
+      auth: 'El Hub no reconoce a esta aplicación.', memory_error: 'La memoria ha dado un error.', error: 'No se ha podido preguntar a la memoria.' },
     retry: 'Reintentar', private: 'Página privada: no se consulta la memoria.', count: (n) => `${n}`,
     openFailed: 'No se pudo abrir ese elemento.', notExact: 'Abierto en su aplicación (no en el sitio exacto).',
     scopes: { work: 'Trabajo', personal: 'Personal', freelance: 'Por cuenta propia' },
@@ -81,7 +109,10 @@ const TEXT = {
   },
   en: {
     heading: 'Related across the family', loading: 'Looking in the other apps…',
-    empty: 'Nothing related in other apps', unavailable: 'The family memory is not answering right now.',
+    empty: 'Nothing related in other apps', slow: 'The memory is taking a while. Still looking.',
+    why: { slow: 'The memory is taking too long to answer.', hub_down: 'The Hub is not answering.', app_down: 'The memory is stopped.',
+      app_missing: 'The Hub does not have the memory installed.', tool_missing: 'This version of the memory cannot answer this.',
+      auth: 'The Hub does not recognise this app.', memory_error: 'The memory gave an error.', error: 'The memory could not be asked.' },
     retry: 'Retry', private: 'Private page: the memory is not asked.', count: (n) => `${n}`,
     openFailed: 'That item could not be opened.', notExact: 'Opened in its app (not at the exact place).',
     scopes: { work: 'Work', personal: 'Personal', freelance: 'Freelance' },
@@ -103,6 +134,10 @@ const CSS = `
 :host([hidden]) { display: none; }
 * { box-sizing: border-box; }
 .box { min-width: 0; overflow: hidden; }
+.part { min-width: 0; padding: 8px 12px 9px; border-bottom: 1px solid var(--_line); }
+.below .part { border-bottom: 0; border-top: 1px solid var(--_line); }
+.part:has(> [hidden]), .part:has(> [data-empty]) { display: none; }
+.part > * { display: block; min-width: 0; }
 .head { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 4px 12px; border: 0;
   background: transparent; color: var(--_dim); font: 500 var(--hoard-f1, 12.5px)/20px var(--_font); text-align: start; cursor: pointer; }
 .head:hover { background: var(--_hover); }
@@ -136,10 +171,9 @@ a[aria-busy="true"] { opacity: .65; }
 .snip mark { background: var(--_soft); color: var(--_text); border-radius: 2px; padding: 0 1px; }
 .meta, .scope { display: block; overflow-wrap: anywhere; margin-top: 2px; color: var(--_dim); font-size: 12px; }
 .sk { padding: 8px 12px; }
-.sk i { display: block; height: 10px; margin: 6px 0; border-radius: 4px; background: var(--_raised); animation: pulse 1.2s ease-in-out infinite; }
+.sk i { display: block; height: 10px; margin: 6px 0; border-radius: 4px; background: var(--_raised); }
 .sk i:nth-child(1) { width: 55%; } .sk i:nth-child(2) { width: 92%; } .sk i:nth-child(3) { width: 70%; }
-@keyframes pulse { 50% { opacity: .45; } }
-@media (prefers-reduced-motion: reduce) { .sk i { animation: none; } .chev { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .chev { transition: none; } }
 .live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .status { margin: 0; padding: 4px 12px 6px; color: var(--_dim); font-size: 12px; }
 .status:empty { display: none; }
@@ -223,6 +257,11 @@ class HoardRelated extends HTMLElement {
     this._timer = 0;
     this._seq = 0;
     this._observer = null;
+    this._above = el('div', 'above');
+    this._below = el('div', 'below');
+    this._root.append(this._above, this._below);
+    this._parts = new Map();
+    this._back = () => { if (!document.hidden && this._visible && Date.now() - (this._askedMargin || 0) > MARGIN_AGAIN_MS) this._shareMargin(); };
   }
 
   get state() { return this._state; }
@@ -230,6 +269,7 @@ class HoardRelated extends HTMLElement {
 
   connectedCallback() {
     watchPrivacy(this);
+    addEventListener('focus', this._back);
     this._shareKnown();
     // Back in the document: a private page (or a page no longer private) is followed at once.
     if (this._private() !== (this._state === 'private')) this._stale = true;
@@ -250,9 +290,10 @@ class HoardRelated extends HTMLElement {
   disconnectedCallback() {
     if (this._observer) this._observer.disconnect();
     this._observer = null;
+    removeEventListener('focus', this._back);
     unwatchPrivacy(this);
     // A question cut short (or about to be asked) is asked again once the element is back.
-    if (this._state === 'loading' || this._ctl) this._stale = true;
+    if (this._state === 'loading' || this._state === 'slow' || this._ctl) this._stale = true;
     this._cancel();
     this._visible = false;
   }
@@ -278,12 +319,69 @@ class HoardRelated extends HTMLElement {
       if (value) { if (known.getAttribute(name) !== value) known.setAttribute(name, value); } else known.removeAttribute(name);
     }
     known.toggleAttribute('data-nested', true);
-    if (known.getRootNode() !== this._root) this._root.prepend(known);
+    if (known.getRootNode() !== this._root) this._put(known, KNOWN_ORDER);
+  }
+
+  /** A part in its place: above the list or below it, by its order. */
+  _put(node, order) {
+    node.dataset.order = String(order);
+    const side = order < LIST_ORDER ? this._above : this._below;
+    side.insertBefore(node, [...side.children].find((other) => Number(other.dataset.order) > order) || null);
+  }
+
+  _subject() { return (this.getAttribute('uri') || '').trim().split('#')[0]; }
+
+  _emptyMargin() {
+    for (const part of this._parts.values()) part.remove();
+    this._parts.clear();
+    this._shareSeen([]);
+  }
+
+  /** What the parts already say is not said again by the panel of what is known. */
+  _shareSeen(uris) {
+    if (!this._known) return;
+    this._known.seen = new Set(uris);
+    if (this._known._data) this._known._render();
+  }
+
+  /** Ask the Hub what else there is about the thing and bring only that. Without the Hub, or in an app that has no way to it,
+   *  there is nothing else; a part that is already here looks after itself. */
+  async _shareMargin() {
+    const uri = this._subject();
+    if (this._marginOf !== uri) { this._emptyMargin(); this._marginOf = uri; }
+    if (!uri || this._private()) return;
+    this._askedMargin = Date.now();
+    let found = null;
+    try {
+      const hub = await wayToHub();
+      if (!hub || this._marginOf !== uri || this._private()) return;
+      const res = await fetch(`${hub}/api/things/margin?uri=${encodeURIComponent(uri)}`, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+      found = res.ok ? await res.json() : null;
+    } catch { found = null; }
+    if (!Array.isArray(found?.sections)) return;
+    const without = new Set((this.getAttribute('without') || '').split(/[\s,]+/));
+    const onPage = (tag) => [...document.querySelectorAll(tag)].some((node) => (node.getAttribute('uri') || '').split('#')[0] === uri);
+    const wanted = found.sections.filter((s) => /^[a-z]+(-[a-z]+)+$/.test(s.tag) && /^[\w-]+\.js$/.test(s.script) && !this._parts.has(s.id) && !without.has(s.id) && !onPage(s.tag));
+    await Promise.all(wanted.map((s) => bring(s.script)));
+    if (this._marginOf !== uri || !this.isConnected || this._private()) return;
+    for (const s of wanted) {
+      if (this._parts.has(s.id) || !customElements.get(s.tag)) continue;
+      const node = document.createElement(s.tag);
+      for (const [name, value] of Object.entries(s.attrs || {})) node.setAttribute(name, value);
+      if (this.hasAttribute('lang')) node.setAttribute('lang', this.getAttribute('lang'));
+      node.setAttribute('uri', uri);
+      const part = el('div', 'part');
+      part.append(node);
+      this._parts.set(s.id, part);
+      this._put(part, Number(s.order) || 100);
+    }
+    this._shareSeen(found.sections.filter((s) => this._parts.has(s.id)).flatMap((s) => s.uris || []));
   }
 
   /** Public: ask again now (when on screen), dropping what is shown and re-reading data-private. */
   refresh() {
     this._known?.refresh?.();
+    this._emptyMargin();
     this._cancel();
     this._stale = true;
     if (this._private()) { this._setState('private'); return; }
@@ -296,6 +394,7 @@ class HoardRelated extends HTMLElement {
     if (now === (this._state === 'private')) return;
     this._cancel();
     this._stale = true;
+    if (now) this._emptyMargin();
     if (now) this._setState('private');
     else if (this._visible) this._schedule(0);
     else this._setState('idle');
@@ -331,6 +430,7 @@ class HoardRelated extends HTMLElement {
 
   _cancel() {
     clearTimeout(this._timer);
+    this._tries = 0;
     this._seq += 1;
     if (this._ctl) this._ctl.abort();
     this._ctl = null;
@@ -345,12 +445,23 @@ class HoardRelated extends HTMLElement {
     this._state = state;
     this._data = data;
     this._render();
-    this.dispatchEvent(new CustomEvent('hoard-related-state', { detail: { state }, bubbles: true, composed: true }));
+    this.dispatchEvent(new CustomEvent('hoard-related-state',
+      { detail: { state, reason: (data && data.reason) || null }, bubbles: true, composed: true }));
+  }
+
+  /** Why there is no answer, in the words of WHY: too slow, the Hub or the memory stopped, or an error. */
+  _why() {
+    const why = this._t().why;
+    const { reason, detail } = this._data || {};
+    if (reason === 'timeout' || reason === 'busy') return why.slow;
+    if (reason === 'memory_unavailable') return why[detail] || why.app_down;
+    return why[reason] || why.error;
   }
 
   async _load() {
     this._stale = false;
-    if (this._private()) { this._setState('private'); return; }
+    if (this._private()) { this._emptyMargin(); this._setState('private'); return; }
+    if (!this._tries) this._shareMargin();
     const title = this._itemTitle();
     const uri = (this.getAttribute('uri') || '').trim();
     const text = this._excerpt();
@@ -358,7 +469,7 @@ class HoardRelated extends HTMLElement {
     const seq = ++this._seq;
     const ctl = new AbortController();
     this._ctl = ctl;
-    this._setState('loading');
+    if (!this._tries) this._setState('loading');
     const params = new URLSearchParams();
     if (uri) params.set('uri', uri);
     if (title) params.set('title', title);
@@ -382,6 +493,15 @@ class HoardRelated extends HTMLElement {
     if (seq !== this._seq) return;
     this._ctl = null;
     if (body && body.ok === false && body.reason === 'declined') { this._setState('declined', body); return; }
+    // Slow is not down: the app goes on with the question and keeps its answer, so asking again collects it.
+    if (body && body.ok === false && (body.reason === 'timeout' || body.reason === 'busy') && this._tries < SLOW_WAITS.length) {
+      const wait = SLOW_WAITS[this._tries];
+      this._tries += 1;
+      if (this._state !== 'slow') this._setState('slow', body);
+      this._schedule(wait);
+      return;
+    }
+    this._tries = 0;
     if (!body || body.ok !== true) { this._setState('unavailable', body); return; }
     this._setState(Array.isArray(body.items) && body.items.length ? 'ready' : 'empty', body);
   }
@@ -405,7 +525,7 @@ class HoardRelated extends HTMLElement {
     // entry), or to the header when that control is gone, so a keyboard user never lands on the page's body.
     const focused = root.activeElement;
     const focusKey = focused && focused.dataset ? focused.dataset.focusKey || 'head' : null;
-    [...root.childNodes].forEach((n) => { if (n.nodeName !== 'STYLE' && n !== this._known) n.remove(); });
+    [...root.childNodes].forEach((n) => { if (n.nodeName !== 'STYLE' && n !== this._above && n !== this._below) n.remove(); });
     const label = (this.getAttribute('private-label') || '').trim();
     // Declined by the app: nothing at all, or the page's private-label when it set one.
     if (this._state === 'declined' && !label) { this._restoreFocus(focusKey); return; }
@@ -435,17 +555,18 @@ class HoardRelated extends HTMLElement {
     body.id = 'hr-body';
     const live = el('p', 'live');
     live.setAttribute('aria-live', 'polite');
-    if (this._state === 'loading') {
+    if (this._state === 'loading' || this._state === 'slow') {
       body.setAttribute('aria-busy', 'true');
       const sk = el('div', 'sk');
       sk.setAttribute('aria-hidden', 'true');
       sk.append(el('i'), el('i'), el('i'));
-      body.append(sk, sk.cloneNode(true));
-      live.textContent = t.loading;
+      if (this._state === 'slow') body.append(el('p', 'note', t.slow), sk);
+      else body.append(sk, sk.cloneNode(true));
+      live.textContent = this._state === 'slow' ? t.slow : t.loading;
     } else if (this._state === 'empty') {
       body.append(el('p', 'note', t.empty));
     } else if (this._state === 'unavailable') {
-      body.append(el('p', 'note', t.unavailable));
+      body.append(el('p', 'note', this._why()));
       const retry = el('button', 'retry', t.retry);
       retry.type = 'button';
       retry.dataset.focusKey = 'retry';
@@ -463,7 +584,7 @@ class HoardRelated extends HTMLElement {
     status.setAttribute('role', 'status');
     body.append(status);
     box.append(head, body, live);
-    root.append(box);
+    root.insertBefore(box, this._below);
     this._restoreFocus(focusKey);
   }
 
@@ -538,10 +659,11 @@ class HoardRelated extends HTMLElement {
           a.append(meta);
         }
         a.addEventListener('click', (event) => {
-          if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          if (event.button !== 0 || event.shiftKey || event.altKey) return;
           event.preventDefault();
-          this._open(item, a);
+          this._open(item, a, event.metaKey || event.ctrlKey);
         });
+        a.addEventListener('auxclick', (event) => { if (event.button === 1) { event.preventDefault(); this._open(item, a, true); } });
         a.addEventListener('keydown', (event) => this._keys(event, a));
         li.append(a);
         ul.append(li);
@@ -575,7 +697,7 @@ class HoardRelated extends HTMLElement {
   // app is started only after the person confirms, and POST <endpoint>/open has the Hub open it (its window, the
   // app's bridge). A plain browser tab is only the last resort, for a destination that runs, when the app's route
   // cannot ask the Hub (an older app).
-  async _open(item, link) {
+  async _open(item, link, tab = false) {
     const t = this._t();
     const headers = { Accept: 'application/json', 'X-Hoard-Request': '1' };
     link.setAttribute('aria-busy', 'true');
@@ -597,6 +719,10 @@ class HoardRelated extends HTMLElement {
     }
     link.removeAttribute('aria-busy');
     if (!target) { this._say(t.openFailed); return; }
+    if (tab && target.action === 'open') {                          // Ctrl or the middle button: another tab, at the exact place too
+      if (window.hoardGestures?.arrive) window.hoardGestures.arrive({ ...target, opened: false }); else window.open(target.url, '_blank', 'noopener');
+      this._say(target.exact ? '' : t.notExact); return;
+    }
     const event = new CustomEvent('hoard-related-open', {
       detail: { url: target.url, exact: target.exact, action: target.action, item }, bubbles: true, composed: true,
       cancelable: true });
@@ -619,7 +745,10 @@ class HoardRelated extends HTMLElement {
       done = await this._post(item, true, headers);
     }
     link.removeAttribute('aria-busy');
-    if (done && done.ok && done.opened) { this._say(done.exact === false || !target.exact ? t.notExact : ''); return; }
+    if (done && done.ok && (done.opened || done.url)) {                // no window came up there (a trip, a phone): this page goes
+      if (!done.opened || done.mode === 'url') { if (window.hoardGestures?.arrive) window.hoardGestures.arrive(done); else window.open(done.url, '_blank', 'noopener'); }
+      this._say(done.exact === false || !target.exact ? t.notExact : ''); return;
+    }
     if (done && done.code === 'unavailable') { this._say(t.unavailableApp(name)); return; }
     if ((!done || done.missing) && target.action === 'open') {
       window.open(target.url, '_blank', 'noopener');               // an older app: its route cannot ask the Hub
@@ -631,7 +760,7 @@ class HoardRelated extends HTMLElement {
 
   async _post(item, start, headers) {
     try {
-      const body = { uri: item.uri, start };
+      const body = { uri: item.uri, start, title: item.title, origin: window.hoardGestures?.here?.(this), mode: window.hoardGestures?.openMode?.() };
       if (item.locator) body.locator = item.locator;
       const res = await fetch(`${this._endpoint()}/open`, { method: 'POST', credentials: 'same-origin',
         headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });

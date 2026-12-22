@@ -129,10 +129,12 @@ export function card(uri, fresh = false) {
   const kept = cards.get(uri); if (kept && !fresh && Date.now() - kept.at < 15000) return kept.value;
   const value = hub('/api/places?uri=' + q(uri)); cards.set(uri, { at: Date.now(), value }); return value;
 }
+/** Open it as it was, or only some of what was beside it. A phone has one page: it goes to the last one. */
+const reopen = (uri, only) => { const g = window.hoardGestures; return hub('/api/places/open', { uri, ...(only ? { only } : {}), mode: g?.openMode?.() }).then((got) => { if (got?.url) g?.arrive?.(got); return got; }); };
 /** Open what was beside it (and its conversation), not the thing itself: one is already on it. */
 export async function beside(found) {
   const only = [...(found.beside || []).map((b) => b.uri), ...(found.chat ? [found.chat.uri] : [])];
-  return hub('/api/places/open', { uri: found.uri, only });
+  return reopen(found.uri, only);
 }
 /** Go back to where it was left, in the page that tracks it. */
 export function back(uri, found) {
@@ -165,8 +167,7 @@ function tell(visit, found, there = false) {
   spoken.add(visit.uri);
   const actions = []; if (!there && found.place?.view != null && visit.options.restore) actions.push({ title: tr('Volver ahí', 'Go back there'), run: () => back(visit.uri, found) });
   if ((found.beside || []).length || found.chat) actions.push({ title: tr('Abrir lo de al lado', 'Open what was beside it'), run: () => beside(found) });
-  const shown = g.toast([said.last, said.left || said.since].filter(Boolean).join(' '), { actions, ms: 14000 });
-  const words = shown?.node?.querySelector('.corta'); if (words) words.style.cssText += ';white-space:normal;overflow:visible;max-width:56ch;line-height:1.4;padding-block:6px';   // it is read whole
+  g.toast([said.last, said.left || said.since].filter(Boolean).join(' '), { actions, ms: 14000, whole: true });
 }
 
 const STYLE = `:host{display:block;font:400 var(--hoard-f1,12.5px)/1.5 var(--hoard-font,"Radio Canada","Segoe UI",sans-serif);color:var(--hoard-tinta-2,#a9a69e)}:host([hidden]){display:none}
@@ -183,9 +184,9 @@ class HoardPlace extends HTMLElement {
     const found = await card(uri); const said = sentences(found); if (turn !== this.turn) return; shadow.replaceChildren(); const after = Number(this.getAttribute('after') ?? 2); if (!said || found.days < after) return;
     const make = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids.filter(Boolean)); return n; };
     const away = [...(found.beside || []), ...(found.chat ? [{ uri: found.chat.uri, title: found.chat.title || tr('La conversación', 'The conversation') }] : [])];
-    const go = (list) => hub('/api/places/open', { uri, only: list.map((x) => x.uri) });
+    const go = (list) => reopen(uri, list.map((x) => x.uri));
     const text = make('p', {}, make('b', { textContent: said.last }), said.quote && make('q', { textContent: said.quote }), [said.left, said.since].filter(Boolean).join(' ') && document.createTextNode(' ' + [said.left, said.since].filter(Boolean).join(' ')));
-    const buttons = make('div', { className: 'b' }, open.has(uri) ? found.place?.view != null && make('button', { type: 'button', textContent: tr('Volver ahí', 'Go back there'), onclick: () => back(uri, found) }) : make('button', { type: 'button', textContent: away.length ? tr('Abrirlo como estaba', 'Open it as it was') : tr('Abrir', 'Open'), onclick: () => hub('/api/places/open', { uri }) }),
+    const buttons = make('div', { className: 'b' }, open.has(uri) ? found.place?.view != null && make('button', { type: 'button', textContent: tr('Volver ahí', 'Go back there'), onclick: () => back(uri, found) }) : make('button', { type: 'button', textContent: away.length ? tr('Abrirlo como estaba', 'Open it as it was') : tr('Abrir', 'Open'), onclick: () => reopen(uri) }),
       away.length > 1 && open.has(uri) && make('button', { type: 'button', textContent: tr('Abrir lo de al lado', 'Open what was beside it'), onclick: () => go(away) }), after > 0 && make('button', { type: 'button', className: 'x', textContent: tr('Cerrar', 'Close'), onclick: () => { this.closedFor = uri; this.hidden = true; } }));
     const list = away.length && make('ul', { ariaLabel: tr('Lo que tenías al lado', 'What was beside it') }, ...away.map((x) => make('li', {}, make('button', { type: 'button', textContent: x.title, onclick: () => go([x]) }))));
     shadow.append(make('style', { textContent: STYLE }), make('div', { className: 'c' }, text, buttons, list)); this.hidden = false;

@@ -24,9 +24,11 @@ const DRAWN = 1100;
 const fileOf = (src) => { const at = String(src || '').indexOf('/api/things/asset'); return at < 0 ? '' : String(src).slice(at); };
 const doorOf = (src) => String(src).slice(0, String(src).indexOf('/api/things/asset'));
 
-export function install({ loaders, painters, sheets, foldRuns }) {
+export function install({ loaders, pairers, painters, sheets, foldRuns }) {
   if (painters.document) return; sheets.push(sheet);
   loaders.document = async (block) => { const src = fileOf(block.src); if (block.sheets || block.lost || !src) return block; const got = await ask('/api/compare/sheets?src=' + encodeURIComponent(src)); return { ...block, sheets: got }; };
+  // of two documents, when one has no pages (Word against its PDF), the words are compared
+  pairers.document = async (x, y) => { if (!x.sheets || !y.sheets || (x.sheets.pages.length && y.sheets.pages.length)) return y; for (const b of [x, y]) Object.assign(b, { as: 'text', format: 'plain', text: b.sheets.text }); return y; };
   painters.document = { views: [['sides', 'sides'], ['page', 'page'], ['text', 'text']], small: ['page', 'text'], paint: (ctx) => (ctx.view === 'text' ? painters.text.paint({ ...ctx, view: 'together', y: { ...ctx.y, as: 'text', text: ctx.y.sheets.text } }) : paint(ctx, foldRuns)) };
 }
 

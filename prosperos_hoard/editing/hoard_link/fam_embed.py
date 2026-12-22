@@ -97,12 +97,34 @@ def _local_embed(texts: list[str], normalize: bool, batch: int, link: Any) -> di
     return {"ok": True, "model": model, "dim": len(vectors[0]) if vectors else 0, "vectors": vectors, "via": "local"}
 
 
+def _hub_embed(texts: list[str], mode: str, batch: int, timeout_s: float) -> dict[str, Any]:
+    """The Hub's own encoder (``POST /api/embed``)."""
+    from . import family
+    vectors: list[list[float]] = []
+    model, dim = "", 0
+    for i in range(0, len(texts), batch):
+        part = texts[i:i + batch]
+        status_, body = family._post("/api/embed", {"texts": part, "kind": mode}, float(timeout_s))
+        body = body if isinstance(body, Mapping) else {}
+        if status_ != 200 or not body.get("ok"):
+            kind_ = "hub_down" if status_ is None else "model_missing" if body.get("reason") == "not_installed" else "tool_missing" if status_ == 404 else "tool_error"
+            return {"ok": False, "error": str(body.get("error") or f"HTTP {status_}")[:300], "via": "hub", "kind": kind_}
+        got = _valid_vectors(body.get("vectors"), len(part))
+        if got is None or (model and body.get("model") != model):
+            return {"ok": False, "error": "the hub returned vectors of another shape or model; try again", "via": "hub", "kind": "tool_error"}
+        model, dim = str(body.get("model") or ""), len(got[0])
+        vectors.extend(got)
+    return {"ok": True, "model": model, "dim": dim, "vectors": vectors, "via": "hub"}
+
+
 def embed_texts(texts: Sequence[str], *, kind: str = "document", normalize: bool = True, batch: int = 64, timeout_s: float = 120.0,
-                local_fallback: bool = True, link: Any = None) -> dict[str, Any]:
+                local_fallback: bool = True, link: Any = None, model: str = "") -> dict[str, Any]:
     """Vectors for ``texts``: Mopple's embedder through the hub, in batches of ``batch`` (``timeout_s`` per batch). ``kind`` is
     ``"document"`` or ``"query"`` (models with asymmetric prefixes embed them differently); ``normalize`` returns unit-length vectors.
 
     Returns ``{ok, model, dim, vectors: [[float]...], via}``, one vector per text in order; ``model`` and ``dim`` identify the vector space.
+    ``model="hub"`` asks the Hub's own small encoder instead (:mod:`hoard_link.encoder`, ``via: "hub"``): 384 numbers, a few milliseconds a
+    sentence, no other app needed. It is the one for anything new; without it the answer is in the space the stored vectors are already in.
     When Mopple cannot be reached and ``local_fallback`` is set, ``link.embed`` (a :class:`hoard_link.Link`, default one for this app; needs
     ``httpx``) answers instead with ``via: "local"`` and its own ``model`` (``kind`` is ignored there: no prefixes). A failure after the
     first batch is an error, never a mix of two models."""
@@ -116,6 +138,11 @@ def embed_texts(texts: Sequence[str], *, kind: str = "document", normalize: bool
     if not items:
         return {"ok": True, "model": "", "dim": 0, "vectors": [], "via": OWNER}
     size = max(1, min(int(batch or 64), 512))
+    if model == "hub":
+        try:
+            return _hub_embed(items, mode, min(size, 256), timeout_s)
+        except Exception as exc:  # noqa: BLE001
+            return {"ok": False, "error": f"{type(exc).__name__}: {exc}"[:300], "via": "hub", "kind": "client_error"}
     try:
         vectors: list[list[float]] = []
         model, dim = "", 0
@@ -150,9 +177,9 @@ def embed_texts(texts: Sequence[str], *, kind: str = "document", normalize: bool
         return {"ok": False, "error": f"{type(exc).__name__}: {exc}"[:300], "via": OWNER, "kind": "client_error"}
 
 
-def embed_query(text: str, *, normalize: bool = True, timeout_s: float = 60.0, local_fallback: bool = True, link: Any = None) -> dict[str, Any]:
-    """The vector of one search query (``kind="query"``): ``{ok, model, dim, vector, via}``."""
-    res = embed_texts([str(text or "")], kind="query", normalize=normalize, timeout_s=timeout_s, local_fallback=local_fallback, link=link)
+def embed_query(text: str, *, normalize: bool = True, timeout_s: float = 60.0, local_fallback: bool = True, link: Any = None, model: str = "") -> dict[str, Any]:
+    """The vector of one search query (``kind="query"``): ``{ok, model, dim, vector, via}``. ``model`` as in :func:`embed_texts`."""
+    res = embed_texts([str(text or "")], kind="query", normalize=normalize, timeout_s=timeout_s, local_fallback=local_fallback, link=link, model=model)
     if not res.get("ok"):
         return res
     return {"ok": True, "model": res["model"], "dim": res["dim"], "vector": res["vectors"][0], "via": res["via"]}

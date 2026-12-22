@@ -28,8 +28,10 @@ for (personal by default). With :data:`ALL_SCOPE` (also accepted as "todos"), re
 carries its original scope. The answer keeps one entry per document and at most :func:`per_app_cap` of each app,
 then groups the items by app.
 
-Never raises and never waits long: the memory gets ``timeout_s`` (1.5 s by default); a slow or absent memory gives
-``{"ok": False, "reason": "timeout" | "memory_unavailable" | ...}`` within that time. Answers are kept
+Never raises and never waits long: the caller waits ``timeout_s`` (1.5 s by default); a slow or absent memory gives
+``{"ok": False, "reason": "timeout" | "memory_unavailable" | ...}`` within that time. A slow question goes on by itself
+for :data:`LATE_S` seconds: the same question asked again meanwhile waits for the one already running, and its answer is
+kept for the next, so «timeout» means «ask again in a moment» and never «the memory is down». Answers are kept
 :data:`CACHE_S` seconds per (uri, hash of title and text, scope, excluded app, limit); a failure is kept
 :data:`FAIL_CACHE_S` seconds so a page that re-renders does not hammer a memory that is down.
 
@@ -42,7 +44,8 @@ memory never queues later questions behind it.
 
 ``reason`` values: ``None`` (ok), ``"declined"`` (the app refused this item: :data:`DECLINE` / :class:`Declined`),
 ``"busy"`` (too many questions in flight; not kept), ``"no_query"`` (nothing to
-ask: ok with no items), ``"memory_unavailable"`` (the hub or the memory app is not there), ``"timeout"``, ``"auth"``
+ask: ok with no items), ``"memory_unavailable"`` (the hub or the memory app is not there; ``detail`` says which:
+``hub_down``, ``app_down``, ``app_missing``, ``tool_missing``), ``"timeout"`` (still working on it), ``"auth"``
 (the hub refused this app's token), ``"memory_error"`` (the memory answered with an error), ``"error"`` (anything
 else). Standard library only; ``fastapi``/``starlette`` are
 imported only by :func:`install_fastapi`.
@@ -119,6 +122,21 @@ _apps_cache: dict[str, tuple[float, dict]] = {}
 #: HTTP timeout, so nothing piles up behind it)
 MAX_INFLIGHT = 8
 _slots = threading.BoundedSemaphore(MAX_INFLIGHT)
+#: how long a question goes on after its caller stopped waiting (the memory's own HTTP timeout)
+LATE_S = 12.0
+
+
+class _Question:
+    """One question in flight: whoever asks the same one waits for it instead of asking twice."""
+
+    __slots__ = ("done", "answer")
+
+    def __init__(self) -> None:
+        self.done = threading.Event()
+        self.answer: dict[str, Any] = {}
+
+
+_pending: dict[tuple, _Question] = {}
 #: passages asked per item shown (``overfetch``) and the extra few for the item itself and the calling app's hits:
 #: ``min(MAX_ASK, limit * overfetch + ASK_MARGIN)``; one passage per document (the answer keeps one entry per document)
 DEFAULT_OVERFETCH = 2
@@ -443,6 +461,7 @@ def forget() -> None:
     with _lock:
         _cache.clear()
         _apps_cache.clear()
+        _pending.clear()
     _fam_open.forget()
 
 
@@ -453,44 +472,64 @@ def _ask(query: str, terms: list[str], uri: Optional[str], scope: dict[str, Any]
         {"options": {"scope_mode": ALL_SCOPE}} if scope == ALL_SCOPE else {"scope": _scope_args(scope) if scope else None}
     )
     answer = _know.recall(query, limit=ask_size(limit, overfetch), granularity="passage", per_document=1,
-                          timeout_s=max(1.0, timeout_s), **scope_options)
+                          timeout_s=max(LATE_S, timeout_s), **scope_options)
     if not answer.get("ok"):
-        return _failure(_reason(answer.get("kind")), started)
+        kind = answer.get("kind")
+        return _failure(_reason(kind), started, **({"detail": str(kind)} if kind in _UNAVAILABLE else {}))
     result = answer.get("result")
     hits = result.get("hits") if isinstance(result, dict) else result
     items = select(hits if isinstance(hits, list) else [], uri=uri, exclude=exclude, scope=scope, limit=limit)
-    listing = _apps(min(0.5, deadline - time.monotonic())) if items else {}
+    left = deadline - time.monotonic()
+    listing = _apps(min(0.5, left) if left > 0 else 0.5) if items else {}      # a late answer still gets the names
     return {"ok": True, "items": items, "apps": _app_rows(items, listing, icons), "terms": terms,
             "took_ms": int((time.monotonic() - started) * 1000), "reason": None,
             **({"cached": True} if answer.get("cached") else {})}
 
 
-def _run(work: Callable[[], dict[str, Any]], started: float, timeout_s: float) -> dict[str, Any]:
-    """``work()`` in a daemon thread of its own, waited for until the deadline. Holds one of :data:`MAX_INFLIGHT`
-    slots until the work really ends (a hung memory frees it at the call's own HTTP timeout); with none free the
-    answer is ``reason: "busy"`` at once."""
-    if not _slots.acquire(blocking=False):
-        return _failure("busy", started)
-    box: dict[str, Any] = {}
-    done = threading.Event()
+def _keep(key: tuple, answer: dict[str, Any]) -> None:
+    """Keep an answer for the next one who asks the same (call it holding :data:`_lock`)."""
+    if len(_cache) >= _CACHE_SIZE:
+        _cache.pop(next(iter(_cache)))
+    _cache[key] = (time.monotonic() + (CACHE_S if answer["ok"] else FAIL_CACHE_S), json.dumps(answer))
+
+
+def _run(key: tuple, work: Callable[[], dict[str, Any]], started: float, timeout_s: float) -> dict[str, Any]:
+    """``work()`` in a daemon thread of its own, waited for until the deadline; its answer is kept whenever it comes,
+    also when the caller no longer waits. The same question in flight is joined, not repeated. Holds one of
+    :data:`MAX_INFLIGHT` slots until the work really ends (a hung memory frees it at the call's own HTTP timeout); with
+    none free the answer is ``reason: "busy"`` at once (not kept: a slot may be free for the very next question)."""
+    with _lock:
+        question = _pending.get(key)
+        mine = question is None
+        if mine:
+            if not _slots.acquire(blocking=False):
+                return _failure("busy", started)
+            question = _pending[key] = _Question()
 
     def target() -> None:
         try:
-            box["answer"] = work()
+            answer = work()
         except Exception as exc:  # noqa: BLE001
-            box["answer"] = _failure("error", started, error=f"{type(exc).__name__}: {exc}"[:300])
-        finally:
-            _slots.release()
-            done.set()
-
-    try:
-        threading.Thread(target=target, name="hoard-related", daemon=True).start()
-    except RuntimeError:
+            answer = _failure("error", started, error=f"{type(exc).__name__}: {exc}"[:300])
+        question.answer = answer
+        with _lock:
+            if _pending.get(key) is question:
+                del _pending[key]
+                _keep(key, answer)
         _slots.release()
-        return _failure("busy", started)
-    if not done.wait(max(0.05, started + timeout_s - time.monotonic())):
+        question.done.set()
+
+    if mine:
+        try:
+            threading.Thread(target=target, name="hoard-related", daemon=True).start()
+        except RuntimeError:
+            with _lock:
+                _pending.pop(key, None)
+            _slots.release()
+            return _failure("busy", started)
+    if not question.done.wait(max(0.05, started + timeout_s - time.monotonic())):
         return _failure("timeout", started)
-    return box["answer"]
+    return question.answer
 
 
 def related(*, uri: Optional[str] = None, title: Optional[str] = None, text: Optional[str] = None, scope: Any = None,
@@ -549,16 +588,8 @@ def related(*, uri: Optional[str] = None, title: Optional[str] = None, text: Opt
             if saved and saved[0] > now:
                 return {**json.loads(saved[1]), "took_ms": 0, "cached": True}
             _cache.pop(key, None)
-        answer = _run(lambda: _ask(built["query"], built["terms"], uri, wanted, exclude, limit, timeout_s, started,
-                                   overfetch, icons), started, timeout_s)
-        if answer.get("reason") == "busy":
-            return answer                      # not kept: a slot may be free for the very next question
-        keep = CACHE_S if answer["ok"] else FAIL_CACHE_S
-        with _lock:
-            if len(_cache) >= _CACHE_SIZE:
-                _cache.pop(next(iter(_cache)))
-            _cache[key] = (time.monotonic() + keep, json.dumps(answer))
-        return answer
+        return _run(key, lambda: _ask(built["query"], built["terms"], uri, wanted, exclude, limit, timeout_s, started,
+                                      overfetch, icons), started, timeout_s)
     except Exception as exc:  # noqa: BLE001 - the contract: never raise into a detail view
         return _failure("error", started, error=f"{type(exc).__name__}: {exc}"[:300])
 
@@ -572,10 +603,11 @@ def open_target(uri: Any, locator: Any = None, *, timeout_s: float = 1.5, full: 
     return _fam_open.open_target(uri, locator, timeout_s=timeout_s, fetch=_fetch)
 
 
-def open_in_app(uri: Any, locator: Any = None, *, start: bool = False, mode: str = "window") -> dict[str, Any]:
+def open_in_app(uri: Any, locator: Any = None, *, start: bool = False, mode: str = "window",
+                origin: Any = None, title: Any = None) -> dict[str, Any]:
     """Open ``uri`` the way the Hub's Buscar and palette do: the Hub's ``POST /api/open`` (its own window, the app's
     bridge, a start only with ``start=True``), relayed with this app's token (:func:`hoard_link.fam_open.open_in_app`)."""
-    return _fam_open.open_in_app(uri, locator, start=start, mode=mode)
+    return _fam_open.open_in_app(uri, locator, start=start, mode=mode, origin=origin, title=title)
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -650,7 +682,8 @@ def install_fastapi(app: Any, *, path: str = RELATED_PATH, scope: Any = None, ex
                                 headers={"Cache-Control": "no-store"})
         body = await asyncio.to_thread(open_in_app, payload.get("uri"), payload.get("locator"),
                                        start=payload.get("start") is True,
-                                       mode="browser" if payload.get("mode") == "browser" else "window")
+                                       mode=payload["mode"] if payload.get("mode") in ("browser", "page") else "window", title=payload.get("title"),
+                                       origin=_fam_open.page_origin(payload.get("origin"), request.headers.get("referer")))
         return JSONResponse(body, status_code=int(body.get("status") or 200), headers={"Cache-Control": "no-store"})
 
     async def script_route(request: Any) -> Any:

@@ -92,7 +92,7 @@ function dress(root) {
 }
 
 class HoardPlayer extends HTMLElement {
-  #audio = new Audio(); #track = null; #line = -1; #until = null; #saved = 0; #turn = 0; #waiting = false; #wanted = false; #gap = 0; #sleep = null; #slept = null; #ui = null; #menu = null; #kept = false;
+  #audio = new Audio(); #track = null; #line = -1; #until = null; #saved = 0; #turn = 0; #waiting = false; #wanted = false; #gap = 0; #sleep = null; #slept = null; #ui = null; #menu = null; #kept = false; #over = false;
   queue = []; resolve = null;
 
   constructor() {
@@ -124,7 +124,7 @@ class HoardPlayer extends HTMLElement {
   async load(track, { at = track?.at || 0, until = null, play = false } = {}) {
     const turn = ++this.#turn; const same = this.#track && track && this.#track.id === track.id;
     if (this.#track && !same) this.#tell(true);
-    clearTimeout(this.#gap); this.#waiting = false; this.#until = until; this.#note('');
+    this.#over = false; clearTimeout(this.#gap); this.#waiting = false; this.#until = until; this.#note('');
     if (!same) { this.#slept = null; }
     if (!track) { this.#wanted = false; this.#audio.pause(); this.#audio.removeAttribute('src'); this.#track = null; this.#line = -1; this.#draw(); return; }
     this.#track = { chapters: [], lines: [], ...track }; this.#wanted = play; this.#kept = false;
@@ -146,7 +146,7 @@ class HoardPlayer extends HTMLElement {
   }
   play() {
     if (!this.#track) { const first = this.queue[0]; if (first) this.#open(first); return; }
-    this.#wanted = true;
+    this.#wanted = true; this.#over = false;
     if (this.#clips) this.#speak(Math.max(0, this.#line));
     else { const end = this.#until ?? this.seconds; if (end && this.#audio.currentTime >= end - 0.4) this.#audio.currentTime = 0; this.#start(); }
     this.#paint();
@@ -156,7 +156,7 @@ class HoardPlayer extends HTMLElement {
   toggle() { if (this.#wanted) this.pause(); else this.play(); }
   seek(seconds) {
     if (!this.#track) return;
-    if (this.#clips) return this.jump(this.#lineAt(seconds));
+    if (this.#clips) return this.jump(this.#lineAt(seconds)); this.#over = false;
     this.#audio.currentTime = Math.max(0, Math.min(seconds, this.seconds ? this.seconds - 0.2 : seconds)); this.#tick(true); this.#tell(true);
   }
   skip(seconds) { if (this.#clips) this.jump(this.#line + Math.sign(seconds)); else this.seek(this.time + seconds); }
@@ -221,7 +221,7 @@ class HoardPlayer extends HTMLElement {
       this.#gap = setTimeout(() => { if (this.#wanted) this.#speak(line + 1); }, (this.#pauses ?? pause) / this.rate); return;
     }
     const whole = this.#until === null || this.#until >= this.seconds - 1; const id = this.#track.id; const stops = this.#sleep?.at === 'end' || (typeof this.#sleep?.at === 'number' && !whole);
-    this.#fire('end', { id, at: whole ? 0 : this.#until, whole }); this.#saved = performance.now();
+    this.#fire('end', { id, at: whole ? 0 : this.#until, whole }); this.#saved = performance.now(); this.#over = whole;       // its last second is not where somebody is
     if (stops) { this.#sleep = null; this.#wanted = false; this.#paint(); return; }
     if (!await this.next()) { this.#wanted = false; this.#paint(); }
   }
@@ -234,7 +234,7 @@ class HoardPlayer extends HTMLElement {
     this.#waiting = false; this.#pauses = got.pause ?? null; this.#audio.src = got.url; this.#audio.playbackRate = this.rate; this.#start(); this.#paint();
   }
   #tell(always = false) {
-    if (!this.#track || this.#clips || (!always && performance.now() - this.#saved < SAVE_MS)) return; this.#saved = performance.now();
+    if (!this.#track || this.#clips || this.#over || (!always && performance.now() - this.#saved < SAVE_MS)) return; this.#saved = performance.now();
     if (this.#audio.getAttribute('src')) this.#fire('time', { id: this.#track.id, at: Math.round(this.#audio.currentTime * 10) / 10, playing: this.#wanted });
   }
   #fire(name, detail) { this.dispatchEvent(new CustomEvent('hoard-player-' + name, { detail, bubbles: true })); }

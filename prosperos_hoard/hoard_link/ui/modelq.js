@@ -5,7 +5,7 @@
 //
 // Two things, with no code in the app:
 //
-// 1. What the page asks its own server just after a click or a key goes with a turn (X-Hoard-Turn): somebody asked for it
+// 1. What the page asks its own server just after a click, a key or something said out loud goes with a turn (X-Hoard-Turn): somebody asked for it
 //    and is waiting. What it asks on its own goes without one. The queue lets the first ones in ahead of everything else.
 // 2. When one of those has to wait, the page says so in a line: «Tercero, 40 s», with a way to stop it.
 //
@@ -29,6 +29,7 @@ let app = ''; let touched = 0; let turn = { id: '', at: 0 };
 const mine = new Set();
 fetch(FAMILY + 'gestures/info', { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : {})).then((d) => { app = String(d.app || '').toLowerCase().replace(/[^a-z0-9_-]+/g, '-').slice(0, 40); }).catch(() => {});
 for (const type of ['pointerdown', 'keydown', 'drop', 'paste']) addEventListener(type, (e) => { if (e.isTrusted && !(type === 'keydown' && /^(Shift|Control|Alt|Meta|Tab|Escape)$/.test(e.key))) touched = Date.now(); }, { capture: true, passive: true });
+addEventListener('hoard-heard', () => { touched = Date.now(); });      // voice.js: with the hands free there is no click, and somebody has just spoken
 /** The turn of the person in front, or '' when what is happening is not theirs. */
 export function current() {
   const now = Date.now(); if (now - touched > GESTURE_MS) return '';

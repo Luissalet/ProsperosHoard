@@ -43,14 +43,14 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Awaitable, Callable, Mapping, Optional, Sequence, Union
+from typing import Any, Awaitable, Callable, Iterator, Mapping, Optional, Sequence, Union
 from urllib.parse import urlparse
 
-from . import launch, net, proc, service as service_mod, tokens
+from . import launch, modelq, net, proc, service as service_mod, tokens
 from .appconfig import env_flag
 from .waiting import clamp_wait
 
@@ -269,13 +269,33 @@ class BridgeResult:
     body: Any = None
 
 
+#: Who makes one call, as the MCP client says it in the ``_meta`` of the request: a server answers many conversations at once
+#: and each of them is a session of its own (docs/commons/accountable-agents.md).
+CALL_META = {"hoard/agent": "HOARD_AGENT_ID", "hoard/session": "HOARD_AGENT_SESSION"}
+_SAID: ContextVar[Mapping[str, str]] = ContextVar("bridge_call_identity", default={})
+
+
+@contextmanager
+def called_by(meta: Any) -> Iterator[None]:
+    """While it lasts, :func:`agent_headers` tells who made the call whose ``_meta`` this is, before the environment."""
+    if not isinstance(meta, Mapping):                                      # the SDK gives a model that keeps what it does not know
+        meta = getattr(meta, "model_extra", None) or {}
+    said = {name: str(meta[key]) for key, name in CALL_META.items() if isinstance(meta.get(key), str) and meta[key].strip()}
+    token = _SAID.set(said)
+    try:
+        yield
+    finally:
+        _SAID.reset(token)
+
+
 def agent_headers(env: Optional[Mapping[str, str]] = None) -> dict[str, str]:
     """``X-Agent-Id`` / ``X-Agent-Session`` from ``HOARD_AGENT_ID`` / ``HOARD_AGENT_SESSION``: whoever launches the MCP
     server (an editor, a coding agent, the Hub) sets them so the app can tell which agent and which session a call came from
     (journal, reasons, undo of a whole session). ``HOARD_AGENT_MODE=propose`` (``X-Hoard-Mode``) keeps every write of that
     server apart as a proposal, and ``HOARD_PROPOSAL`` (``X-Hoard-Proposal``) names it (docs/commons/proposals.md).
+    What the call itself says (:func:`called_by`) comes before the environment.
     Printable ASCII only, 80 / 120 characters at most; empty values are left out."""
-    env = os.environ if env is None else env
+    env = {**(os.environ if env is None else env), **_SAID.get()}
     out: dict[str, str] = {}
     for name, header, limit in (("HOARD_AGENT_ID", "X-Agent-Id", 80), ("HOARD_AGENT_SESSION", "X-Agent-Session", 120),
                                 ("HOARD_AGENT_MODE", "X-Hoard-Mode", 20), ("HOARD_PROPOSAL", "X-Hoard-Proposal", 80)):
@@ -300,14 +320,19 @@ class CatalogBridge:
     folder of ``mcp_server.py``: pass ``root=__file__``). ``token_env`` / ``token_file`` / ``url_file`` override where the token and
     the app's URL come from (``url_file`` is the ``data/url`` the app records; ``<APP>_URL`` wins over it). ``tool_timeouts``,
     ``default_timeout``, ``refresh_tools_s``, ``autostart``, ``image_content`` (a ``_image: {data, mime}`` in a result becomes an MCP
-    image part, Lumiere's way), ``title`` (for messages), ``heartbeat_s``."""
+    image part, Lumiere's way), ``title`` (for messages), ``heartbeat_s``.
+
+    ``local``: for an app whose tools need no running server. A callable that gives its ASGI application, asked once and only when
+    the app is closed: the same route then answers in this process and nothing is started. Open or closed, a call leaves the same
+    history, can be undone and may be asked to propose instead of writing."""
 
     def __init__(self, *, app: str, service: str, package: str, default_port: int, data_dir_env: Optional[str] = None,
                  token_env: Optional[str] = None, token_file: Union[str, "os.PathLike[str]", None] = None,
                  url_file: Union[str, "os.PathLike[str]", None] = None, default_timeout: float = 90.0, autostart: bool = True,
                  refresh_tools_s: float = 60.0, tool_timeouts: Optional[Mapping[str, float]] = None, image_content: bool = False,
                  title: Optional[str] = None, env_prefix: Optional[str] = None, root: Union[str, "os.PathLike[str]", None] = None,
-                 heartbeat_s: float = 10.0, base_url: Optional[str] = None, instructions: str = "") -> None:
+                 heartbeat_s: float = 10.0, base_url: Optional[str] = None, instructions: str = "",
+                 local: Optional[Callable[[], Any]] = None) -> None:
         self.app = app
         self.service = service
         self.package = package
@@ -317,7 +342,9 @@ class CatalogBridge:
         self.token_file = token_file
         self.url_file = url_file
         self.default_timeout = float(default_timeout)
-        self.autostart = autostart
+        self.autostart = autostart and local is None
+        self.local = local
+        self._local_app: Any = None
         self.refresh_tools_s = float(refresh_tools_s)
         self.tool_timeouts = dict(tool_timeouts or {})
         self.image_content = image_content
@@ -431,7 +458,10 @@ class CatalogBridge:
     # ----- the catalogue
     async def fetch_catalog(self) -> list[dict[str, Any]]:
         """Fetch ``/api/agent/tools`` now (raises on failure)."""
-        data = await asyncio.to_thread(_get_blocking, f"{self.base_url}/api/agent/tools", 10.0)
+        if self.local is not None and not await asyncio.to_thread(self.healthy):
+            _, data, _ = await self._here("GET", "/api/agent/tools")
+        else:
+            data = await asyncio.to_thread(_get_blocking, f"{self.base_url}/api/agent/tools", 10.0)
         tools = data.get("tools") if isinstance(data, dict) else None
         if not isinstance(tools, list):
             raise ValueError("the app's /api/agent/tools did not return a tool list")
@@ -551,9 +581,13 @@ class CatalogBridge:
         meta = self.tool_meta(name)
         read_only = bool(((meta or {}).get("annotations") or {}).get("readOnlyHint"))
         timeout = tool_timeout(meta or {"name": name}, self.default_timeout, arguments=arguments, overrides=self.tool_timeouts)
+        here = self.local is not None and not await asyncio.to_thread(self.healthy)
         try:
-            token = self.token()
+            token = "" if here else self.token()
         except FileNotFoundError:
+            here = here or self.local is not None
+            token = ""
+        if not token and not here:
             # A missing token is not a stopped app: say which file is missing instead of offering to start it.
             if await asyncio.to_thread(self.healthy):
                 return self._error({"error": self.message(NO_TOKEN), "code": "no_token"})
@@ -566,8 +600,19 @@ class CatalogBridge:
             payload: dict[str, Any] = {"name": name, "arguments": arguments}
             if who.get("X-Agent-Id"):
                 payload["caller"] = who["X-Agent-Id"]            # apps that predate the headers still log who called
-            status, body, raw = await _post(f"{self.base_url}/api/agent/call", payload,
-                                            {"Authorization": f"Bearer {token}", **who}, timeout, self._session_client.get())
+            headers = {"Authorization": f"Bearer {token}", **who, **modelq.passing()}
+            if not here:
+                try:
+                    status, body, raw = await _post(f"{self.base_url}/api/agent/call", payload, headers, timeout, self._session_client.get())
+                except _ConnectFailed:
+                    if self.local is None:
+                        raise
+                    here = True                                      # closed between the question and the call: nothing was sent
+                else:
+                    here = self.local is not None and status == 401      # the one on that port keeps its data in another folder
+            if here:
+                headers.pop("Authorization")
+                status, body, raw = await self._here("POST", "/api/agent/call", payload, headers)
         except _ConnectFailed:
             if retry and await asyncio.to_thread(self.start_app):
                 return await self._call(name, arguments, progress, retry=False)
@@ -582,6 +627,39 @@ class CatalogBridge:
                 beat.cancel()
         return self._shape(status, body, raw)
 
+    async def _here(self, method: str, path: str, payload: Any = None, headers: Optional[Mapping[str, str]] = None) -> tuple[int, Any, str]:
+        """The app's own route, answered in this process (``local``). No time limit of its own: the client has one."""
+        if self._local_app is None:
+            self._local_app = await asyncio.to_thread(self.local)        # type: ignore[arg-type]
+        data = b"" if payload is None else json.dumps(payload).encode("utf-8")
+        given = {"Host": f"127.0.0.1:{self.port}", "Content-Type": "application/json", "Content-Length": str(len(data)), **dict(headers or {})}
+        scope = {"type": "http", tokens.IN_PROCESS: True, "asgi": {"version": "3.0", "spec_version": "2.3"}, "http_version": "1.1", "method": method, "scheme": "http", "path": path,
+                 "raw_path": path.encode(), "query_string": b"", "root_path": "", "client": ("127.0.0.1", 0), "server": ("127.0.0.1", self.port),
+                 "headers": [(k.lower().encode("latin-1"), v.encode("latin-1", "replace")) for k, v in given.items()]}
+        status, parts, asked = 500, [], False
+        finished = asyncio.Event()
+
+        async def receive() -> dict[str, Any]:
+            nonlocal asked
+            if asked:
+                await finished.wait()                                    # a listener for the end of the connection
+                return {"type": "http.disconnect"}
+            asked = True
+            return {"type": "http.request", "body": data, "more_body": False}
+
+        async def send(message: Mapping[str, Any]) -> None:
+            nonlocal status
+            if message["type"] == "http.response.start":
+                status = int(message["status"])
+            elif message["type"] == "http.response.body":
+                parts.append(message.get("body", b""))
+                if not message.get("more_body"):
+                    finished.set()
+
+        await self._local_app(scope, receive, send)
+        raw = b"".join(parts)
+        return status, _parse(raw), raw.decode("utf-8", "replace")[:300]
+
     def _shape(self, status: int, body: Any, raw: str) -> BridgeResult:
         if status == 401:
             return self._error({"error": self.message(TOKEN_REFUSED), "code": "token_refused"})
@@ -589,7 +667,7 @@ class CatalogBridge:
             detail = {k: v for k, v in body.items() if k in FORWARDED_KEYS} if isinstance(body, dict) else {}
             detail.setdefault("error", (raw.strip()[:200] if body is None and raw.strip() else f"Error {status}"))
             return self._error(detail)
-        if body is None:
+        if body is None and raw.strip() != "null":
             return self._error({"error": f"The app answered with something that is not JSON (HTTP {status}): {raw.strip()[:200]}",
                                 "code": "bad_response"})
         content: list[dict[str, Any]] = []
@@ -684,7 +762,9 @@ class CatalogBridge:
                     return [to_tool(t) for t in await core.tools()]
 
                 async def call_tool(self, name: str, arguments: dict[str, Any]) -> Any:
-                    return to_result(await core.call(name, arguments, _progress_of(self.get_context())))
+                    context = self.get_context()
+                    with _asked_for(context):
+                        return to_result(await core.call(name, arguments, _progress_of(context)))
 
                 async def list_prompts(self) -> list[Any]:
                     return await skill_prompts()
@@ -697,7 +777,8 @@ class CatalogBridge:
                     return [to_tool(t) for t in await core.tools()]
 
                 async def call_tool(self, name: str, arguments: dict[str, Any], context: Any = None) -> Any:
-                    return to_result(await core.call(name, arguments, _progress_of(context)))
+                    with _asked_for(context):
+                        return to_result(await core.call(name, arguments, _progress_of(context)))
 
                 async def list_prompts(self, *args: Any, **kwargs: Any) -> list[Any]:
                     return await skill_prompts()
@@ -723,6 +804,18 @@ class CatalogBridge:
     async def _prefetch(self) -> None:
         await asyncio.to_thread(self.start_app)
         await self.fetch_catalog()
+
+
+@contextmanager
+def _asked_for(context: Any) -> Iterator[None]:
+    """Who makes this call and who waits for it, when the client says it (``_meta``): the app keeps it as of that agent and
+    session, and what it asks the model for it is served as theirs."""
+    try:
+        meta = context.request_context.meta
+    except (AttributeError, ValueError, LookupError):
+        meta = None
+    with called_by(meta), modelq.incoming(modelq.of_meta(meta)):
+        yield
 
 
 def _progress_of(context: Any) -> Optional[Progress]:

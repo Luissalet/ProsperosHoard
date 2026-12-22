@@ -61,6 +61,7 @@
   }
   const get = (store, key) => tx([store], "readonly", (s) => done(s.get(key)));
   const put = (store, row) => tx([store], "readwrite", (s) => done(s.put(row)));
+  const last = (key) => get("answers", key);                      // what `read` kept, without asking anybody: {data, at} or nothing
 
   // ---- reading: the network first, and what was kept when it does not answer or takes too long
   async function read(key, ask, { patience = PATIENCE_MS } = {}) {
@@ -129,7 +130,8 @@
     } finally { clearTimeout(clock); }
   }
   function said({ data, status }) {
-    const own = data?.error ?? data?.detail ?? data?.message, text = typeof own === "string" ? own : own?.message;
+    const own = data?.error ?? data?.detail ?? data?.message, es = /^es/.test(self.document?.documentElement.lang || self.navigator?.language || "");
+    const text = typeof own === "string" ? own : own?.message || (es ? own?.es : own?.en);
     return text || "HTTP " + status;
   }
   const rows = () => tx(["sends"], "readonly", (s) => done(s.getAll()));
@@ -423,5 +425,5 @@
     void start();
     channel?.postMessage({ what: "how" });                        // the worker that has just served this page knows
   }
-  self.hoardOffline = { read, send, waiting, flush, drop, retry, keep, url, file, kept, release, space, register, serve, get online() { return online; } };
+  self.hoardOffline = { read, last, send, waiting, flush, drop, retry, keep, url, file, kept, release, space, register, serve, get online() { return online; } };
 })(self);

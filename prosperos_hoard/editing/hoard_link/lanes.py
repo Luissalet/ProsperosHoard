@@ -31,7 +31,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Mapping, Optional, Union
 
-from . import atomic
+from . import atomic, modelq
 from .ids import new_id
 from .sqlkit import Database, dumps, loads
 from .waiting import MAX_WAIT_S, wait_for
@@ -67,6 +67,7 @@ class Job:
     reason: str = "schedule"
     # filled in while it runs
     done: threading.Event = field(default_factory=threading.Event, init=False, repr=False, compare=False)
+    waits_for: dict[str, Any] = field(default_factory=dict, init=False, repr=False, compare=False)    # who asked for it (modelq)
     result: Any = field(default=None, init=False, repr=False, compare=False)
     error: str = field(default="", init=False, repr=False, compare=False)
 
@@ -190,6 +191,7 @@ class LaneScheduler:
             if key in self._pending:
                 return None
             self._pending.add(key)
+        job.waits_for = modelq.kept()
         self._queues[job.lane].put(job)
         return job
 
@@ -314,7 +316,8 @@ class LaneScheduler:
         stats = self._stats.setdefault(job.kind, {"runs": 0, "failures": 0, "last_error": "", "last_ms": 0})
         t0 = time.monotonic()
         try:
-            result = job.fn() if job.fn is not None else None
+            with modelq.resumed(job.waits_for or modelq.kept(), job.kind):
+                result = job.fn() if job.fn is not None else None
         except BaseException as exc:
             stats["failures"] += 1
             stats["last_error"] = f"{type(exc).__name__}: {exc}"
@@ -460,6 +463,7 @@ class JobQueue:
         self._handlers: dict[str, tuple[Callable[[JobCtx], Any], str, str]] = {}
         self._queues: dict[str, "queue.Queue[Optional[str]]"] = {lane: queue.Queue() for lane in self.lanes}
         self._running: dict[str, JobCtx] = {}
+        self._waits_for: dict[str, dict[str, Any]] = {}
         self._timers: set[threading.Timer] = set()
         self._threads: list[threading.Thread] = []
         self._lock = threading.Lock()
@@ -568,6 +572,8 @@ class JobQueue:
             job_id = new_id("job")
             self.db.execute(f"INSERT INTO {self.table}(id, kind, lane, state, label, payload, dedupe_key, created_ts) VALUES (?, ?, ?, 'queued', ?, ?, ?, ?)",
                             (job_id, kind, lane, label[:200], dumps(dict(payload or {})), dedupe_key, self.clock()))
+        if kept := modelq.kept():                       # not saved: after a restart nobody is waiting for it
+            self._waits_for[job_id] = kept
         self._emit("queued", job_id)
         if self.inline:
             self._run(job_id)
@@ -583,6 +589,7 @@ class JobQueue:
             changed = self.db.execute(f"UPDATE {self.table} SET state = 'cancelled', cancel_requested = 1, error = 'Cancelled.', finished_ts = ? "
                                       "WHERE id = ? AND state IN ('queued','waiting')", (self.clock(), job_id)).rowcount
             if changed:
+                self._waits_for.pop(job_id, None)
                 self._emit("cancelled", job_id)
         elif job["state"] == "running":
             self.db.execute(f"UPDATE {self.table} SET cancel_requested = 1 WHERE id = ?", (job_id,))
@@ -664,6 +671,7 @@ class JobQueue:
             f"UPDATE {self.table} SET state = ?, result = ?, error = ?, finished_ts = ?, "
             f"progress = CASE WHEN ? = 'done' THEN 100 ELSE progress END WHERE id = ?",
             (state, dumps(result if result is not None else {}), error[:2000], self.clock(), state, job_id))
+        self._waits_for.pop(job_id, None)
         self._emit(state, job_id)
 
     def _run(self, job_id: str) -> None:
@@ -684,7 +692,8 @@ class JobQueue:
             if self._stop.is_set():
                 ctx.request_cancel("shutdown")
         try:
-            result = handler[0](ctx)
+            with modelq.resumed(self._waits_for.get(job_id), row["kind"]):
+                result = handler[0](ctx)
         except JobCancelled:
             self._finish(job_id, "interrupted" if ctx.cancel_reason == "shutdown" else "cancelled",
                          error="Interrupted: the app is stopping." if ctx.cancel_reason == "shutdown" else "Cancelled.")

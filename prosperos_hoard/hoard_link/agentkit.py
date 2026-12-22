@@ -34,8 +34,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Iterator, Mapping, Optional, Sequence, Union
 
-from . import agent_journal, family
-from .tokens import bearer_of, check_bearer, list_agent_tokens, lookup_agent_token, mint_agent_token, revoke_agent_tokens, PROFILES
+from . import agent_journal, family, modelq
+from .tokens import IN_PROCESS, bearer_of, check_bearer, list_agent_tokens, lookup_agent_token, mint_agent_token, revoke_agent_tokens, PROFILES
 
 __all__ = ["Tool", "ann", "Empty", "tool_catalog", "call_tool", "cap_result", "fit_items", "FIT_KEYS", "uncapped", "is_uncapped", "confirm", "AppError",
            "UnknownTool", "validate_arguments", "format_issues", "issues_of", "make_agent_router", "MAX_RESULT_BYTES", "REASON_MIN", "REASON_MAX"]
@@ -218,7 +218,8 @@ def call_tool(tools: Union[Sequence[Tool], Mapping[str, Tool]], ctx: Any, name: 
     if tool is None:
         raise UnknownTool(f"Unknown tool: {name}")
     args = validate_arguments(tool, arguments)
-    result = tool.run(ctx, args)
+    with modelq.within(name):
+        result = tool.run(ctx, args)
     if hasattr(result, "model_dump"):
         result = result.model_dump(mode="json")
     if not isinstance(result, dict):
@@ -481,11 +482,16 @@ def make_agent_router(*, tools_fn: Callable[..., Sequence[Mapping[str, Any]]], c
       here, never by ``call_fn``), ``GET /tools`` also returns ``"skills"`` (the MCP bridge offers them as prompts) and the
       app gets its skills page at ``/api/agent/skills/page`` (choose, add, take away, write a new one).
 
-    * ``proposals``: the app's :class:`hoard_link.fam_proposals.Proposals`. The catalogue gains the common ``proposal_*``
+    * ``proposals``: the app's :class:`hoard_link.fam_proposals.Proposals`, or a callable giving it (it may declare
+      ``request``). The catalogue gains the common ``proposal_*``
       tools and a write call can be made «as a proposal» (``X-Hoard-Mode: propose`` / ``X-Hoard-Proposal: <id>``, ``mode`` /
       ``proposal`` in the body, the arguments ``_mode`` / ``_proposal``, or a session that opened one): its effect is kept
       apart as changes the person keeps or discards. An app without it refuses such a write (``proposals_unsupported``)
       instead of applying it. See ``docs/commons/proposals.md``.
+
+    With ``proposals`` (and in any app with a journal) ``GET /changes``, ``POST /changes/plan`` and ``POST /changes/apply`` list what
+    the agents changed place by place and undo any part of it (:mod:`hoard_link.fam_undo`, ``docs/commons/undo.md``); each write
+    tool of the catalogue says beforehand whether it can be taken back (``x-undo``: ``yes``, ``partly``, ``no``).
 
     Journal lines, the undo answer and the profile rules are described in ``docs/COMMONS.md`` (section *Accountable agents*)."""
     from fastapi import APIRouter, Request
@@ -536,6 +542,7 @@ def make_agent_router(*, tools_fn: Callable[..., Sequence[Mapping[str, Any]]], c
     tool_index: dict[str, Tool] = dict(_index(tools)) if tools is not None else {}
     meta_cache: dict[str, Mapping[str, Any]] = {}
     undo_lock = threading.Lock()
+    engines: dict[str, Any] = {}
 
     # ------------------------------------------------------------------ small helpers
     def folder(request: Any) -> Optional[Path]:
@@ -546,7 +553,23 @@ def make_agent_router(*, tools_fn: Callable[..., Sequence[Mapping[str, Any]]], c
 
     def journal_of(request: Any) -> Optional[agent_journal.Journal]:
         path = folder(request)
+        if path is None:                                   # an app with proposals keeps the journal beside them
+            shelf = proposals_of(request)
+            path = getattr(shelf, "data_dir", None)
         return agent_journal.Journal(path, max_bytes=journal_max_bytes, app=app_name) if path else None
+
+    def changes_of(request: Any) -> Any:
+        """What the agents changed and undoing it (:class:`hoard_link.fam_undo.Changes`); None without a journal."""
+        journal = journal_of(request)
+        if journal is None:
+            return None
+        from .fam_undo import Changes
+        shelf = proposals_of(request)
+        engine = getattr(shelf, "changes", None)
+        if engine is None:
+            engine = engines.setdefault(str(journal.dir), Changes(journal.dir, app=app_name))
+        ctx = context(request)
+        return engine.attach(tools=tool_index, ctx=lambda: ctx, journal=journal)
 
     def context(request: Any) -> Any:
         if ctx_fn is not None:
@@ -567,6 +590,10 @@ def make_agent_router(*, tools_fn: Callable[..., Sequence[Mapping[str, Any]]], c
                 agent_log.exception("tool catalogue failed")
         return meta_cache.get(name)
 
+    def proposals_of(request: Any) -> Any:
+        """The app's proposals (the object, or what a callable gives: an app may build them when it starts)."""
+        return _call_with_request(proposals, request) if callable(proposals) else proposals
+
     def declares_reason(meta: Mapping[str, Any]) -> bool:
         tool = meta.get("_tool")
         try:
@@ -576,6 +603,8 @@ def make_agent_router(*, tools_fn: Callable[..., Sequence[Mapping[str, Any]]], c
         return "reason" in (schema.get("properties") or {})
 
     def authenticate(request: Any) -> Optional[_Access]:
+        if request.scope.get(IN_PROCESS) is True:                # the app's own bridge, with the app closed: no request over HTTP can say this
+            return _Access(None, "all", "", True)
         header = request.headers.get("authorization")
         if check_bearer(header, _call_with_request(token_fn, request)):
             return _Access(None, "all", "", True)
@@ -619,9 +648,20 @@ def make_agent_router(*, tools_fn: Callable[..., Sequence[Mapping[str, Any]]], c
                 f"Every tool that changes something needs a `reason` ({REASON_MIN}-{REASON_MAX} characters, one sentence for the "
                 "history); a call without it is refused with reason_required. Tell the session apart with X-Agent-Id and "
                 "X-Agent-Session so the person can undo everything one session did.")
-        if proposals is not None:
+        shelf = proposals_of(request)
+        try:
+            engine = changes_of(request)
+            if engine is not None:                         # whether each write can be taken back is said before it is made
+                listing = [{**entry, "x-undo": engine.promise(str(entry.get("name")), entry.get("annotations"))}
+                           if _is_write(entry.get("annotations")) and entry.get("name") not in _SKILL_TOOLS else entry for entry in listing]
+                if any(entry.get("x-undo") == "no" for entry in listing):
+                    text = (text or "") + ("\n\n" if text else "") + (
+                        "Tools marked x-undo: no cannot be taken back afterwards: tell the person before you use one.")
+        except Exception:  # noqa: BLE001 - the catalogue never fails for this
+            agent_log.exception("could not say what can be undone")
+        if shelf is not None:
             taken = {str(entry.get("name")) for entry in listing if isinstance(entry, Mapping)}
-            listing = [*listing, *(entry for entry in proposals.catalog() if entry["name"] not in taken)]
+            listing = [*listing, *(entry for entry in shelf.catalog() if entry["name"] not in taken)]
             text = (text or "") + ("\n\n" if text else "") + (
                 "To change something without touching it until the person decides, call proposal_open first: your next writes are "
                 "kept apart as changes, reads show them, and proposal_ready hands them over.")
@@ -651,6 +691,8 @@ def make_agent_router(*, tools_fn: Callable[..., Sequence[Mapping[str, Any]]], c
         validated: Any = None
         before: Any = None
         capture_failed = False
+        engine: Any = None
+        watch: Any = None
         try:
             if meta is not None and access.profile != "all":
                 annotations = meta.get("annotations") or {}
@@ -661,16 +703,17 @@ def make_agent_router(*, tools_fn: Callable[..., Sequence[Mapping[str, Any]]], c
                     return denied(f"The {access.profile} profile of this token does not allow {body.name}.", "profile_forbidden", 403, hint)
             mode = str(arguments.get("_mode") or body.mode or request.headers.get("x-hoard-mode") or "").strip().lower()
             wanted = agent_journal.clean_identity(arguments.get("_proposal") or body.proposal or request.headers.get("x-hoard-proposal"))
-            if proposals is not None and meta is None and proposals.has_tool(body.name):
+            shelf = proposals_of(request)
+            if shelf is not None and meta is None and shelf.has_tool(body.name):
                 if access.profile == "read_only" and not body.name.endswith(("_list", "_get")) \
                         or access.profile == "drafts" and body.name in ("proposal_decide", "proposal_undo"):
                     outcome["error"] = f"profile_forbidden: {access.profile}"
                     return denied(f"The {access.profile} profile of this token does not allow {body.name}.", "profile_forbidden", 403)
                 outcome["ran"] = True
-                result = cap_result(await run_in_threadpool(functools.partial(proposals.call_tool, body.name, arguments, agent=agent, session=session)))
+                result = cap_result(await run_in_threadpool(functools.partial(shelf.call_tool, body.name, arguments, agent=agent, session=session)))
                 outcome["ok"], outcome["result"] = True, result
                 return result
-            if write and proposals is None and (mode == "propose" or wanted):
+            if write and shelf is None and (mode == "propose" or wanted):
                 outcome["error"] = "proposals_unsupported"
                 return denied(f"{app_name} does not keep proposals yet, so {body.name} was not run.", "proposals_unsupported", 409,
                               "Tell the person what you would change, or repeat it without the proposal if they agree.")
@@ -684,8 +727,8 @@ def make_agent_router(*, tools_fn: Callable[..., Sequence[Mapping[str, Any]]], c
                     return reason_error("This tool changes data, so the call needs a reason." if not text else
                                         f"The reason must have {REASON_MIN}-{REASON_MAX} characters (yours has {len(text)}).")
                 reason = text[:REASON_MAX]
-            if proposals is not None and meta is not None:
-                apart = await run_in_threadpool(functools.partial(proposals.plan, body.name, arguments, write=write, agent=agent,
+            if shelf is not None and meta is not None:
+                apart = await run_in_threadpool(functools.partial(shelf.plan, body.name, arguments, write=write, agent=agent,
                                                                   session=session, mode=mode, proposal=wanted, reason=reason))
                 if apart is not None:
                     write = False                          # nothing is written now: the journal gets no line
@@ -702,6 +745,15 @@ def make_agent_router(*, tools_fn: Callable[..., Sequence[Mapping[str, Any]]], c
                     before = await run_in_threadpool(tool.capture, context(request), validated)
                 except Exception:  # noqa: BLE001 - the call itself reports a bad argument; no snapshot means no undo
                     capture_failed = True
+            if journal is not None and body.name not in _SKILL_TOOLS:
+                try:
+                    engine = await run_in_threadpool(changes_of, request)
+                    watch = await run_in_threadpool(functools.partial(engine.begin, body.name, arguments, session=session or agent))
+                except Exception:  # noqa: BLE001 - the write goes on; its line says that it was not seen
+                    agent_log.exception("could not look at what %s will change", body.name)
+            if not write and shelf is not None and meta is not None and (session or agent):
+                with contextlib.suppress(Exception):
+                    shelf.changes.looked(body.name, arguments, session or agent)
             outcome["ran"] = True
             if skills is not None:
                 skills.refresh_soon()                      # an agent at work: time to look at the library again
@@ -751,18 +803,28 @@ def make_agent_router(*, tools_fn: Callable[..., Sequence[Mapping[str, Any]]], c
             extra = {"session": session} if session else {}      # older stubs of record_call do not take it
             recorder = audit_call if audit_call is not None else family.record_call
             recorder(body.name, outcome["ok"], ms, caller=agent or body.caller or "", error=outcome["error"], **extra)
+            if watch is not None and not (write and outcome["ran"]):
+                engine.drop(watch)
             if write and outcome["ran"]:
                 try:
                     await run_in_threadpool(_journal_write, request, body.name, arguments, agent, session, reason, access, outcome,
-                                            ms, tool_index.get(body.name), validated, before, capture_failed)
+                                            ms, tool_index.get(body.name), validated, before, capture_failed, engine, watch)
                 except Exception:  # noqa: BLE001 - the journal must never break a write that already happened
                     agent_log.exception("could not journal %s", body.name)
 
     def _journal_write(request: Any, name: str, arguments: dict[str, Any], agent: str, session: str, reason: str, access: _Access,
-                       outcome: dict[str, Any], ms: int, tool: Optional[Tool], validated: Any, before: Any, capture_failed: bool) -> None:
+                       outcome: dict[str, Any], ms: int, tool: Optional[Tool], validated: Any, before: Any, capture_failed: bool,
+                       engine: Any = None, watch: Any = None) -> None:
         journal = journal_of(request)
         if journal is None:
             return
+        seen: dict[str, Any] = {}
+        if engine is not None:
+            try:                                               # a call that failed may have written half of it: that is told too
+                seen = engine.end(watch, name, arguments, outcome["result"] if outcome["ok"] else None)
+            except Exception:  # noqa: BLE001
+                engine.drop(watch)
+                agent_log.exception("could not see what %s changed", name)
         result = outcome["result"] if outcome["ok"] else None
         tracked: dict[str, Any] = {}
         if outcome["ok"] and tool is not None and tool.track is not None:
@@ -784,7 +846,7 @@ def make_agent_router(*, tools_fn: Callable[..., Sequence[Mapping[str, Any]]], c
             "ids": list(dict.fromkeys(ids))[:30], "objects": list(tracked["objects"] if "objects" in tracked and tracked["objects"] is not None
                          else agent_journal.default_objects(arguments, result))[:30],
             "etag": str(tracked.get("etag") or ""), "ok": bool(outcome["ok"]), "error": agent_journal.mask_text(str(outcome["error"]))[:300],
-            "ms": ms, "profile": access.profile, "token": access.token_id, "undoable": undoable}
+            "ms": ms, "profile": access.profile, "token": access.token_id, "undoable": undoable, **seen}
         if before is not None:
             entry["before"] = before
         if tool is not None and tool.undo is not None and outcome["ok"] and not undoable:
@@ -839,16 +901,62 @@ def make_agent_router(*, tools_fn: Callable[..., Sequence[Mapping[str, Any]]], c
                           "List the sessions with GET /api/agent/journal.")
         ctx = context(request)
         actor = access.agent or "main-token"
+        engine = changes_of(request)
+        stepwise = engine is not None and engine.proposals is not None and any(r.get("changes") for r in journal.entries())
 
         def work() -> dict[str, Any]:
+            if stepwise:
+                return engine.undo_session(session, agent=agent, dry_run=body.dry_run, reason=agent_journal.mask_text(reason)[:REASON_MAX], by=actor)
             with undo_lock:
                 return agent_journal.undo_session(journal, handlers_now(), ctx, session=session, agent=agent, dry_run=body.dry_run,
                                                   reason=agent_journal.mask_text(reason)[:REASON_MAX], actor=actor)
 
         result = await run_in_threadpool(work)
-        if not body.dry_run:
+        if not body.dry_run and not stepwise:
             family.record_undo(app_name, result, reason=reason)
         return {"ok": True, "app": app_name, **result}
+
+    # ------------------------------------------------------------------ what the agents changed, and undoing any of it
+    class PlanBody(BaseModel):
+        select: dict[str, Any] = Field(default_factory=dict)
+        choices: Optional[dict[str, str]] = None
+        digest: str = Field(default="", max_length=80)
+        op: str = Field(default="", max_length=80)
+        by: str = Field(default="person", max_length=40)
+        agent: str = Field(default="", max_length=80)
+        session: str = Field(default="", max_length=120)
+        reason: Optional[str] = Field(default=None, max_length=5000)
+
+    async def on_changes(request: Any, work: Callable[[Any], Any], *, acts: bool = False) -> Any:
+        access = authenticate(request)
+        if access is None:
+            return JSONResponse({"error": "Invalid MCP token.", "code": "unauthorized"}, status_code=401)
+        if acts and access.profile != "all":
+            return denied(f"The {access.profile} profile of this token cannot undo.", "profile_forbidden", 403)
+        engine = await run_in_threadpool(changes_of, request)
+        if engine is None:
+            return denied("This app does not keep an agent journal.", "journal_unavailable", 404)
+        try:
+            return await run_in_threadpool(work, engine)
+        except AppError as error:
+            return JSONResponse({"ok": False, **error.to_dict()}, status_code=error.status)
+
+    @router.get("/changes")
+    async def changes_route(request: Request, id: str = "", uri: str = "", since: float = 0.0, until: float = 0.0, agent: str = "", session: str = "",
+                            op: str = "", limit: int = 100) -> Any:
+        if id:
+            return await on_changes(request, lambda engine: engine.one(id))
+        select = {"uri": uri, "since": since, "until": until, "agent": agent, "session": session, "op": op}
+        return await on_changes(request, lambda engine: engine.list({k: v for k, v in select.items() if v}, limit=limit))
+
+    @router.post("/changes/plan")
+    async def changes_plan(request: Request, body: PlanBody) -> Any:
+        return await on_changes(request, lambda engine: engine.plan(body.select, body.choices))
+
+    @router.post("/changes/apply")
+    async def changes_apply(request: Request, body: PlanBody) -> Any:
+        return await on_changes(request, lambda engine: engine.apply(body.op, body.select, body.choices, digest=body.digest, by=body.by, agent=body.agent,
+                                                                     session=body.session, reason=body.reason or ""), acts=True)
 
     # ------------------------------------------------------------------ extra tokens (main token only)
     def main_only(request: Any) -> Any:
