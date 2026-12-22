@@ -1635,6 +1635,7 @@ def studio_director(action: str = "plan", idea: str = "", production: Optional[s
     (with `layers`, as in studio_layer_shot; image "still" is the shot's own picture). Its `text` only says what happens.
     For the same characters and place in every shot, give them a reference picture in the cast and name them in `cast`.
     action="edit" (production): changes [{id, text|visual|action|framing|move|effects|cast|animate|seconds|sounds|motion|quiet|layers},
+    {id, still|clip: asset_id} (a picture or a video of the library for that shot; also in the shots of action="create"),
     {id, redo: "image"|"clip"}, {id, take: asset_id}, {id, delete: true}, {after: id|null, text, ...},
     {id, move_to: n}]; `director` here patches the shared direction. Only what changed is remade; run=true
     queues it. action="run" resumes a film. Read it with studio_director_catalog(production=...).

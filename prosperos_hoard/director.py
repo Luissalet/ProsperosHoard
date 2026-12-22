@@ -437,6 +437,9 @@ def normalise_shots(shots: Any, default_move: str = "push-in", strict: bool = Tr
         if silent:
             shot.update(wordless.shot_fields(raw, f"shots[{i}]", strict, lambda m: DirectorError("bad_shots", m)))
             shot["animate"] = shot["motion"] != "still"
+        for key in ("still", "clip"):             # a picture or a clip of the library the shot already has
+            if isinstance(raw.get(key), str) and raw[key].strip():
+                shot[key] = raw[key].strip()[:60]
         for key in ("seed", "clip_seed"):
             if isinstance(raw.get(key), int) and not isinstance(raw.get(key), bool):
                 shot[key] = int(raw[key]) % (2**31 - 1)
@@ -719,7 +722,7 @@ def view(state: dict[str, Any]) -> dict[str, Any]:
         item = items.get(shot["id"]) or {}
         takes = list(dict.fromkeys([a for t in history.get(shot["id"]) or [] for a in t.get("asset_ids") or []]))
         placed = plan_by.get(shot["id"]) or {}
-        shots.append({**shot, "still": item.get("asset_id"), "takes": takes, "clip": clips.get(shot["id"]),
+        shots.append({**shot, "still": item.get("asset_id") or shot.get("still"), "takes": takes, "clip": clips.get(shot["id"]) or shot.get("clip"),
                       "start_s": placed.get("start_s"), "duration_s": placed.get("duration_s")})
     timelines = ((done.get("timeline") or {}).get("timelines") or {})
     return {"production": state["slug"], "name": state.get("name"), "status": state.get("status"), "stage": state.get("stage"),
@@ -749,6 +752,7 @@ def script_from_shots(shots: list[dict[str, Any]], old: Optional[dict[str, Any]]
 # ------------------------------------------------------------------ edits
 
 STILL_FIELDS = ("visual", "framing", "cast")
+OWN_FIELDS = ("still", "clip")
 CLIP_FIELDS = ("action", "move", "effects", "animate")
 SILENT_FIELDS = ("seconds", "sounds", "motion", "quiet", "layers")
 
@@ -827,17 +831,17 @@ def update_shots(data_dir: Path, slug: str, changes: Any, direction_patch: Optio
                 shots.remove(shot)
                 shots.insert(pos, shot)
                 redo_voice = True
-            fields = {k: v for k, v in change.items() if k in ("text", *STILL_FIELDS, *CLIP_FIELDS, *(SILENT_FIELDS if silent else ()))}
+            fields = {k: v for k, v in change.items() if k in ("text", *STILL_FIELDS, *CLIP_FIELDS, *OWN_FIELDS, *(SILENT_FIELDS if silent else ()))}
             if fields:
                 before = {k: v for k, v in shot.items() if k not in (("motion",) if "animate" in fields or "layers" in fields else ())}
                 fresh = normalise_shots([{**before, **fields}], d["move"], silent=silent)[0]
                 fresh["id"] = sid
                 if fresh["text"] != shot["text"]:
                     redo_voice = True
-                if any(fresh[k] != shot.get(k) for k in STILL_FIELDS):
+                if any(fresh[k] != shot.get(k) for k in STILL_FIELDS) or fresh.get("still") != shot.get("still"):
                     items.pop(sid, None)
                     clips.pop(sid, None)
-                if any(fresh[k] != shot.get(k) for k in CLIP_FIELDS):
+                if any(fresh[k] != shot.get(k) for k in CLIP_FIELDS) or fresh.get("clip") != shot.get("clip"):
                     clips.pop(sid, None)
                 if silent and (any(fresh.get(k) != shot.get(k) for k in ("motion", "layers")) or fresh["seconds"] > shot.get("seconds", 0)
                                or (fresh["motion"] in ("poses", "layers") and any(fresh.get(k) != shot.get(k) for k in ("seconds", "sounds")))):
@@ -846,6 +850,7 @@ def update_shots(data_dir: Path, slug: str, changes: Any, direction_patch: Optio
                 shot.update(fresh)
             take = change.get("take")
             if take:
+                shot.pop("still", None)
                 pool = [a for t in (visuals.get("history") or {}).get(sid) or [] for a in t.get("asset_ids") or []]
                 if take not in pool:
                     raise DirectorError("bad_changes", f"changes[{i}].take: {take} is not a still of shot {sid}")
@@ -855,7 +860,10 @@ def update_shots(data_dir: Path, slug: str, changes: Any, direction_patch: Optio
             redo = change.get("redo")
             if redo not in (None, "image", "clip"):
                 raise DirectorError("bad_changes", f"changes[{i}].redo is 'image' or 'clip'")
+            if redo:                              # drawn again: what it brought from the library goes
+                shot.pop("clip", None)
             if redo == "image":
+                shot.pop("still", None)
                 shot["seed"] = (_shot_seed(state["spec"], shot, 0, "seed", 100_000) + 7919) % (2**31 - 1)
                 items.pop(sid, None)
                 clips.pop(sid, None)
@@ -998,6 +1006,10 @@ class DirectorRun(shorts.ShortRun):
         entry = self.state["done"].setdefault("visuals", {"complete": False, "items": {}})
         entry["plan"] = self._plan()
         items = self.items("visuals")
+        for p in entry["plan"]:
+            own = self._own(p["key"], "still", "image")
+            if own and (items.get(p["key"]) or {}).get("asset_id") != own:
+                items[p["key"]] = {"asset_id": own, "source": "library", "kind": "image"}
         keep = {p["key"] for p in entry["plan"]}
         for key in [k for k in items if k not in keep]:
             items.pop(key)
@@ -1025,6 +1037,19 @@ class DirectorRun(shorts.ShortRun):
             raise DirectorError("missing_visuals", f"no picture for shot(s) {', '.join(missing)}")
         entry["complete"] = True
 
+    def _own(self, key: str, field: str, kind: str) -> Optional[str]:
+        """The picture or the clip of the library a shot brings, or None."""
+        asset_id = self._shot(key).get(field)
+        if not asset_id:
+            return None
+        try:
+            asset = self.store.get_asset(asset_id)
+        except prod.NotFound:
+            asset = {}
+        if asset.get("kind") != kind:
+            raise DirectorError(f"missing_{field}", f"shot {key}: {asset_id} is not {'a picture' if kind == 'image' else 'a video'} of the library")
+        return asset_id
+
     def _clip_targets(self) -> list[str]:
         plan_keys = [p["key"] for p in (self.state["done"].get("visuals") or {}).get("plan") or []]
         items = self.items("visuals")
@@ -1050,6 +1075,10 @@ class DirectorRun(shorts.ShortRun):
         d = self.director
         plan_by = {p["key"]: p for p in self.state["done"]["visuals"]["plan"]}
         stills = self.items("visuals")
+        for key in targets:
+            own = self._own(key, "clip", "video")
+            if own:
+                items[key] = own
         drawn = [k for k in targets if k not in items and self._shot(k).get("motion") in ("poses", "layers")]
         for n, key in enumerate(drawn):
             items[key] = self._draw_layers(key, stills[key]["asset_id"], lambda f, n=n: self.tick(self.stage_fraction((n + f) / len(drawn)), "shots without a model"))

@@ -148,6 +148,19 @@ def test_a_film_with_no_voice_end_to_end(client):
     bad = c.post("/api/agent/studio_director", json={"action": "edit", "production": slug, "director": {"wordless": False}})
     assert bad.status_code >= 400
 
+    # a clip and a picture of the library in place of the film's own, and back
+    mine = {"clip": after["p1"][1], "still": after["p1"][0]}
+    r = c.post("/api/agent/studio_director", json={"action": "edit", "production": slug, "changes": [{"id": "p3", "clip": mine["clip"]}, {"id": "p2", "still": mine["still"]}]})
+    assert wait_job(c, r.json()["job"]["id"])["state"] == "done"
+    film = c.post("/api/agent/studio_director", json={"action": "get", "production": slug}).json()["director"]
+    assert film["shots"][2]["clip"] == mine["clip"] and film["shots"][1]["still"] == mine["still"] and film["shots"][2]["still"] == before["p3"][0]
+    r = c.post("/api/agent/studio_director", json={"action": "edit", "production": slug, "changes": [{"id": "p3", "redo": "clip"}]})
+    assert wait_job(c, r.json()["job"]["id"])["state"] == "done"
+    film = c.post("/api/agent/studio_director", json={"action": "get", "production": slug}).json()["director"]
+    assert film["shots"][2]["clip"] not in (mine["clip"], None)
+    r = c.post("/api/agent/studio_director", json={"action": "edit", "production": slug, "changes": [{"id": "p2", "still": "a_nope"}]})
+    assert wait_job(c, r.json()["job"]["id"])["state"] == "failed"
+
 
 def test_a_sound_and_a_layer_shot_from_the_tools(client):
     c, app, _ = client
