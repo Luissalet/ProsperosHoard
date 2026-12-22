@@ -4870,7 +4870,23 @@ def create_app(data_dir: Path, static_dir: Optional[Path] = None, port: int = 88
                 try:
                     current = store.get_job(state["job_id"])
                     if current["state"] in ("queued", "waiting_gpu", "running"):
-                        return current
+                        if current["id"] not in queue.held():
+                            return current
+                        # left halfway by a restart, and now asked for again: its pieces go on too. A picture that
+                        # was on the card when it was cut is drawn again, not waited for
+                        pending = [p.get("pending") or {} for p in (state.get("partial") or {}).values()]
+                        queue.release([j for p in pending for j in p.values()])
+                        for p in pending:
+                            for key, job_id in list(p.items()):
+                                try:
+                                    lost = store.get_job(job_id)["state"] in ("failed", "cancelled")
+                                except NotFound:
+                                    lost = True
+                                if lost:
+                                    p.pop(key)
+                        productions_mod.save_state(store.data_dir, state)
+                        queue.release([current["id"]])
+                        return store.get_job(current["id"])
                 except NotFound:
                     pass
             job = queue.enqueue("production", "cpu", {"slug": slug, "name": state.get("name")},
@@ -7545,6 +7561,7 @@ def create_app(data_dir: Path, static_dir: Optional[Path] = None, port: int = 88
                 "</body></html>"
             )
 
+    app.state.resume_held_jobs = queue.resume_held
     if start_workers:
         _housekeeping(store)
         queue.start(resume_pending=resume_pending)

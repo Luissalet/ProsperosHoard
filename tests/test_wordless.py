@@ -11,7 +11,7 @@ import wave
 import numpy as np
 import pytest
 
-from prosperos_hoard import director, layer_shots, sound_kit, video, wordless
+from prosperos_hoard import director, layer_shots, productions, sound_kit, video, wordless
 from test_shorts import wait_job
 
 REPLY = """```json
@@ -247,3 +247,28 @@ def test_clips_in_720p_follow_the_still(client, fake_comfy):
         assert asked and all((p.get("width"), p.get("height")) == size for p in asked), asked
         film = c.post("/api/agent/studio_director", json={"action": "get", "production": slug}).json()["director"]
         assert film["direction"]["sharp"] is sharp
+
+
+def test_a_film_cut_by_a_restart_goes_on_when_it_is_asked_for(client, fake_comfy, data_dir):
+    c, app, _ = client
+    r = c.post("/api/agent/studio_director", json={"action": "create", "name": "A medias", "run": False, "settings": {"animatic": False},
+                                                   "shots": [{"text": "Mira.", "visual": "a puppet", "seconds": 1, "motion": "still"}],
+                                                   "director": {"wordless": True, "title_card": "none"},
+                                                   "options": {"timeline": {"aspects": ["16:9"], "qualities": ["preview"]}}}).json()
+    slug, store = r["production"]["slug"], app.state.store
+    state = _state(store, slug)
+    job = store.create_job("production", "cpu", {"slug": slug, "name": "A medias"})
+    cut = store.create_job("generate_image", "gpu", {"prompt": "a puppet"}, project_id=state["project_id"])
+    store.record_comfy_submission(cut["id"], {"phase": "accepted"})
+    for j in (job, cut):
+        store.update_job(j["id"], state="running")
+    state["job_id"] = job["id"]
+    state.setdefault("partial", {})["visuals"] = {"pending": {"p1": cut["id"]}}
+    productions.save_state(store.data_dir, state)
+    app.state.queue._held_jobs.update({job["id"], cut["id"]})                          # what a start without work of another day leaves
+    assert store.get_job(job["id"])["state"] == "running" and app.state.queue.held() == {job["id"], cut["id"]}
+    again = c.post("/api/agent/studio_director", json={"action": "run", "production": slug}).json()
+    assert again["job"]["id"] == job["id"] and not app.state.queue.held()
+    assert wait_job(c, job["id"])["state"] == "done"
+    assert store.get_job(cut["id"])["state"] == "failed" and _state(store, slug)["done"]["visuals"]["complete"]
+    assert app.state.resume_held_jobs == app.state.queue.resume_held

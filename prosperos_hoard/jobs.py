@@ -36,7 +36,7 @@ import logging
 import threading
 import time
 import traceback
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Iterable, Optional
 
 from .store import NotFound, Store
 from .util import now_iso
@@ -185,6 +185,22 @@ class JobQueue:
                 self._held_jobs.clear()
         for event in self._wake.values():
             event.set()
+
+    def held(self) -> set[str]:
+        """The jobs left from another day that nobody has taken up again."""
+        with self._claim_lock:
+            return set(self._held_jobs)
+
+    def release(self, job_ids: Iterable[str]) -> int:
+        """Take up again only these held jobs, because someone asked for that piece of work."""
+        with self._claim_lock:
+            ids = self._held_jobs & set(job_ids)
+            if ids:
+                self.store.requeue_running_jobs(types=self._types, exclude_types=self._excluded_types, only_ids=ids)
+                self._held_jobs -= ids
+        for event in self._wake.values():
+            event.set()
+        return len(ids)
 
     def stop(self) -> None:
         self._stop.set()
