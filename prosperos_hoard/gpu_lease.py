@@ -27,7 +27,7 @@ OWNER = "prospero"
 WAIT_S = 120.0
 DEFAULT_MB = 7000
 #: job type -> the VRAM class it needs (an image job's class comes from its engine)
-TYPE_CLASS = {"animate": "wan", "compose_song": "ace", "character_sheet": "qwen21", "edit_image": "qwen21"}
+TYPE_CLASS = {"clip_upscale": "esrgan", "animate": "wan", "compose_song": "ace", "character_sheet": "qwen21", "edit_image": "qwen21"}
 #: an edit's class comes from its operation (an upscale is not a 12 GB edit model)
 EDIT_CLASS = {"upscale": "esrgan", "remove_background": "birefnet", "pose_map": "control", "depth_map": "control"}
 #: a generate job with a clip template needs the video model, not the image engine

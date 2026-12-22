@@ -132,6 +132,7 @@ export function DirectorModal({ onClose, onStarted }: { onClose: () => void; onS
   const [takes, setTakes] = useState(1);
   const [endFrames, setEndFrames] = useState(false);
   const [sharp, setSharp] = useState(false);
+  const [upscale, setUpscale] = useState(false);
   const [sfx, setSfx] = useState(true);
   const [music, setMusic] = useState<"none" | "compose">("compose");
   const [musicTags, setMusicTags] = useState("cinematic ambient score, soft strings, slow build, no vocals");
@@ -155,7 +156,7 @@ export function DirectorModal({ onClose, onStarted }: { onClose: () => void; onS
 
   const direction = () => ({
     picks: Object.fromEntries(Object.entries(picks).filter(([, v]) => v && v !== "auto")),
-    era: useEra ? era : null, move, engine, takes, end_frames: endFrames, sharp, sfx, cast,
+    era: useEra ? era : null, move, engine, takes, end_frames: endFrames, sharp, upscale, sfx, cast,
     ...(wordless ? { wordless: true, drawings, ambience, title_card: titleCard, people: persons.filter((x) => x.name.trim() && x.look.trim()) } : {}),
   });
   const setPick = (axis: string, value: string) => {
@@ -292,6 +293,7 @@ export function DirectorModal({ onClose, onStarted }: { onClose: () => void; onS
             <span className="small mono">{useEra ? era : "—"}</span>
             <label className="row small" style={{ gap: 6 }}><input type="checkbox" checked={endFrames} onChange={(e) => setEndFrames(e.target.checked)} /> {es ? "Cada plano acaba en la imagen del siguiente" : "Each shot ends on the next one's picture"}</label>
             <label className="row small" style={{ gap: 6 }}><input type="checkbox" checked={sharp} onChange={(e) => setSharp(e.target.checked)} /> {es ? "Clips en 720p (más lento)" : "720p clips (slower)"}</label>
+            <label className="row small" style={{ gap: 6 }}><input type="checkbox" checked={upscale} onChange={(e) => setUpscale(e.target.checked)} /> {es ? "Subir los clips a 1080p" : "Enlarge the clips to 1080p"}</label>
             {!wordless && <label className="row small" style={{ gap: 6 }}><input type="checkbox" checked={sfx} onChange={(e) => setSfx(e.target.checked)} /> {es ? "Efecto de sonido en los cortes" : "Sound effect on cuts"}</label>}
           </div>
           <div className="grid-2">

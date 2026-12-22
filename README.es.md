@@ -57,7 +57,7 @@ Usos típicos:
 
 **Vídeo**
 - Imagen a vídeo con Wan 2.2 (TI2V 5B, I2V 14B), SVD y LTX 2.3 (con refinado 2x opcional y control de estructura); transferencia de movimiento, sincronía labial (voz y canto largo) y clips de primer a último fotograma.
-- Rehacer un tramo de un clip (Wan VACE), editar un clip entero desde una instrucción, suavizar clips a más fps y revisar el movimiento con comprobaciones técnicas y un modelo de visión opcional.
+- Rehacer un tramo de un clip (Wan VACE), editar un clip entero desde una instrucción, suavizar clips a más fps, subirlos a 1080p o más con Real-ESRGAN y revisar el movimiento con comprobaciones técnicas y un modelo de visión opcional.
 - Con audio conectado a un nodo de vídeo, **Por pausas** busca tramos en el equipo. Escucha uno y aplica su inicio y duración a la sincronía labial. Un asterisco indica cortes fuera de una pausa.
 - Selecciona en la biblioteca un original y una o dos variantes. **Comparar imágenes** permite deslizar la división y localizar qué píxeles cambian dentro y fuera de la misma zona.
 - Lienzos de nodos (Spaces) con conexiones tipadas y coloreadas para imágenes, clips, canciones, reparto, capas y asistentes, con deshacer y biblioteca de nodos acoplada. Marca entradas y salidas para ejecutar un grafo como formulario o expórtalo como técnica reutilizable.
@@ -172,7 +172,7 @@ El catálogo se puede consultar antes de activar los módulos. Las respuestas su
 | Módulos y proyectos audiovisuales | `studio_modules`, `studio_module_set`, `audiovisual_objects`, `audiovisual_projects`, `studio_project_create`, `studio_project_transfer`, `video_export` (el MP4 terminado de cualquier vídeo), `clip_from_image`, `video_from_thing` (un vídeo con algo de otra app), `video_update`, `video_sources` |
 | Propuestas | `proposal_open`, `proposal_add`, `proposal_ready`, `proposal_list`, `proposal_get`, `proposal_decide`, `proposal_undo`; lo que escribe una sesión con una propuesta abierta queda aparte |
 | Imágenes | `studio_generate_image`, `studio_edit_image`, `studio_image_compare`, `studio_regional_edit`, `studio_review_character_key`, `studio_outpaint`, `studio_reframe`, `studio_prompt_enhance`, `studio_cinema`, `workflow_preflight`, `studio_import_app` |
-| Vídeo y clips | `studio_video_engines`, `studio_animate`, `studio_retake`, `studio_clip_edit`, `studio_interpolate`, `studio_review_clip`, `studio_video_frames`, `studio_spaces`, `studio_graphic_shot`, `studio_graphic_render`, `manim_*` |
+| Vídeo y clips | `studio_video_engines`, `studio_animate`, `studio_retake`, `studio_clip_edit`, `studio_interpolate`, `studio_upscale_clip`, `studio_review_clip`, `studio_video_frames`, `studio_spaces`, `studio_graphic_shot`, `studio_graphic_render`, `manim_*` |
 | Audio y voz | `studio_compose`, `studio_analyze_audio`, `studio_time_lyrics`, `studio_stems`, `studio_voice`, `voice_*` (motores, crear, listar, hablar, transcribir, audiolibro, doblaje, repetir palabras) |
 | Diseño | `studio_design`, `studio_photocard_set`, `studio_board`, `studio_style_cards` |
 | Línea de tiempo y render | `studio_timeline`, `studio_render`, `studio_export_timeline`, `studio_canvas`, `studio_style_profile_*`, `studio_production_reference_impact`, `studio_production_finishing`, `production_export_lumiere` |

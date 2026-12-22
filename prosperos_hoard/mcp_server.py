@@ -1625,6 +1625,7 @@ def studio_director(action: str = "plan", idea: str = "", production: Optional[s
     "look": "dream", "grade": "teal"}, "era": 1980, "move": "push-in" (default camera move),
     "effects": ["fog-roll"] (on every shot), "engine": "auto"|"ltx23"|"wan14b"|"wan", "takes": 1-4,
     "end_frames": true (each clip ends on the next shot's still), "sharp": true (Wan 14B clips in 720p, about three times slower),
+    "upscale": true (every generated clip enlarged to 1080p with Real-ESRGAN),
     "sfx": true, "cast": ["Nombre"]
     (@Nombre references from the project's cast)}.
     options: the narrated short's (voice, music {"mode": "compose", "tags": ...}, captions,
@@ -2204,6 +2205,21 @@ def studio_reframe(asset_id: str, aspect: str = "9:16", framing: str = "fill", f
     return _call("POST", "/api/agent/studio_reframe", json={"asset_id": asset_id, "aspect": aspect, "framing": framing,
                                                            "focus_x": focus_x, "focus_y": focus_y, "quality": quality,
                                                            "wait_s": wait_s})
+
+
+@tool(ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False))
+def studio_upscale_clip(asset_id: str, height: int = 1080, wait_s: float = 0) -> dict[str, Any]:
+    """Make a clip bigger and sharper, every frame through Real-ESRGAN / subir un clip a 1080p o más.
+
+    height is the short side of the result: 720, 1080 (default), 1440 or 2160. Clips of up to 60 s; the shape, the
+    frame rate and the sound stay. Runs on the GPU in ComfyUI (RealESRGAN_x4plus in models/upscale_models). A new
+    asset; the original stays. For a whole directed film use studio_director with director {"upscale": true}.
+    Returns the job: poll studio_job or pass wait_s.
+
+    Keywords: upscale video, sharpen clip, 1080p, 4k, super resolution, enlarge video, subir resolucion, nitidez,
+    clip borroso, ampliar video, mejorar calidad
+    """
+    return _call("POST", "/api/agent/studio_upscale_clip", json={"asset_id": asset_id, "height": height, "wait_s": wait_s})
 
 
 @tool(ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False))

@@ -17,7 +17,8 @@ these differences:
 - every still is generated (the project's image engine, Qwen-Image when it is
   installed), `takes` per shot in one batch, and every shot is animated with
   the chosen video engine (LTX 2.3, Wan 2.2 14B or 5B, or the best installed);
-- `sharp` asks the big video model for 720p clips instead of 480p;
+- `sharp` asks the big video model for 720p clips instead of 480p, and
+  `upscale` takes every generated clip to 1080p (clip_upscale.py);
 - `end_frames` makes each clip end on the next shot's still (first/last frame
   model), so the cut becomes a continuous move;
 - `sfx` lays a synthesised whoosh on every cut under the voice;
@@ -661,7 +662,8 @@ def normalise_director(d: Any) -> dict[str, Any]:
     cast = [_clean(n, 60).lstrip("@") for n in d.get("cast") or [] if _clean(n, 60)][:8]
     silent = bool(d.get("wordless", False))
     out = {"picks": picks, "era": era, "move": move, "effects": list(dict.fromkeys(effects)), "engine": engine_id,
-           "takes": takes, "end_frames": bool(d.get("end_frames", False)), "sharp": bool(d.get("sharp", False)), "sfx": bool(d.get("sfx", True)), "cast": cast,
+           "takes": takes, "end_frames": bool(d.get("end_frames", False)), "sharp": bool(d.get("sharp", False)), "upscale": bool(d.get("upscale", False)),
+           "sfx": bool(d.get("sfx", True)), "cast": cast,
            "idea": _clean(d.get("idea"), 1200), "wordless": silent}
     if silent:
         out.update(wordless.film_fields(d, lambda m: DirectorError("bad_director", m)))
@@ -733,7 +735,7 @@ def view(state: dict[str, Any]) -> dict[str, Any]:
     timelines = ((done.get("timeline") or {}).get("timelines") or {})
     return {"production": state["slug"], "name": state.get("name"), "status": state.get("status"), "stage": state.get("stage"),
             "title": (done.get("script") or {}).get("title"), "idea": d.get("idea"),
-            "direction": {k: d[k] for k in ("picks", "era", "move", "effects", "engine", "takes", "end_frames", "sharp", "sfx", "cast", "wordless",
+            "direction": {k: d[k] for k in ("picks", "era", "move", "effects", "engine", "takes", "end_frames", "sharp", "upscale", "sfx", "cast", "wordless",
                                             "drawings", "ambience", "title_card", "people") if k in d},
             "shots": shots, "renders": {aspect: info.get("renders") for aspect, info in timelines.items()},
             "message": state.get("message")}
@@ -1173,6 +1175,14 @@ class DirectorRun(shorts.ShortRun):
                 self.log("clip", key=key, asset_id=ids[0])
 
         self.wait_jobs("clips", done, "clips")
+        if d.get("upscale"):
+            for key in targets:
+                clip = self.store.get_asset(items[key]) if key in items and key not in pending else {}
+                if (clip.get("recipe") or {}).get("backend") == "comfyui" and items[key] != self._own(key, "clip", "video") \
+                        and min(clip.get("width") or 0, clip.get("height") or 0) < 1080:
+                    pending[key] = self.studio.upscale_clip({"asset_id": clip["id"]})["id"]
+                    self.save()
+            self.wait_jobs("clips", done, "clips to 1080p")
         entry["complete"] = True
 
     def _draw_layers(self, key: str, still: str, tell: Callable[[float], None]) -> str:

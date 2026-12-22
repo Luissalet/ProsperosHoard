@@ -40,6 +40,7 @@ from . import audio as audio_mod
 from . import charkit
 from . import charpack
 from . import clip_edit as clip_edit_mod
+from . import clip_upscale
 from . import image_prompts
 from . import interpolate as interpolate_mod
 from . import character_keys, comfy_driver, engine, hub_piece, portrait, procutil, template_engines
@@ -1055,6 +1056,13 @@ class ReframeBody(BaseModel):
     focus_y: Optional[float] = None
     quality: str = "final"                      # final | preview (720p, faster)
     project: Optional[str] = None
+    wait_s: float = 0
+
+
+class ClipUpscaleBody(BaseModel):
+    asset_id: str
+    height: int = 1080                          # the short side of the result: 720 | 1080 | 1440 | 2160
+    model: Optional[str] = None                 # another file of ComfyUI/models/upscale_models
     wait_s: float = 0
 
 
@@ -2301,6 +2309,7 @@ def create_app(data_dir: Path, static_dir: Optional[Path] = None, port: int = 88
         queue.register("qr_verify", lambda job, p: qr_video.verify_job(store, job, p))
         queue.register("interpolate", lambda job, p: interpolate_mod.run(store, job, p))
         queue.register("retake", lambda job, p: engine.retake_job(store, backend, job, p))
+        queue.register("clip_upscale", lambda job, p: clip_upscale.run(store, backend, job, p))
         queue.register("clip_edit", lambda job, p: engine.clip_edit_job(store, backend, job, p))
         queue.register("graphic_render", lambda job, p: graphic_shots.render_job(store, job, p))
         queue.register("layer_shot", lambda job, p: _layer_shot_job(store, job, p))
@@ -4379,6 +4388,9 @@ def create_app(data_dir: Path, static_dir: Optional[Path] = None, port: int = 88
         def composite(self, project_id: str, body: dict[str, Any]) -> dict[str, Any]:
             return engine.composite_media(store, project_id, body["background"], body["layers"])
 
+        def upscale_clip(self, body: dict[str, Any]) -> dict[str, Any]:
+            return op_clip_upscale(ClipUpscaleBody(**body))["job"]
+
         def clip_edit(self, body: dict[str, Any]) -> dict[str, Any]:
             return op_clip_edit(ClipEditBody(**{k: v for k, v in body.items() if v is not None}))["job"]
 
@@ -5479,6 +5491,22 @@ def create_app(data_dir: Path, static_dir: Optional[Path] = None, port: int = 88
     @app.post("/api/agent/studio_interpolate")
     def agent_interpolate(body: InterpolateBody):
         return agent("studio_interpolate", body.asset_id, lambda: op_interpolate(body))
+
+    def op_clip_upscale(body: ClipUpscaleBody) -> dict[str, Any]:
+        clip, _, size = clip_upscale.check(store, body.asset_id, body.height)
+        engine.require_model_file(backend, "upscale", body.model or engine.UPSCALE_MODEL_DEFAULT)
+        job = queue.enqueue("clip_upscale", "gpu", body.model_dump(exclude={"wait_s"}), project_id=clip["project_id"])
+        if body.wait_s:
+            job = queue.wait_for(job["id"], body.wait_s)
+        return {"job": engine.job_view(job), "width": size[0], "height": size[1]}
+
+    @app.post("/api/assets/{asset_id}/upscale-clip")
+    def asset_clip_upscale(asset_id: str, body: ClipUpscaleBody):
+        return op_clip_upscale(body.model_copy(update={"asset_id": asset_id}))
+
+    @app.post("/api/agent/studio_upscale_clip")
+    def agent_clip_upscale(body: ClipUpscaleBody):
+        return agent("studio_upscale_clip", body.asset_id, lambda: op_clip_upscale(body))
 
     def op_retake(body: RetakeBody) -> dict[str, Any]:
         clip = store.get_asset(body.asset_id)

@@ -568,7 +568,9 @@ class FakeComfyServer:
         save_node = _first(workflow, "SaveImage") or _first(workflow, "SaveImageAdvanced")
 
         outputs: dict[str, Any] = {}
-        if _first(workflow, "ImageUpscaleWithModel") is not None and save_node is not None:
+        if _first(workflow, "ImageUpscaleWithModel") is not None and _first(workflow, "LoadVideo") is not None:
+            node_id = self._render_bigger_clip(prompt_id, workflow, outputs)
+        elif _first(workflow, "ImageUpscaleWithModel") is not None and save_node is not None:
             node_id = self._render_upscale(prompt_id, workflow, save_node, outputs)
         elif _first(workflow, "JoinImageWithAlpha") is not None and save_node is not None:
             node_id = self._render_cutout(prompt_id, workflow, save_node, outputs)
@@ -639,6 +641,18 @@ class FakeComfyServer:
         out.save(self.output_dir / filename)
         node_id = [k for k, v in workflow.items() if v is save_node][0]
         outputs[node_id] = {"images": [{"filename": filename, "subfolder": "", "type": "output"}]}
+        return node_id
+
+    def _render_bigger_clip(self, prompt_id: str, workflow: dict[str, Any], outputs: dict) -> str:
+        """LoadVideo -> upscale model -> ImageScale -> PreviewImage: every frame of the clip, at the size asked for."""
+        import subprocess
+        from ..backend import ffmpeg_path
+        source = self.input_dir / Path(str(_first(workflow, "LoadVideo")["inputs"]["file"])).name
+        size = _first(workflow, "ImageScale")["inputs"]
+        subprocess.run([ffmpeg_path() or "ffmpeg", "-y", "-loglevel", "error", "-i", str(source), "-fps_mode", "passthrough",
+                        "-vf", f"scale={size['width']}:{size['height']}", str(self.output_dir / f"{prompt_id}_%05d.png")], check=True)
+        node_id = [k for k, v in workflow.items() if v.get("class_type") == "PreviewImage"][0]
+        outputs[node_id] = {"images": [{"filename": f.name, "subfolder": "", "type": "output"} for f in sorted(self.output_dir.glob(f"{prompt_id}_*.png"))]}
         return node_id
 
     def _render_cutout(self, prompt_id: str, workflow: dict[str, Any], save_node: dict, outputs: dict) -> str:

@@ -1,0 +1,26 @@
+{
+  "template": "esrgan_upscale_video",
+  "kind": "video",
+  "vram_class": "esrgan",
+  "source_video_node": "1.file",
+  "output_node": "8",
+  "map": {
+    "upscale_model": "3.model_name",
+    "width": "5.width",
+    "height": "5.height",
+    "plain_width": "6.width",
+    "plain_height": "6.height",
+    "blend": "7.blend_factor"
+  },
+  "model_params": [
+    "upscale_model"
+  ],
+  "defaults": {
+    "width": 1920,
+    "height": 1080,
+    "plain_width": 1920,
+    "plain_height": 1080,
+    "blend": 0.38
+  },
+  "notes": "Every frame of a clip enlarged with an upscale model on ComfyUI core nodes, brought to the wanted size (area) and mixed with 38% of a plain Lanczos enlargement, which keeps the texture of the picture. Frames come back as PreviewImage files, lossless and in ComfyUI's temporary folder; Prospero sends the clip in pieces and joins them with its frame rate and sound. Model file: ComfyUI/models/upscale_models/RealESRGAN_x4plus.safetensors (https://huggingface.co/Comfy-Org/Real-ESRGAN_repackaged)."
+}

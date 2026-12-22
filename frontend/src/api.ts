@@ -1180,7 +1180,7 @@ export interface DirectorShot {
 }
 export interface DirectorDirection {
   picks: Record<string, string>; era: number | null; move: string; effects: string[]; engine: string; takes: number;
-  end_frames: boolean; sharp?: boolean; sfx: boolean; cast: string[]; wordless?: boolean; drawings?: number; ambience?: string; title_card?: string; people?: FilmPerson[];
+  end_frames: boolean; sharp?: boolean; upscale?: boolean; sfx: boolean; cast: string[]; wordless?: boolean; drawings?: number; ambience?: string; title_card?: string; people?: FilmPerson[];
 }
 export interface DirectorFilm {
   production: string; name: string; status: string; stage?: string | null; title?: string | null; idea?: string;
@@ -1877,6 +1877,8 @@ export const api = {
     request<{ job: Job; plan: ClipEditPlan }>("POST", `/generation/api/assets/${assetId}/clip-edit`, { asset_id: assetId, ...body }),
   reframeProduction: (slug: string, aspects: string[], framing?: string, run = true) =>
     request<{ aspects: string[]; new: string[]; rerender: string[]; job?: Job }>("POST", `/generation/api/productions/${slug}/reframe`, { aspects, framing, run }),
+  upscaleClip: (assetId: string, height = 1080) =>
+    request<{ job: Job; width: number; height: number }>("POST", `/generation/api/assets/${assetId}/upscale-clip`, { asset_id: assetId, height }),
   retake: (assetId: string, body: { start_s: number; end_s: number; prompt?: string; quality?: "draft" | "final" }) =>
     request<{ job: Job }>("POST", `/generation/api/assets/${assetId}/retake`, { asset_id: assetId, ...body }),
   assetStems: (assetId: string) => request<{ stems: Record<string, string> }>("GET", `/generation/api/assets/${assetId}/stems`),
