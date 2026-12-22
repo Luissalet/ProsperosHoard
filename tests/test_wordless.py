@@ -88,7 +88,7 @@ def test_poses_change_the_picture_on_the_blow_and_shake_the_camera():
 
 
 def test_drawings_hold_each_picture():
-    assert video.build_finishing_vf(video.validate_finishing({"drawings": 12}), 1920, 1080, fps=24) == "fps=12,fps=24"
+    assert video.build_finishing_vf(video.validate_finishing({"drawings": 12, "vignette": True}), 1920, 1080) == "fps=12,vignette=PI/5"
     with pytest.raises(video.RenderError):
         video.validate_finishing({"drawings": 60})
 
@@ -133,6 +133,9 @@ def test_a_film_with_no_voice_end_to_end(client):
         y = np.frombuffer(f.readframes(f.getnframes()), "<i2").reshape(-1, 2) / 32767
     assert np.abs(y[int(.4 * 48000):int(.6 * 48000)]).max() > 4 * np.abs(y[int(.1 * 48000):int(.35 * 48000)]).max()
     render = store.get_asset(state["done"]["timeline"]["timelines"]["16:9"]["renders"]["preview"])
+    from prosperos_hoard import engine
+    from prosperos_hoard.backend import ffmpeg_path
+    assert engine._video_fps(ffmpeg_path(), store.data_dir / render["file_path"]) == 24
     assert render["duration_s"] == pytest.approx(3.3 + wordless.TITLE_S, abs=.1)
 
     # a sound that moves redraws the shot that shakes with it, and nothing is drawn again

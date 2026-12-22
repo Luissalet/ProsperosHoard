@@ -209,7 +209,7 @@ def _escape_enable_arg(value: str) -> str:
 
 
 def build_finishing_vf(finishing: Optional[dict[str, Any]], width: int, height: int,
-                        glitch_points: Optional[list[tuple[float, float]]] = None, fps: float = 0) -> str:
+                        glitch_points: Optional[list[tuple[float, float]]] = None) -> str:
     """Builds the finishing portion of a `-vf` chain (no leading/trailing
     comma), applied to the whole joined cut before the lyric captions are
     burned on top. Pure and snapshot-testable: no I/O."""
@@ -242,8 +242,6 @@ def build_finishing_vf(finishing: Optional[dict[str, Any]], width: int, height: 
             # the gbrp round trip blacks out the right edge on ffmpeg 8 (see
             # COLOR_GRADE_PRESETS) on every frame, glitch window or not.
             parts.append(f"chromashift=crh=4:cbv=-4:enable='{enable}'")
-    if drawings and fps:
-        parts.append(f"fps={fps:g}")
     return ",".join(parts)
 
 
@@ -1270,7 +1268,9 @@ def render_timeline(
         for k, (i, _rel, dur, head, _tail) in enumerate(picked):
             if transitions[i].get("type") == "flash_white" and head < half_frame:
                 glitch_points.append((start_frames[k] / fps, dur))
-        finishing_vf = build_finishing_vf(finishing, width, height, glitch_points, fps)
+        finishing_vf = build_finishing_vf(finishing, width, height, glitch_points)
+        if finishing.get("drawings"):
+            finishing_vf += f",fps={fps:g}"       # held drawings, on the film's own frame rate
 
         def ffmpeg_progress(frac: float) -> None:
             report(0.65 + 0.35 * frac, "encoding with audio and lyrics")
