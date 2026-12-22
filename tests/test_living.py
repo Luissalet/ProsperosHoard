@@ -110,7 +110,7 @@ def test_undecided_news_is_told_again_with_what_there_is_now(studio):
 def test_an_article_is_read_in_sentences_and_a_sound_keeps_its_time():
     scenes = living.scenes_of_text("# El faro\n\nLa lámpara no gira. Gira la lente que la rodea, con cientos de prismas que doblan la luz.\n\n- Se limpia cada semana.\n")
     assert scenes[0]["title"] and scenes[0]["caption"] == "El faro" and scenes[-1]["caption"] == "Se limpia cada semana."
-    parts = living._shared("Nadie. " + "Lleva un temporizador desde hace veinte años y nunca ha fallado. " * 4, "Luis", 9000)
+    parts = living._shared("Nadie. " + "Lleva un temporizador desde hace veinte años y nunca ha fallado. " * 4, "Hugo", 9000)
     assert len(parts) > 1 and sum(p["ms"] for p in parts) == 9000 and all(len(p["caption"]) <= living.CAPTION for p in parts)
     assert living.plain("**Hola** [mundo](http://x) <!-- no --> `ya`") == "Hola mundo ya"
 
