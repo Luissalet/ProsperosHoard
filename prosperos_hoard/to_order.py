@@ -146,7 +146,7 @@ def seconds_in(direction: str, default: float = 35.0) -> float:
 
 
 def trailer_script(text: str, title: str, seconds: float, direction: str, language: str, chat: Optional[Callable[..., str]] = None) -> dict[str, Any]:
-    lang, shots = shorts.LANGUAGE_NAMES.get(language, language), max(4, min(9, round(seconds / 4.5)))
+    lang, shots = shorts.LANGUAGE_NAMES.get(language, language), max(3, min(9, round(seconds / 4.8)))
     said = _said(chat, [
         {"role": "system", "content": "You write trailers for books and films. You answer with one JSON object and nothing else."},
         {"role": "user", "content": (f"The person asks: {direction}\n" if direction else "") + f"Trailer of «{title}», {int(seconds)} seconds, narrated in {lang}, exactly {shots} shots.\n"
