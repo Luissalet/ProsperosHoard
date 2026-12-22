@@ -3,7 +3,7 @@ import { Cpu, Download, HardDrive, Loader2, Music, RefreshCw, Server, Type as Ty
 import { api } from "../api";
 import { useT } from "../i18n";
 import { ConfirmButton, ErrorNote, useApp, useAsync } from "../components/ui";
-import { engineState } from "./engineState";
+import { engineReason, engineState } from "./engineState";
 import { LocalServices } from "./LocalServices";
 
 export function BackendsView() {
@@ -75,7 +75,7 @@ export function BackendsView() {
                     <td><span className={`dot ${r.state === "resolved" ? "ok" : r.state === "busy" ? "warn" : "bad"}`} /> <span className="small">{engineState(r.state, lang)}</span></td>
                     <td className={`mono small${r.provider ? "" : " sin"}`}>{r.provider || "-"}</td>
                     <td className={`mono small${r.model ? "" : " sin"}`}>{r.model || "-"}</td>
-                    <td className="small muted">{r.reason}</td>
+                    <td className="small muted">{engineReason(r.reason, lang)}</td>
                   </tr>
                 ))}
               </tbody>

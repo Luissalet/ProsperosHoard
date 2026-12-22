@@ -8,7 +8,7 @@
 .videos td:not(:nth-child(2)) { color: var(--hoard-tinta-2); }
 .videos .h-tabla td { height: 40px; }
 .videos .h-tabla td:nth-child(2) { width: 42%; max-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.videos .frame { display: block; width: 60px; height: 34px; border-radius: 2px; background: var(--hoard-pozo); overflow: hidden; }
+.videos .frame { display: block; width: 60px; height: 34px; border-radius: 2px; overflow: hidden; }
 .videos .frame img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .videos-side { border-left: 1px solid var(--hoard-linea); display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 .videos-side .h-panel-cab { height: 44px; font-size: var(--hoard-f3); }
