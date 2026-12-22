@@ -702,7 +702,9 @@ class Backend:
         machine, not whichever card happens to be freest), and its
         `vram_free` includes unused PyTorch reservation, but not all warm
         DynamicVRAM allocations. Active PyTorch reservation is added back;
-        the result remains a conservative estimate for DynamicVRAM.
+        the result remains a conservative estimate for DynamicVRAM. On a
+        machine whose card shares the main memory, the memory the system can
+        hand over counts as free.
         nvidia-smi through Hoard Link (the freest card) is the fallback when
         ComfyUI does not report devices.
 
@@ -733,6 +735,11 @@ class Backend:
         free = dev.get("vram_free")
         if not self._memory_bytes(free):
             return None
+        system = stats.get("system") if isinstance(stats.get("system"), dict) else {}
+        if self._memory_bytes(system.get("ram_free")) and dev.get("vram_total") and dev["vram_total"] == system.get("ram_total"):
+            # one memory for processor and card: files the system keeps at hand
+            # count as used for the card, and are given back the moment it asks
+            free = max(free, system["ram_free"])
         total, unused = dev.get("torch_vram_total", 0), dev.get("torch_vram_free", 0)
         reserved_in_use = max(0, total - unused) if self._memory_bytes(total) and self._memory_bytes(unused) else 0
         gpu = getattr(self._bound, "lease_gpu", None)

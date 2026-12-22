@@ -17,7 +17,7 @@ BEFORE = {"type": "cuda", "index": 0, "vram_total": 17074421760,
           "vram_free": 6108488620, "torch_vram_total": 33554432, "torch_vram_free": 22553516}
 
 
-def fixture(data_dir, *, enabled=True, devices=None, queue=None, status=200, selected=URL, mutate=None):
+def fixture(data_dir, *, enabled=True, devices=None, queue=None, status=200, selected=URL, mutate=None, system=None):
     config = data_dir / "backend.json"
     config.write_text(json.dumps({"comfy": {"url": URL, "manage_memory": enabled}}), encoding="utf-8")
     calls = []
@@ -25,7 +25,7 @@ def fixture(data_dir, *, enabled=True, devices=None, queue=None, status=200, sel
         calls.append((request.method, str(request.url)))
         assert request.method == "GET" and request.url.path in ("/system_stats", "/queue")
         if request.url.path == "/system_stats":
-            return httpx.Response(200, json={"devices": [dict(BEFORE)] if devices is None else devices})
+            return httpx.Response(200, json={"devices": [dict(BEFORE)] if devices is None else devices, **({"system": system} if system else {})})
         if mutate:
             mutate(config)
         return httpx.Response(status, json={"queue_running": [], "queue_pending": []} if queue is None else queue)
@@ -42,6 +42,17 @@ def test_optin_real_dynamic_vram_snapshot_allows_idle_render_without_free(data_d
     check_vram_or_wait(backend, {"vram_class": "qwen21"})
     assert any(url.endswith("/queue") for _, url in calls)
     assert all(method == "GET" for method, _ in calls)
+
+
+def test_files_kept_in_a_shared_memory_do_not_stop_a_job(data_dir):
+    total = 130661203968
+    card = dict(BEFORE, vram_total=total, vram_free=2727169832)
+    backend, _ = fixture(data_dir, enabled=False, devices=[card], system={"ram_total": total, "ram_free": 95244455936})
+    assert backend.vram_free_mb() > 90000
+    check_vram_or_wait(backend, {"vram_class": "wan14b"})
+    backend, _ = fixture(data_dir, enabled=False, devices=[card], system={"ram_total": total // 2, "ram_free": total // 3})
+    with pytest.raises(WaitingForResources):                    # a card with its own memory: only its own counts
+        check_vram_or_wait(backend, {"vram_class": "wan14b"})
 
 
 @pytest.mark.parametrize("enabled", [False, "true", "false", 1, None])
