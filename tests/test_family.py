@@ -568,6 +568,32 @@ def test_a_character_arrives_with_its_images_and_the_same_one_twice_is_the_same(
     assert c.post("/api/agent/cast_import_character", json={"name": "  "}).status_code == 400
 
 
+def test_a_character_of_a_later_chapter_is_another_member_only_when_they_look_different(client):
+    c, app, allowed = client
+    store = app.state.store
+    uri = "hoard://writer/character/nerea"
+
+    def card(moment, look, voice="grave"):
+        return {"name": "Nerea", "appearance": "unused when there are traits", "portrait": str(allowed.parent / "elsewhere.png"),
+                "at": {"id": moment, "label": {"es": "Capítulo 3", "en": "Chapter 3"}, "order": 3},
+                "traits": {"look": {"revision": "r-1", "values": look}, "voice": {"revision": "r-2", "values": {"Voz": voice}},
+                           "clothes": {"revision": "r-3", "values": {"Ropa": "abrigo gris"}}}}
+
+    (allowed.parent / "elsewhere.png").write_bytes(b"x")
+    answer = c.post("/api/agent/cast_import_character", json={"card": card("start", {"Ojos": "verdes"}), "source_ref": uri + "#at:start"})
+    assert answer.status_code == 200, answer.text
+    first = answer.json()
+    assert first["existing"] is False and first["images"] == 0 and first["images_left_out"] == 1
+    member = store.get_character(first["character_id"])
+    assert member["prompt"] == "Ojos: verdes. Ropa: abrigo gris" and member["kit"]["origin"]["uri"] == uri
+    hoarse = c.post("/api/agent/cast_import_character", json={"card": card("wr_3", {"Ojos": "verdes"}, "ronca"), "source_ref": uri + "#at:wr_3"}).json()
+    assert hoarse["existing"] is True and hoarse["character_id"] == first["character_id"]
+    scar = c.post("/api/agent/cast_import_character", json={"card": card("wr_3", {"Ojos": "verdes", "Cicatriz": "en la ceja"}), "source_ref": uri + "#at:wr_3"}).json()
+    assert scar["existing"] is False and scar["name"] == "Nerea capítulo 3" and "Cicatriz: en la ceja" in store.get_character(scar["character_id"])["prompt"]
+    place = c.post("/api/agent/cast_import_character", json={"card": {"name": "El faro"}, "source_ref": "hoard://writer/place/1", "element": "location"}).json()
+    assert store.get_character(place["character_id"])["element"] == "location"
+
+
 # ---------------------------------------------------------------- production_from_storyboard
 
 def test_a_storyboard_becomes_a_draft_that_is_not_queued(client):

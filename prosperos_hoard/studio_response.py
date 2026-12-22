@@ -55,7 +55,7 @@ class HTML(HTMLParser):
         if tag == 'head':
             self.parts.append(f'<script data-module="{self.module}" src="/studio-assets/native.js"></script>'
                 '<link rel="stylesheet" href="/api/family/theme.css"><link rel="stylesheet" href="/studio-assets/shell.css">'
-                '<script type="module" src="/studio-assets/shell.js"></script><script type="module" src="/api/family/gestures.js"></script>')
+                '<script type="module" src="/studio-assets/shell.js"></script><script type="module" src="/api/family/gestures.js"></script><script type="module" src="/api/family/world.js"></script>')
 
     def handle_endtag(self, tag): self.parts.append(f'</{tag}>')
     def handle_startendtag(self, tag, attrs): self.handle_starttag(tag, attrs)

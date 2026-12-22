@@ -1577,6 +1577,8 @@ export const api = {
   characters: (pid: string) => request<{ items: Character[] }>("GET", `/generation/api/projects/${pid}/characters`),
   createCharacter: (pid: string, name: string, fields: Partial<Character>) =>
     request<Character>("POST", `/generation/api/projects/${pid}/characters`, { name, fields }),
+  castImport: (body: { card: Record<string, unknown>; source_ref: string; project: string; element: CastElement }) =>
+    request<{ character_id: string; name: string; existing: boolean; canonical_asset_id: string | null }>("POST", "/generation/api/agent/cast_import_character", body),
   updateCharacter: (id: string, fields: Partial<Character>) => request<Character>("PATCH", `/generation/api/characters/${id}`, { fields }),
   deleteCharacter: (id: string, force = false) =>
     request<{ deleted: string; name: string }>("DELETE", `/generation/api/characters/${id}${force ? "?force=true" : ""}`),

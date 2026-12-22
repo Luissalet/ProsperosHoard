@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any, Callable, Optional
 
 from . import engine, exporters, productions, voice_engines as ve, voice_lab
+from .hoard_link import fam_world
 from .ids import new_id
 from .store import NotFound, Store
 from .util import write_text_atomic
@@ -105,39 +106,79 @@ def from_card(card: dict[str, Any]) -> dict[str, Any]:
             "images": [str(i) for i in (images if isinstance(images, list) else [images]) if isinstance(i, str) and Path(i).is_file()]}
 
 
+#: what a picture of somebody is made of; the rest of a card (voice, temper) changes without leaving a picture behind
+LOOKS = ("look", "clothes", "age")
+
+
+def looks_of(card: Optional[dict[str, Any]]) -> dict[str, dict[str, str]]:
+    """The traits of a card that are seen, as they are at the moment of the story the card is of."""
+    traits = (card or {}).get("traits")
+    traits = traits if isinstance(traits, dict) else {}
+    return {part: values for part in LOOKS if isinstance(traits.get(part), dict) and isinstance(values := traits[part].get("values"), dict) and values}
+
+
+def _free_name(name: str, at: Any, taken: set[str]) -> str:
+    """The same person at another moment, under a name that a prompt can mention apart."""
+    label = at.get("label") if isinstance(at, dict) else None
+    label = label.get("es") if isinstance(label, dict) else label
+    tries = [f"{name[:50]} {str(label)[:28].lower()}"] if label else []
+    tries += [f"{name[:70]} {n}" for n in range(2, 200)]
+    return next(text for text in tries if text.lower() not in taken)
+
+
 def import_character(store: Store, backend: Any, *, name: str, description: str, look: str, images: list[str], source_ref: str,
-                     project: Optional[str], casting_project: Callable[[], str], card: Optional[dict[str, Any]] = None) -> dict[str, Any]:
+                     project: Optional[str], casting_project: Callable[[], str], card: Optional[dict[str, Any]] = None,
+                     element: str = "character") -> dict[str, Any]:
     """A cast member made from what another app knows about it. The same name and `source_ref` again returns the member that
-    exists (`existing: true`) instead of failing, so a hub rule that fires twice does no harm."""
+    exists (`existing: true`) instead of failing, so a hub rule that fires twice does no harm. When the card says that they look
+    different by now (a later chapter), they are another member beside the first, which stays as it was."""
     role = ""
+    looks = looks_of(card)
+    from_the_card: list[str] = []
     if card:
         read = from_card(card)
-        name, look, description, images, role = (name or read["name"], look or read["look"], description or read["description"],
-                                                 images or read["images"], read["role"])
+        name, look, description, role = (name or read["name"], look or fam_world.prompt(looks, LOOKS) or read["look"],
+                                         description or read["description"], read["role"])
+        from_the_card = [] if images else read["images"]
     name = (name or "").strip()
     if not name:
         raise engine.EngineError("name_required", "a character needs a name")
     pid = project or casting_project()
     store.get_project(pid)
-    marker = f"{SOURCE_PREFIX}{source_ref.strip()}" if source_ref.strip() else ""
-    for c in store.list_characters(pid):
-        if c["name"].lower() == name[:80].lower():
-            if marker and marker in (c.get("notes") or ""):
-                return {"ok": True, "character_id": c["id"], "project_id": pid, "name": c["name"], "existing": True,
-                        "images": len(c.get("reference_asset_ids") or [])}
-            raise engine.EngineError("name_taken", f"this project already has a character called '{c['name']}'; "
+    source, moment = fam_world.split_moment(source_ref.strip())
+    marker = f"{SOURCE_PREFIX}{source}" if source else ""
+    cast = store.list_characters(pid)
+    mine = [c for c in cast if marker and marker in (c.get("notes") or "").splitlines()]
+    same = next((c for c in mine if not looks or not c["kit"].get("origin") or c["kit"]["origin"].get("looks") == looks), None)
+    if same:
+        return {"ok": True, "character_id": same["id"], "project_id": pid, "name": same["name"], "existing": True,
+                "images": len(same.get("reference_asset_ids") or [])}
+    taken = {c["name"].lower() for c in cast}
+    if name[:80].lower() in taken:
+        if not mine:
+            raise engine.EngineError("name_taken", f"this project already has a character called '{name[:80]}'; "
                                                    "give another name or another project")
+        name = _free_name(name, (card or {}).get("at"), taken)
     asset_ids: list[str] = []
-    for raw in images[:12]:
-        path = engine.resolve_import_path(backend, store, raw)
-        asset_ids.append(engine.import_asset(store, pid, path, "image")["id"])
+    left_out = 0
+    for raw in [*images, *from_the_card][:12]:
+        try:
+            path = engine.resolve_import_path(backend, store, raw)
+            asset_ids.append(engine.import_asset(store, pid, path, "image")["id"])
+        except engine.EngineError:
+            if raw in images:
+                raise
+            left_out += 1            # the card is worth having without the picture its app keeps elsewhere
     fields: dict[str, Any] = {"prompt": (look or description).strip()[:2000] or None, "bio": description.strip()[:2000] or None,
                               "role": role[:80] or None,
                               "notes": marker or None, "reference_asset_ids": asset_ids,
-                              "canonical_asset_id": asset_ids[0] if asset_ids else None}
+                              "canonical_asset_id": asset_ids[0] if asset_ids else None, "element": element}
     char = store.create_character(pid, name, **{k: v for k, v in fields.items() if v not in (None, [])})
+    if source:
+        at = (card or {}).get("at")
+        store.set_character_kit(char["id"], {**char["kit"], "origin": {"uri": source, "at": at if isinstance(at, dict) else moment or None, "looks": looks}})
     return {"ok": True, "character_id": char["id"], "project_id": pid, "name": char["name"], "existing": False, "images": len(asset_ids),
-            "canonical_asset_id": char.get("canonical_asset_id")}
+            "canonical_asset_id": char.get("canonical_asset_id"), **({"images_left_out": left_out} if left_out else {})}
 
 
 # ---------------------------------------------------------------- production_from_storyboard

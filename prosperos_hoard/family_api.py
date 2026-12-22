@@ -80,6 +80,7 @@ class CastImportBody(BaseModel):
     images: list[str] = Field(default_factory=list, description="Reference image paths (inside the folders Prospero may import from); the first is the canonical one.")
     source_ref: str = Field("", description="hoard://... of the thing it comes from; the same name and ref again returns the same member.")
     project: Optional[str] = Field(None, description="Cast it into this project (default: the 'Casting' project).")
+    element: Literal["character", "location", "prop"] = Field("character", description="A person, a place or an object of the cast.")
 
 
 class StoryboardShot(BaseModel):
@@ -327,7 +328,7 @@ def install(app: FastAPI, ctx: Context, app_id: str = "prospero") -> None:
         def run():
             return family_tools.import_character(
                 store, ctx.backend, name=body.name, description=body.description, look=body.look, images=body.images,
-                source_ref=body.source_ref, project=body.project, casting_project=ctx.casting_project, card=body.card)
+                source_ref=body.source_ref, project=body.project, casting_project=ctx.casting_project, card=body.card, element=body.element)
         return ctx.agent("cast_import_character", (body.name or str((body.card or {}).get("name") or ""))[:80], run)
 
     @app.post(PREFIX + "production_from_storyboard")

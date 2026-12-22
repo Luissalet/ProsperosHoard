@@ -241,7 +241,7 @@ const en = {
   // cast
   castTitle: "Cast",
   castLead: "Characters, places and objects are mentioned in prompts as @Name: their look is inlined every time and, with Qwen-Image, their reference image goes in too.",
-  newCharacter: "New character",
+  newCharacter: "New character", pickWorld: "Choose from the world",
   newGroup: "New group",
   role: "Role",
   bio: "Bio",
@@ -1952,7 +1952,7 @@ const es: Record<MessageKey, string> = {
   editBrief: "Editar planteamiento",
   castTitle: "Reparto",
   castLead: "Personajes, lugares y objetos se mencionan en los prompts como @Nombre: su aspecto se inserta cada vez y, con Qwen-Image, también su imagen de referencia.",
-  newCharacter: "Nuevo personaje",
+  newCharacter: "Nuevo personaje", pickWorld: "Elegir del mundo",
   newGroup: "Nuevo grupo",
   role: "Rol",
   bio: "Biografía",

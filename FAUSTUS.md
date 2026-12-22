@@ -12,6 +12,12 @@ To turn something of another app into a video, call `video_from_thing` with its 
 
 Para poner al día un vídeo: `video_sources`, y `video_update` con los que tengan `changed: true`.
 
+## Characters of a world / Personajes de un mundo
+
+A character, a place or an object written in another app comes with `cast_import_character(card=…, source_ref="hoard://…#at:<moment>")`: its look, clothes and age as they are at that moment of the story. The Hub does it alone with `hub_convert` to `prospero/character`. The same person at a chapter where they look different is another member, beside the first. `hub_world` says which members a later chapter has left behind, and `hub_world_redo` makes them again.
+
+Para meter en el reparto a alguien de un mundo: `cast_import_character` con su ficha y el momento, o `hub_convert` a `prospero/character`. No lo describas de nuevo.
+
 ## Edits as proposals / Cambios como propuesta
 
 When the person wants to review before anything changes, open a proposal on `hoard://prospero/production/<id>` with `proposal_open`, then use `timeline_edit`, `text_cut`, `studio_director` (`edit`), `studio_production_script` or `studio_production_shots` as usual, with a reason for each call. They answer with what would change and `applied: false`. Close with `proposal_ready` and one sentence. Give each cut its own call and its own reason: that is what the person reads beside it.

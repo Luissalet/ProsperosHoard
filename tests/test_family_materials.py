@@ -76,3 +76,11 @@ def test_lines_come_from_whatever_the_production_has():
     assert script_lines({"spec": {"director": {"shots": [{"id": "p1", "text": "Uno", "visual": "mar"}]}}})[0]["id"] == "p1"
     assert script_lines({"spec": {"shots": [{"key": "3", "prompt": "olas"}]}}) == [{"id": "3", "text": "olas", "visual": ""}]
     assert to_srt([(0, 1000, "a")]).startswith("1\n00:00:00,000 --> 00:00:01,000\na")
+
+
+def test_a_member_says_which_character_it_was_made_of(studio, tmp_path):
+    client, ids, _ = studio
+    uri = "hoard://writer/character/7"
+    Store(tmp_path).set_character_kit(ids["character"], {"origin": {"uri": uri, "at": None, "looks": {}}})
+    [row] = client.get("/api/family/things", params={"uri": f"hoard://prospero/character/{ids['character']}"}).json()["things"]
+    assert row["made_from"] == uri

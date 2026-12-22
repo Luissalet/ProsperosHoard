@@ -1,7 +1,5 @@
-Radio Canada: https://github.com/cbcrc/radiocanadafonts
-Literata: https://github.com/googlefonts/literata
-
-Copyright 2017 The Radio-Canada Project Authors (https://github.com/cbcrc/radiocanadafonts) RadioCanada-Italic[wdth,wght].ttf: Copyright 2017 The Radio-Canada Project Authors (https://github.com/cbcrc/radiocanadafonts)
+Radio Canada: Copyright 2017 The Radio-Canada Project Authors (https://github.com/cbcrc/radiocanadafonts)
+Literata: Copyright 2017 The Literata Project Authors (https://github.com/googlefonts/literata)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:

@@ -42,12 +42,15 @@ the session, the run in flight and ``stop`` / ``rename`` / ``endStream`` / ``err
 again) / ``retry``. A panel mounted inline carries ``tabindex="-1"``. Every hook is isolated: what it throws
 stays with the page, and the launcher never waits on one for more than ``HOOK_MS`` (docs/FAMILY.md, "Page extension
 points").
+
+``hoard:copilot-ask`` ``{text, things}`` (what «Ask Faustus» of the shared gestures sends, ``docs/commons/gestures.md``) opens
+the panel with those things first among the active objects; the text, when there is one, is sent.
 """
 
 import json
 
 FAUSTUS_BRAND = "#e06c75"
-FAUSTUS_MARK_SVG = ('<svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true">'
+FAUSTUS_MARK_SVG = ('<svg viewBox="0 0 32 32" width="20" height="20" aria-hidden="true">'
     '<path fill="currentColor" d="M16 0.738L4.674 25.559L13.004 28.992L13.004 24.798L9.229 24.798L9.229 19.644L16 12.094L22.772 19.644L22.772 24.798L17.678 24.798L13.4 31.264L27.326 25.559Z"/>'
     '<g fill="currentColor" opacity="0.62">'
     '<path d="M5.993 5.022L0.839 13.292L6.233 18.985L9.049 13.172L4.555 11.434Z"/>'
@@ -224,30 +227,41 @@ LAUNCHER_JS = r"""
       max-width:none;max-height:none;background:transparent;overflow:visible;pointer-events:none}
     .hoard-copilot-layer::backdrop{background:transparent;pointer-events:none}
     .hoard-copilot-layer>.hoard-copilot-toggle,.hoard-copilot-layer>.hoard-copilot{pointer-events:auto}
-    .hoard-copilot-toggle{position:fixed;right:var(--hoard-copilot-right,18px);bottom:var(--hoard-copilot-bottom,18px);z-index:2147483000;font:600 13px/1 system-ui,sans-serif;
-      display:grid;place-items:center;width:48px;height:48px;padding:0;border-radius:50%;border:1px solid rgba(127,127,127,.45);background:#1f1b2e;color:__FAUSTUS_BRAND__;
-      box-shadow:0 6px 18px rgba(0,0,0,.35);cursor:pointer}
-    .hoard-copilot-toggle svg{pointer-events:none}
-    .hoard-copilot-toggle:focus-visible{outline:2px solid __FAUSTUS_BRAND__;outline-offset:2px}
-    html[data-hoard-copilot-position=left] .hoard-copilot-toggle{right:auto;left:var(--hoard-copilot-left,18px)}
-    .hoard-copilot{position:fixed;top:var(--hoard-copilot-top,14px);right:14px;bottom:calc(var(--hoard-copilot-bottom,18px) + 48px);width:min(430px,calc(100vw - 28px));z-index:2147483001;
-      display:flex;flex-direction:column;background:#17141f;color:#f4f1ff;border:1px solid rgba(127,127,127,.4);
-      border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.45);font:14px/1.4 system-ui,sans-serif}
+    .hoard-copilot-toggle{position:fixed;right:var(--hoard-copilot-right,14px);bottom:var(--hoard-copilot-bottom,14px);z-index:2147483000;font:500 13px/1 var(--hoard-sans,system-ui),sans-serif;
+      display:grid;place-items:center;width:36px;height:36px;padding:0;border-radius:7px;border:0;color:var(--hoard-tinta,#ecebe8);
+      background:linear-gradient(var(--hoard-tecla-alta,#454543),var(--hoard-tecla,#3a3a39));
+      box-shadow:inset 0 1px 0 var(--hoard-filo,rgba(255,255,255,.13)),0 0 0 1px var(--hoard-borde,rgba(0,0,0,.55)),0 2px 6px rgba(0,0,0,.38);cursor:pointer}
+    .hoard-copilot-toggle:hover{box-shadow:inset 0 0 0 1px var(--hoard-filo,rgba(255,255,255,.13)),inset 0 1px 0 var(--hoard-filo-vivo,rgba(255,255,255,.34)),0 0 0 1px var(--hoard-borde,rgba(0,0,0,.55)),0 2px 6px rgba(0,0,0,.38)}
+    .hoard-copilot-toggle[aria-expanded=true]{background:var(--hoard-tecla-baja,#2a2a29);color:var(--hoard-acento-tinta,#f0c672)}
+    .hoard-copilot-toggle svg{pointer-events:none;width:20px;height:20px}
+    .hoard-copilot-toggle:focus-visible{outline:2px solid var(--hoard-acento,#ecb84f);outline-offset:2px}
+    html[data-hoard-copilot-position=left] .hoard-copilot-toggle{right:auto;left:var(--hoard-copilot-left,14px)}
+    @media (pointer:coarse){.hoard-copilot-toggle{width:44px;height:44px}}
+    .hoard-copilot{position:fixed;top:var(--hoard-copilot-top,14px);right:14px;bottom:calc(var(--hoard-copilot-bottom,14px) + 46px);width:min(430px,calc(100vw - 28px));z-index:2147483001;
+      display:flex;flex-direction:column;background:var(--hoard-base,#212120);color:var(--hoard-tinta,#ecebe8);border:0;overflow:hidden;
+      border-radius:11px;box-shadow:inset 0 1px 0 var(--hoard-filo,rgba(255,255,255,.13)),var(--hoard-s3,0 10px 28px rgba(0,0,0,.46),0 0 0 1px rgba(0,0,0,.6));font:400 13px/20px var(--hoard-sans,system-ui),sans-serif}
     .hoard-copilot[hidden]{display:none}
-    .hoard-copilot header{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;
-      border-bottom:1px solid rgba(127,127,127,.25)}
-    .hoard-copilot header button{background:transparent;border:0;color:inherit;font-size:20px;line-height:1;cursor:pointer;padding:2px 6px}
+    .hoard-copilot header{display:flex;justify-content:space-between;align-items:center;gap:10px;height:40px;padding:0 6px 0 14px;flex:none;
+      border-bottom:1px solid var(--hoard-linea,rgba(0,0,0,.46))}
+    .hoard-copilot header strong{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .hoard-copilot header button{background:transparent;border:0;border-radius:5px;width:28px;height:28px;color:var(--hoard-tinta-2,#b9b8b4);font-size:18px;line-height:1;cursor:pointer;padding:0}
+    .hoard-copilot header button:hover{background:var(--hoard-pasar,rgba(255,255,255,.055));color:inherit}
+    .hoard-copilot .hoard-copilot-asked{display:flex;align-items:center;gap:8px;min-height:32px;padding:0 6px 0 14px;flex:none;color:var(--hoard-tinta-2,#b9b8b4);
+      background:var(--hoard-alza,#2a2a29);border-bottom:1px solid var(--hoard-linea-suave,rgba(255,255,255,.075))}
+    .hoard-copilot .hoard-copilot-asked[hidden]{display:none}
+    .hoard-copilot .hoard-copilot-asked span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .hoard-copilot .hoard-copilot-asked button{background:transparent;border:0;border-radius:4px;width:24px;height:24px;color:inherit;font-size:16px;line-height:1;cursor:pointer;padding:0}
     .hoard-copilot .hoard-copilot-body{flex:1;min-height:0;display:flex}
-    .hoard-copilot faustus-chat{flex:1;min-height:0;border:0;border-radius:0 0 12px 12px}
-    .hoard-copilot [role=alert]{margin:10px 12px;color:#ffb4a8}
-.hoard-copilot .hoard-copilot-unavailable{display:flex;flex-direction:column;align-items:flex-start;gap:8px;color:inherit;line-height:1.45}
-.hoard-copilot .hoard-copilot-unavailable p{margin:0}
-.hoard-copilot .hoard-copilot-unavailable button{font:inherit;padding:6px 12px;border-radius:8px;border:1px solid currentColor;background:transparent;color:inherit;cursor:pointer}
-.hoard-copilot .hoard-copilot-unavailable small{opacity:.65;overflow-wrap:anywhere}
+    .hoard-copilot faustus-chat{flex:1;min-height:0;border:0;border-radius:0}
+    .hoard-copilot [role=alert]{margin:10px 14px;color:var(--hoard-peligro-tinta,#f09a8c)}
+    .hoard-copilot .hoard-copilot-unavailable{display:flex;flex-direction:column;align-items:flex-start;gap:8px;color:inherit;line-height:1.45}
+    .hoard-copilot .hoard-copilot-unavailable p{margin:0}
+    .hoard-copilot .hoard-copilot-unavailable button{font:inherit;padding:4px 11px;border-radius:5px;border:0;background:var(--hoard-tecla,#3a3a39);box-shadow:inset 0 1px 0 var(--hoard-filo,rgba(255,255,255,.13)),0 0 0 1px var(--hoard-borde,rgba(0,0,0,.55));color:inherit;cursor:pointer}
+    .hoard-copilot .hoard-copilot-unavailable small{color:var(--hoard-tinta-3,#a5a4a0);overflow-wrap:anywhere}
     .hoard-copilot[data-inline]{position:static;width:100%;height:var(--hoard-copilot-inline-height,clamp(250px,46dvh,435px));
-      min-width:0;z-index:auto;box-shadow:none}
+      min-width:0;z-index:auto;box-shadow:none;border-radius:0}
     .hoard-copilot[data-inline]:not(:has(faustus-chat)){height:auto}
-    .hoard-copilot .hoard-copilot-slot{padding:6px 12px;border-bottom:1px solid rgba(127,127,127,.25)}
+    .hoard-copilot .hoard-copilot-slot{padding:6px 12px;border-bottom:1px solid var(--hoard-linea-suave,rgba(127,127,127,.25))}
     .hoard-copilot .hoard-copilot-slot[data-slot=bottom]{border-bottom:0;border-top:1px solid rgba(127,127,127,.25)}
     .hoard-copilot .hoard-copilot-slot:not(:has(> :not([hidden]))){display:none}
     @media (max-width:600px){.hoard-copilot{top:var(--hoard-copilot-top,6px);right:6px;bottom:60px;width:calc(100vw - 12px)}}`;
@@ -291,7 +305,8 @@ LAUNCHER_JS = r"""
     while (focus && focus.shadowRoot && focus.shadowRoot.activeElement) focus = focus.shadowRoot.activeElement;
     if (layer.parentNode !== parent) {
       if (typeof layer.hidePopover === 'function' && layer.matches(':popover-open')) layer.hidePopover();
-      if (typeof parent.moveBefore === 'function') parent.moveBefore(layer, null);
+      // Only a connected node can be moved: a page that redrew the dialog it was in leaves it out of the document.
+      if (layer.isConnected && typeof parent.moveBefore === 'function') parent.moveBefore(layer, null);
       else parent.appendChild(layer);
     }
     if (typeof layer.showPopover === 'function' && !layer.matches(':popover-open')) layer.showPopover();
@@ -305,6 +320,44 @@ LAUNCHER_JS = r"""
     });
   }
 
+  // «Ask Faustus» with something in front (``hoard:copilot-ask`` {text, things: [{uri, kind, object_id, title, type}]}, sent
+  // by the gestures): those things go first among the active objects of every turn until the person takes them away or
+  // leaves the page they were asked from; ``text`` is sent at once.
+  let asked = [];
+  let askedAt = '';
+  function showAsked() {
+    if (!aside) return;
+    let row = aside.querySelector('.hoard-copilot-asked');
+    if (!asked.length) { if (row) row.hidden = true; return; }
+    if (!row) {
+      row = document.createElement('div');
+      row.className = 'hoard-copilot-asked';
+      const drop = document.createElement('button');
+      drop.type = 'button'; drop.textContent = '\u00d7';
+      drop.addEventListener('click', () => { asked = []; showAsked(); });
+      row.append(document.createElement('span'), drop);
+      aside.querySelector('header').after(row);
+    }
+    row.lastChild.setAttribute('aria-label', lang() === 'es' ? 'Quitar' : 'Remove');
+    row.firstChild.textContent = asked.map((x) => x.title || x.kind).join(', ');
+    row.hidden = false;
+  }
+  function askWith(toggle, detail) {
+    asked = (Array.isArray(detail.things) ? detail.things : []).slice(0, 20).map((x) => Object.fromEntries(Object.entries(x).filter(([, v]) => v != null && v !== '')))
+      .map((x) => ({ kind: x.kind || 'text', object_id: x.object_id || x.url || x.title || 'tray', ...x }));
+    askedAt = routeOf();
+    open(toggle, mountContainer());
+    showAsked();
+    const text = String(detail.text || '').trim();
+    Promise.resolve(mounting).then(async () => {
+      if (!panel) return;
+      if (text && !panel.busy && typeof panel.send === 'function') { await panel.send(text); return; }
+      if (text) panel.draft = [panel.draft, text].filter(Boolean).join('\n');
+      const box = panel.shadowRoot && panel.shadowRoot.querySelector('textarea');
+      if (box) box.focus();
+    }).catch(() => {});
+  }
+
   async function appContext() {
     const route = routeOf();
     const selected = String(window.getSelection?.() || '').trim();
@@ -316,12 +369,14 @@ LAUNCHER_JS = r"""
       active_objects: guessObjects(route),
       selection: selected ? { kind: 'text', text: selected.slice(0, 4000) } : null,
     };
+    if (asked.length) base.active_objects = [...asked, ...base.active_objects.filter((x) => !asked.some((y) => y.kind === x.kind && String(y.object_id) === String(x.object_id)))];
     const hook = window.hoardCopilot && window.hoardCopilot.context;
     if (typeof hook !== 'function') return base;
     try {
       const extra = (await hook(base)) || {};
       const merged = { ...base, ...extra, origin: base.origin, view: { ...base.view, ...(extra.view || {}) } };
       if (merged.project == null) delete merged.project;   // a view without a project omits it
+      if (asked.length && Array.isArray(extra.active_objects)) merged.active_objects = [...asked, ...extra.active_objects.filter((x) => !asked.some((y) => y.uri && y.uri === x.uri || y.kind === x.kind && String(y.object_id) === String(x.object_id)))];
       return merged;
     } catch (error) {
       return { ...base, context_error: String(error && error.message || error) };
@@ -545,7 +600,7 @@ LAUNCHER_JS = r"""
     const element = document.createElement('faustus-chat');
     element.server = window.location.origin;
     element.locale = lang();
-    element.theme = 'dark';
+    element.theme = (document.documentElement.dataset.theme || document.documentElement.dataset.hubTheme) === 'light' ? 'light' : 'dark';
     element.fetch = (input, init) => panelFetch(element, input, init);
     element.onOpenSettings = () => window.open(info.settings_url, '_blank', 'noopener');
     element.contextProvider = () => context(element);
@@ -669,6 +724,7 @@ LAUNCHER_JS = r"""
   let checkTimer = 0;
   function schedule() {
     navigation += 1;
+    if (asked.length && routeOf() !== askedAt && !busy) { asked = []; showAsked(); }
     clearTimeout(checkTimer);
     checkTimer = setTimeout(() => { checkProject().catch(() => {}); }, 250);
   }
@@ -882,6 +938,28 @@ LAUNCHER_JS = r"""
     attach(body, title);
   }
 
+  // A bar stuck to the bottom of the page (a phone's tabs) keeps its buttons: the toggle rests on top of it.
+  // The page can still place it with ``--hoard-copilot-bottom`` on its root element.
+  function restAboveBar(toggle) {
+    const root = document.documentElement;
+    if (root.style.getPropertyValue('--hoard-copilot-bottom') && !root.hasAttribute('data-hoard-copilot-lifted')) return;
+    root.style.removeProperty('--hoard-copilot-bottom');
+    root.removeAttribute('data-hoard-copilot-lifted');
+    const box = toggle.getBoundingClientRect();
+    if (!box.width) return;
+    const under = document.elementsFromPoint(box.left + box.width / 2, box.top + box.height / 2).find((node) => !layer.contains(node));
+    let bar = null; let stuck = false; let scrolls = document.scrollingElement.scrollHeight > window.innerHeight + 1;
+    for (let node = under; node && node !== document.body && node !== root; node = node.parentElement) {
+      const rect = node.getBoundingClientRect(); const style = getComputedStyle(node);
+      if (/fixed|sticky/.test(style.position)) stuck = true;
+      if (!stuck && /auto|scroll/.test(style.overflowY) && node.scrollHeight > node.clientHeight + 1) scrolls = true;
+      if (rect.bottom >= window.innerHeight - 8 && rect.height < 120 && rect.width > window.innerWidth * .6) bar = rect;
+    }
+    if (!bar || (scrolls && !stuck)) return;
+    root.style.setProperty('--hoard-copilot-bottom', Math.round(window.innerHeight - bar.top + 10) + 'px');
+    root.setAttribute('data-hoard-copilot-lifted', '');
+  }
+
   function start() {
     if (document.querySelector('.hoard-copilot-toggle, faustus-chat')) return;
     addStyles();
@@ -901,6 +979,11 @@ LAUNCHER_JS = r"""
       else open(toggle, mountContainer());
     });
     layer.appendChild(toggle);
+    let resting = 0;
+    const rest = () => { clearTimeout(resting); resting = setTimeout(() => restAboveBar(toggle), 200); };
+    for (const name of ['resize', 'popstate', 'hashchange', 'load']) window.addEventListener(name, rest);
+    new ResizeObserver(rest).observe(document.body);
+    rest(); setTimeout(rest, 1500);                          // the page draws its bar after its data arrives
     const modalObserver = new MutationObserver(placeLayer);
     modalObserver.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['open'] });
     placeLayer();
@@ -910,6 +993,7 @@ LAUNCHER_JS = r"""
       const detail = (event && event.detail) || {};
       open(toggle, resolveContainer(detail.container), detail.trigger || null, detail.placement || null);
     });
+    window.addEventListener('hoard:copilot-ask', (event) => { event.preventDefault(); askWith(toggle, (event && event.detail) || {}); });
     // The page takes its container back: the panel hides and returns to the launcher's layer.
     window.addEventListener('hoard:copilot-release', (event) => {
       const container = event && event.detail && event.detail.container;

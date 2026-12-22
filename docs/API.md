@@ -176,7 +176,7 @@ POST /api/agent/studio_generate_image?project=proj_01M35C...
 | POST | `/api/agent/undo` | Generation undo. `{session, agent?, dry_run?, confirm?, reason?}` (main token or an `all` agent token): takes back the writes of one session, newest first; answers `undone` / `would_undo`, `conflicts`, `not_undoable`, `complete` |
 | GET / POST / DELETE | `/api/agent/tokens`, `/api/agent/tokens/{id}` | list, mint (`{agent, profile: read_only\|drafts\|all, label?}`; the token is shown once) and revoke per-agent tokens (main token only) |
 | POST | `/api/agent/production_export_lumiere` | `{production, aspect?, timeline_id?}` |
-| POST | `/api/agent/cast_import_character` | `{name, description?, look?, images?, source_ref?, project?}` |
+| POST | `/api/agent/cast_import_character` | `{name, description?, look?, images?, source_ref?, project?, element?}` or `{card, source_ref?, project?, element?}` |
 | POST | `/api/agent/production_from_storyboard` | `{title, shots[{text, duration_s?, image?}], source_ref?, project?, character_id?, lead_name?, lead_look?, song_asset_id?}` |
 | POST | `/api/agent/voice_tts` | `{text, voice?, lang?, engine?, speed?}` (`engine`: an installed engine id, else 400 `unknown_engine`; a saved voice's own engine wins; `speed` 0.5-2.0, else 400 `bad_speed`) |
 | GET / PUT | `/api/family/settings` | `{"notify.via": auto\|hub\|off, "notify.language": es\|en}` |

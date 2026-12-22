@@ -45,6 +45,7 @@
   /* Filo: la luz viene de arriba */
   --hoard-filo:rgba(255,255,255,.13);
   --hoard-filo-vivo:rgba(255,255,255,.34);
+  --hoard-filo-alto:rgba(255,255,255,.20);   /* el canto de una tecla bajo el puntero, sin contar la luz que lo sigue */
   --hoard-linea:rgba(0,0,0,.46);
   --hoard-linea-suave:rgba(255,255,255,.075);
   --hoard-borde:rgba(0,0,0,.55);
@@ -98,7 +99,7 @@
   --hoard-cristal:rgba(236,237,235,.60); --hoard-cristal-denso:rgba(244,245,243,.70); --hoard-desenfoque-denso:blur(18px) saturate(60%) contrast(.5) brightness(1.5); --hoard-desenfoque-barra:blur(10px) saturate(60%) contrast(.5) brightness(1.5); --hoard-canto:rgba(243,244,242,.97); --hoard-velo:rgba(70,72,70,.30);
   --hoard-fondo:linear-gradient(112deg,#b9bab8 0,#b9bab8 9%,#e6e7e5 17%,#c0c1bf 27%,#dfe0de 36%,#c3c4c2 48%,#d2d3d1 74%,#bcbdbb 100%);
   --hoard-tinta:#1c1d1c; --hoard-tinta-2:#4b4c4a; --hoard-tinta-3:#575855; --hoard-tinta-off:#90918e;
-  --hoard-filo:rgba(255,255,255,.95); --hoard-filo-vivo:rgba(255,255,255,1);
+  --hoard-filo:rgba(255,255,255,.95); --hoard-filo-vivo:rgba(255,255,255,1); --hoard-filo-alto:rgba(255,255,255,1);
   --hoard-linea:rgba(0,0,0,.15); --hoard-linea-suave:rgba(0,0,0,.085); --hoard-borde:rgba(0,0,0,.21);
   --hoard-acento:#e2a52f; --hoard-acento-alto:#eeb747; --hoard-acento-bajo:#c58b18; --hoard-acento-tinta:#7b5200; --hoard-acento-velo:rgba(214,146,14,.17);
   --hoard-luz:0 0 5px rgba(214,146,14,.35);
@@ -132,30 +133,28 @@
 
 :is([data-theme=light],[data-hub-theme=light]) :is(.h-suelto,.h-barra){--hoard-elegido:rgba(0,0,0,.08);--hoard-tinta-2:#3c3d3b;--hoard-tinta-3:#494a48}
 
-/* Botón: una tecla. El filo se enciende al pasar, el interior baja al pulsar */
+/* Botón: una tecla. El filo se enciende al pasar, donde está el puntero; al pulsar se hunde (motion.css) */
 .h-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:var(--hoard-alto);padding:0 11px;border:0;border-radius:var(--hoard-r2);cursor:pointer;white-space:nowrap;font-weight:500;color:var(--hoard-tinta);text-decoration:none;user-select:none;
-  background:linear-gradient(var(--hoard-tecla-alta),var(--hoard-tecla));box-shadow:inset 0 1px 0 var(--hoard-filo),0 0 0 1px var(--hoard-borde),var(--hoard-s1);transition:box-shadow var(--hoard-t2) var(--hoard-curva),background-color var(--hoard-t2),color var(--hoard-t2)}
-.h-btn:hover{box-shadow:inset 0 0 0 1px var(--hoard-filo),inset 0 1px 0 var(--hoard-filo-vivo),0 0 0 1px var(--hoard-borde),var(--hoard-s1)}
-.h-btn:not(.h-btn-0):hover{background-image:radial-gradient(54px 26px at var(--x,50%) 0,rgba(255,255,255,.17),transparent),linear-gradient(var(--hoard-tecla-alta),var(--hoard-tecla))}
-.h-btn:not(.h-btn-0):active,.h-btn[aria-pressed=true]{background:var(--hoard-tecla-baja);box-shadow:inset 0 1px 2px rgba(0,0,0,.35),0 0 0 1px var(--hoard-borde);transition-duration:0ms}
+  background:radial-gradient(44px 1.5px at var(--x,50%) var(--hoard-lumbre-y),rgb(var(--hoard-lumbre-c)/calc(var(--hoard-lumbre)*var(--hoard-lumbre-a))),transparent),radial-gradient(60px 24px at var(--x,50%) 0,rgb(255 255 255/calc(var(--hoard-lumbre)*.13)),transparent),linear-gradient(var(--hoard-tecla-alta),var(--hoard-tecla));
+  box-shadow:inset 0 1px 0 var(--hoard-filo),0 0 0 1px var(--hoard-borde),var(--hoard-s1);transition:--hoard-lumbre var(--hoard-t2) var(--hoard-curva),box-shadow var(--hoard-t2) var(--hoard-curva),background-color var(--hoard-t1),color var(--hoard-t1)}
+.h-btn:not(.h-btn-0):not([disabled]):hover{--hoard-lumbre:1;box-shadow:inset 0 0 0 1px var(--hoard-filo),inset 0 1px 0 var(--hoard-filo-alto),0 0 0 1px var(--hoard-borde),var(--hoard-s1);transition-duration:60ms}
 .h-btn[aria-pressed=true]{color:var(--hoard-acento-tinta)}
 .h-btn[disabled],.h-btn[disabled]:hover{color:var(--hoard-tinta-off);cursor:default;box-shadow:0 0 0 1px var(--hoard-linea);background:none}
 .h-btn svg{flex:none}
-.h-btn-1{background:radial-gradient(120% 130% at 50% 0,#ffe2a0,transparent 62%),var(--hoard-acento);color:var(--hoard-sobre-acento);font-weight:600;box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 0 0 1px rgba(0,0,0,.5),var(--hoard-luz)}
-.h-btn-1:not(.h-btn-0):hover{background:radial-gradient(70px 34px at var(--x,50%) 0,#fff3cf,transparent),radial-gradient(120% 130% at 50% 0,#ffe7b0,transparent 70%),var(--hoard-acento-alto);box-shadow:inset 0 0 0 1px rgba(255,255,255,.35),inset 0 1px 0 #fff,0 0 0 1px rgba(0,0,0,.5),var(--hoard-luz)}
-.h-btn-1:not(.h-btn-0):active{background:var(--hoard-acento-bajo);box-shadow:inset 0 1px 3px rgba(0,0,0,.4),0 0 0 1px rgba(0,0,0,.5)}
+.h-btn-1{background:radial-gradient(64px 32px at var(--x,50%) 0,rgb(255 246 218/calc(var(--hoard-lumbre)*.95)),transparent),radial-gradient(120% 130% at 50% 0,#ffe2a0,transparent 62%),var(--hoard-acento);color:var(--hoard-sobre-acento);font-weight:600;box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 0 0 1px rgba(0,0,0,.5),var(--hoard-luz)}
+.h-btn-1:not(.h-btn-0):not([disabled]):hover{background-color:var(--hoard-acento-alto);box-shadow:inset 0 0 0 1px rgba(255,255,255,.35),inset 0 1px 0 #fff,0 0 0 1px rgba(0,0,0,.5),var(--hoard-luz)}
 .h-btn-1[disabled],.h-btn-1[disabled]:not(.h-btn-0):hover{background:none;color:var(--hoard-tinta-off);box-shadow:0 0 0 1px var(--hoard-linea)}
 .h-btn-x{color:var(--hoard-peligro-tinta)}
 .h-btn-x.h-lleno{background:var(--hoard-peligro);color:#1c0502}:is([data-theme=light],[data-hub-theme=light]) .h-btn-x.h-lleno{color:#fff}
 .h-btn-0{background:none;box-shadow:none;padding:0 8px;color:var(--hoard-tinta-2)}
-.h-btn-0:hover{background:var(--hoard-pasar);box-shadow:none;color:var(--hoard-tinta)}
+.h-btn-0:hover{background:var(--hoard-pasar);box-shadow:none;color:var(--hoard-tinta);transition-duration:0s}
 .h-btn-0:active,.h-btn-0[aria-pressed=true]{background:var(--hoard-elegido);box-shadow:none}
 .h-btn-i{width:var(--hoard-alto);padding:0}
 .h-btn-s{height:24px;padding:0 8px;font-size:var(--hoard-f1);border-radius:4px}
 
 /* Selector de segmentos: pista hundida, tecla levantada en lo elegido */
 .h-seg{display:inline-flex;height:var(--hoard-alto);padding:2px;gap:1px;border-radius:var(--hoard-r2);background:var(--hoard-pozo);box-shadow:inset 0 1px 2px rgba(0,0,0,.3),0 1px 0 var(--hoard-linea-suave)}
-.h-seg>button{border:0;background:none;border-radius:var(--hoard-r1);padding:0 10px;color:var(--hoard-tinta-2);cursor:pointer;font-weight:500;transition:color var(--hoard-t2)}
+.h-seg>button{border:0;background:none;border-radius:var(--hoard-r1);padding:0 10px;color:var(--hoard-tinta-2);cursor:pointer;font-weight:500;transition:color var(--hoard-t1)}
 .h-seg>button:hover{color:var(--hoard-tinta)}
 .h-seg>button[aria-pressed=true],.h-seg>button[aria-selected=true]{color:var(--hoard-tinta);background:linear-gradient(var(--hoard-tecla-alta),var(--hoard-tecla));box-shadow:inset 0 1px 0 var(--hoard-filo),0 0 0 1px var(--hoard-borde)}
 
@@ -199,6 +198,7 @@ textarea.h-campo{height:auto;padding:6px 9px;resize:vertical;line-height:19px;di
 
 /* Fila de lista */
 .h-fila{display:flex;align-items:center;gap:var(--hoard-2);width:100%;height:var(--hoard-fila);padding:0 var(--hoard-2);border:0;border-radius:var(--hoard-r2);background:none;text-align:left;cursor:pointer;color:var(--hoard-tinta-2);transition:background-color var(--hoard-t1)}
+.h-fila:is(:hover,[aria-selected=true],[aria-current=true],[aria-pressed=true]){transition-duration:0s}
 .h-fila:hover{background:var(--hoard-pasar);color:var(--hoard-tinta)}
 .h-fila[aria-selected=true],.h-fila[aria-current=true],.h-fila[aria-pressed=true]{background:var(--hoard-elegido);color:var(--hoard-tinta)}
 .h-fila>.h-crece{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -226,7 +226,7 @@ textarea.h-campo{height:auto;padding:6px 9px;resize:vertical;line-height:19px;di
 .h-btn-1 .h-tecl{color:inherit;background:rgba(0,0,0,.12);box-shadow:none}
 
 /* Progreso: vúmetro de segmentos */
-.h-prog{--v:0;height:5px;border-radius:1px;background:var(--hoard-pozo);position:relative;overflow:hidden;box-shadow:0 1px 0 var(--hoard-linea-suave)}
+.h-prog{--v:0;height:5px;border-radius:1px;background-color:var(--hoard-pozo);position:relative;overflow:hidden;box-shadow:0 1px 0 var(--hoard-linea-suave)}
 .h-prog::before{content:"";position:absolute;inset:0;background:var(--hoard-acento);transform-origin:0 50%;transform:scaleX(var(--v));transition:transform var(--hoard-t3) linear}
 .h-prog::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 4px,var(--hoard-pozo) 4px 5px)}
 .h-prog.h-neutro::before{background:var(--hoard-tinta-3)}
@@ -316,25 +316,105 @@ body{background:var(--hoard-base);color:var(--hoard-tinta);font-family:var(--hoa
 
 /* ── Things ───────────────────────────────────────────────────────────────────────────────────────────────────────
    A thing shows its own content (<hoard-preview uri="hoard://…" small>), at the shape it has: no equal boxes. */
+/* Faustus's key stays above the status bar. */
+:root:has(.h-app>.h-estado){--hoard-copilot-bottom:34px}
 .h-corta{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .h-ic{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.35;stroke-linecap:round;stroke-linejoin:round}
 .h-cosas{display:flex;flex-wrap:wrap;align-items:flex-end;gap:22px 20px;padding:16px 20px}
 .h-cosa{position:relative;display:block;min-width:0;padding:0;border:0;background:none;text-align:left;cursor:default;color:var(--hoard-tinta);font:400 var(--hoard-f1)/16px var(--hoard-sans)}
-.h-cosa::before{content:"";position:absolute;inset:-7px -8px;border-radius:6px;transition:background-color var(--hoard-t2),box-shadow var(--hoard-t2)}
+.h-cosa::before{content:"";position:absolute;inset:-7px -8px;border-radius:6px;transition:background-color var(--hoard-t1),box-shadow var(--hoard-t1)}
+.h-cosa:is(:hover,[aria-selected=true])::before{transition-duration:0s}
 .h-cosa:hover::before{background:var(--hoard-pasar)}
 .h-cosa[aria-selected=true]::before{background:var(--hoard-elegido);box-shadow:inset 0 0 0 1.5px var(--hoard-acento),var(--hoard-luz)}
 .h-cosa>*{position:relative}
 .h-cosa>b{display:block;margin-top:8px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .h-cosa>small{display:flex;align-items:center;gap:6px;font-size:var(--hoard-f0);color:var(--hoard-tinta-3);white-space:nowrap;overflow:hidden}
 [data-hoard-drop].h-suelta,[data-hoard-thing].h-suelta{background-color:var(--hoard-acento-velo);box-shadow:inset 0 0 0 1px var(--hoard-acento)}
-.h-hoja{background:var(--hoard-papel);color:var(--hoard-papel-tinta);border-radius:2px;box-shadow:0 1px 3px rgba(0,0,0,.4),0 0 0 1px rgba(0,0,0,.35)}
+.h-hoja{--hoard-tinta:var(--hoard-papel-tinta);--hoard-tinta-2:#4f4e4a;--hoard-tinta-3:#66655f;--hoard-tinta-off:#a3a29b;--hoard-linea-suave:rgba(0,0,0,.11);--hoard-pasar:rgba(0,0,0,.055);--hoard-elegido:rgba(0,0,0,.09);--hoard-quitado:#a2584d;--hoard-acento-tinta:#7b5200;--hoard-peligro-tinta:#a12e1f;--hoard-tecla:#fbfaf6;--hoard-tecla-alta:#ffffff;--hoard-tecla-baja:#dcdad2;--hoard-borde:rgba(0,0,0,.25);--hoard-filo:rgba(255,255,255,.9);--hoard-filo-alto:#fff;--hoard-lumbre-c:60 48 20;--hoard-lumbre-a:.5;--hoard-lumbre-y:calc(100% - .5px);   /* what is put on paper is read on paper, in the dark too */
+  background:var(--hoard-papel);color:var(--hoard-papel-tinta);border-radius:2px;box-shadow:0 1px 3px rgba(0,0,0,.4),0 0 0 1px rgba(0,0,0,.35)}
 .h-lee{font:400 17px/28px var(--hoard-serif);text-wrap:pretty}
 
 /* ── Waiting ──────────────────────────────────────────────────────────────────────────────────────────────────── */
 .h-carga{display:inline-flex;align-items:center;gap:8px;color:var(--hoard-tinta-2)}
-.h-carga::before{content:"";width:20px;height:5px;background:repeating-linear-gradient(90deg,var(--hoard-acento) 0 4px,transparent 4px 5px);animation:h-vu 700ms steps(4) infinite alternate}
-@keyframes h-vu{from{clip-path:inset(0 80% 0 0)}to{clip-path:inset(0)}}
-@media (prefers-reduced-motion:reduce){.h-carga::before{animation:none}}
+
+/* ── Light and movement ───────────────────────────────────────────────────────────────────────────────────────────
+   Light turns on at once and goes out in 90 ms, like a lamp. A key sinks one pixel with no transition, by pointer, by
+   keyboard or by its shortcut. What changes place travels; nothing moves on its own. docs/commons/motion.md says when not to. */
+@property --hoard-lumbre{syntax:"<number>";inherits:false;initial-value:0}
+:root{--hoard-lumbre-c:255 255 255; --hoard-lumbre-a:.8; --hoard-lumbre-y:.5px}
+:root[data-theme=light],:root[data-hub-theme=light]{--hoard-lumbre-c:60 48 20; --hoard-lumbre-a:.5; --hoard-lumbre-y:calc(100% - .5px)}
+
+/* A key pressed for less than you can see (a tap, Enter, its letter) stays down for 90 ms: gestures.js marks it with data-hundida */
+.h-btn:not(.h-btn-0):not([disabled]):is(:active,[data-hundida],[aria-busy=true]),.h-btn:not(.h-btn-0)[aria-pressed=true]{translate:0 1px;--hoard-lumbre:0;background-image:none;background-color:var(--hoard-tecla-baja);box-shadow:inset 0 1px 2px rgba(0,0,0,.42),0 -1px 0 1px var(--hoard-borde);transition-duration:0s}
+.h-btn-1:not(.h-btn-0):not([disabled]):is(:active,[data-hundida],[aria-busy=true]){background-color:var(--hoard-acento-bajo);box-shadow:inset 0 1px 3px rgba(0,0,0,.42),0 -1px 0 1px rgba(0,0,0,.5)}
+.h-btn-x.h-lleno:not([disabled]):is(:active,[data-hundida],[aria-busy=true]){background-color:var(--hoard-peligro);filter:brightness(.86)}
+.h-btn-0:not([disabled]):is([data-hundida],[aria-busy=true]){background-color:var(--hoard-elegido);transition-duration:0s}
+
+/* At work: the key stays down and its lamp comes on if it takes longer than 300 ms. --v (0 to 1) when the part done is known */
+.h-btn[aria-busy=true]{cursor:progress;pointer-events:none}
+.h-btn:not(.h-btn-1)[aria-busy=true]{color:var(--hoard-acento-tinta)}
+.h-btn:is(:not(.h-btn-0),.h-btn-0)[aria-busy=true]{--hoard-lumbre:1;transition:--hoard-lumbre var(--hoard-t2) 300ms;background-image:linear-gradient(color-mix(in srgb,var(--hoard-lampara,var(--hoard-acento)) calc(var(--hoard-lumbre)*100%),transparent) 0 0);background-repeat:no-repeat;background-position:0 100%;background-size:calc(var(--v,1)*100%) 2px}
+.h-btn-1[aria-busy=true]{--hoard-lampara:#fff1c4}
+
+/* One key slides along the track to what is chosen; the same with the line under a tab */
+@supports (anchor-scope:--a){
+  :where(.h-seg,.h-tabs){position:relative}
+  .h-seg{anchor-scope:--hoard-elegida}.h-tabs{anchor-scope:--hoard-pestana}
+  .h-seg>button{position:relative}
+  .h-seg>button:is([aria-pressed=true],[aria-selected=true]){anchor-name:--hoard-elegida;background:none;box-shadow:none}
+  .h-seg:has(>:is([aria-pressed=true],[aria-selected=true]))::before{content:"";position:absolute;position-anchor:--hoard-elegida;inset:2px anchor(right) 2px anchor(left);border-radius:var(--hoard-r1);background:linear-gradient(var(--hoard-tecla-alta),var(--hoard-tecla));box-shadow:inset 0 1px 0 var(--hoard-filo),0 0 0 1px var(--hoard-borde);pointer-events:none;transition:left var(--hoard-t3) var(--hoard-curva),right var(--hoard-t3) var(--hoard-curva)}
+  .h-tabs>button[aria-selected=true]{anchor-name:--hoard-pestana}
+  .h-tabs>button[aria-selected=true]::after{content:none}
+  .h-tabs:has(>[aria-selected=true])::after{content:"";position:absolute;position-anchor:--hoard-pestana;left:calc(anchor(left) + 9px);right:calc(anchor(right) + 9px);bottom:-1px;height:2px;background:var(--hoard-tinta);pointer-events:none;transition:left var(--hoard-t3) var(--hoard-curva),right var(--hoard-t3) var(--hoard-curva)}
+}
+
+/* A tick you have just made draws itself (gestures.js marks it with data-recien); one that was there does not */
+.h-cas{position:relative}
+.h-cas[data-recien]:checked::before{content:"";position:absolute;inset:0;border-radius:inherit;background:var(--hoard-acento);animation:h-descubre var(--hoard-t2) linear forwards}
+@keyframes h-descubre{to{clip-path:inset(0 0 0 100%)}}
+
+/* Loose layers come from where they were asked for, and are usable from the first frame */
+.h-menu{transform-origin:var(--hoard-origen,0 0);transition:opacity var(--hoard-t1),scale var(--hoard-t2) var(--hoard-curva)}
+.h-dialogo{transition:opacity var(--hoard-t1),scale var(--hoard-t2) var(--hoard-curva)}
+.h-velo{transition:opacity var(--hoard-t2)}
+.h-flot{transition:opacity var(--hoard-t1),translate var(--hoard-t2) var(--hoard-curva)}
+.h-paleta{transition:opacity var(--hoard-t1)}
+@starting-style{
+  .h-menu{opacity:0;scale:.965}
+  .h-dialogo{opacity:0;scale:.98}
+  .h-velo,.h-paleta{opacity:0}
+  .h-flot{opacity:0;translate:0 8px}
+}
+
+/* Work in progress says what is known: lit is done, dim is being done, dark is to come. --n steps, --v done and --hasta being done (0 to 1) */
+.h-prog{background-image:linear-gradient(color-mix(in srgb,var(--hoard-acento) 34%,transparent) 0 0);background-repeat:no-repeat;background-size:calc(var(--hasta,0)*100%) 100%}
+.h-prog[data-pasos]::after{background:repeating-linear-gradient(90deg,transparent 0 calc((100% + 2px)/var(--n,1) - 2px),var(--hoard-pozo) 0 calc((100% + 2px)/var(--n,1)))}
+/* No figure: one more mark each second, so it tells the time and never hurries */
+.h-carga::before{content:"";width:24px;height:5px;flex:none;border-radius:1px;background:repeating-linear-gradient(90deg,var(--hoard-acento) 0 4px,transparent 4px 5px);animation:h-segundero 5s steps(5,jump-none) infinite}
+@keyframes h-segundero{from{clip-path:inset(0 80% 0 0)}to{clip-path:inset(0)}}
+
+/* One view for another (motion.js, view): it melts, and nothing waits for it */
+::view-transition{pointer-events:none}
+::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation-duration:var(--hoard-vista,150ms)}
+::view-transition-old(root),::view-transition-new(root){animation-timing-function:linear}
+
+/* On a phone the list and its detail are two places: the detail comes from the side it opens to */
+@media (max-width:760px){
+  .h-app>:is(.h-lateral,.h-inspector){transition:translate var(--hoard-t3) var(--hoard-curva),opacity var(--hoard-t1)}
+  @starting-style{.h-app[data-ve=inspector]>.h-inspector{translate:28px 0;opacity:0}.h-app[data-ve=lateral]>.h-lateral{translate:-28px 0;opacity:0}}
+}
+@media (prefers-reduced-motion:reduce){.h-carga::before{animation:none}.h-cas[data-recien]:checked::before{content:none}}
+
+/* ── Cristal de verdad ──
+   En una ventana de Windows 11 el sistema ya enseña el escritorio desenfocado; la ventana lo dice con data-hoard-glass en <html>.
+   Aquí solo se tiñe: sin fondo propio, sin grano y sin otro desenfoque del escritorio. Lo que flota dentro de la página (menús,
+   barras por las que pasa el contenido) sigue desenfocando la página. --hoard-vidrio dice a la ventana que esta página sabe
+   estar encima; .h-fondo es lo que pinta el fondo de la ventana cuando no hay cristal. */
+:root{--hoard-vidrio:1}
+:root[data-hoard-glass]{--hoard-fondo:none;--hoard-grano:none;--hoard-cristal:rgba(33,33,32,.40);--hoard-desenfoque:none;--hoard-cristal-denso:rgba(38,38,37,.58);--hoard-canto:rgba(36,36,35,.80)}
+:root[data-hoard-glass]:is([data-theme=light],[data-hub-theme=light]){--hoard-cristal:rgba(240,241,239,.46);--hoard-cristal-denso:rgba(244,245,243,.66);--hoard-canto:rgba(243,244,242,.86)}
+:root[data-hoard-glass],:root[data-hoard-glass] body.h{background:transparent!important}
+:root[data-hoard-glass] .h-fondo{display:none!important}
 
 /* ── The tone of each app: its mark, nothing else ── */
 :root{--hoard-tono:var(--hoard-tinta-3)}

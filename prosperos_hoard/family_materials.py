@@ -254,6 +254,7 @@ def provider(root: Path) -> tuple[Callable, Callable, Callable]:
                     face = lib.asset(c["canonical_asset_id"])
                     out.append(fm.thing("character", c["id"], c["name"], updated=c["updated_at"], created=c["created_at"],
                                         summary=c["role"] or (c["bio"] or "")[:120], project=_project(projects[c["project_id"]]),
+                                        **_made_from(c["kit_json"]),
                                         formats=["character/json", *([fm.type_of_file(face["file_path"])] if face and lib.file(face["file_path"]) else [])]))
         if "space" in kinds:
             for s in rows("spaces", "AND deleted_at IS NULL"):
@@ -453,6 +454,12 @@ def _file(path: Optional[Path]):
 
 def _when(ts: float) -> str:
     return datetime.fromtimestamp(ts, timezone.utc).isoformat()
+
+
+def _made_from(kit: Any) -> dict[str, Any]:
+    """Which character of another app a member was made of."""
+    uri = ((json.loads(kit or "{}") or {}).get("origin") or {}).get("uri")
+    return {"made_from": uri} if uri else {}
 
 
 def _project(row: Optional[dict[str, Any]]) -> Optional[dict[str, str]]:
