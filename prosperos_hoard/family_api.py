@@ -361,6 +361,8 @@ def install(app: FastAPI, ctx: Context, app_id: str = "prospero") -> None:
         def run():
             poster = body.poster if body.poster is not None else bool(to_order.POSTER.search(body.direction))
             title = to_order.title_of(body.text, body.title)
+            if not (body.text.strip() or title):
+                raise engine.EngineError("empty_text", "give the text to draw, or a title")
             project = project_of(body.project, title)
             params = {"project": project, "prompt": to_order.picture_prompt(body.text, title, body.direction, poster, ctx.studio.chat), "seed": body.seed,
                       "aspect": "2:3" if poster else "3:2", "title": title if poster else "", "name": title or to_order.first_words(body.text) or "Imagen"}

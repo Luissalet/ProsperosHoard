@@ -795,6 +795,9 @@ class Studio:
             raise AppError(error.code, 'One of its pictures or sounds is in a format the editor cannot open.', status=422) from error
 
     async def host_tool(self, name, args, scope=None, reason=''):
+        needed = {'video_from_thing': 'uri', 'video_update': 'production', 'clip_from_image': 'path'}.get(name)
+        if needed and not str(args.get(needed) or '').strip():
+            raise ValueError(f'{name} needs {needed}.')
         if name in ('video_from_thing', 'video_update', 'video_sources'):
             return await self.follow(name, args)
         if name in ('video_export', 'clip_from_image'):

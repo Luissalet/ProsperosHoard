@@ -43,7 +43,7 @@ class Projects:
         return self.run(lambda c: [dict(r) for r in c.execute('SELECT * FROM projects ORDER BY created DESC')])
 
     def create(self, title):
-        title = str(title).strip()
+        title = str(title or '').strip()
         if not title:
             raise ValueError('Give the project a title.')
         item = dict(id=uuid.uuid4().hex, title=title[:200], created=time.time())

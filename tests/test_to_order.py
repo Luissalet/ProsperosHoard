@@ -64,6 +64,13 @@ def test_a_poster_has_its_title_in_type_and_an_illustration_has_none(client):
     assert plain["poster"] is False and plain["project_id"] == made["project_id"] and len(finished(c, plain["job"])["asset_ids"]) == 1
 
 
+def test_there_is_nothing_to_draw_without_a_text_or_a_title(client):
+    c, app, _ = client
+    answer = c.post("/api/agent/studio_text_picture", json={"text": "  "})
+    assert answer.status_code == 400 and "give the text" in answer.text
+    assert not app.state.store.list_projects()["items"]
+
+
 def test_a_trailer_shows_the_text_in_order_and_not_its_ending(client):
     c, app, _ = client
     app.state.short_hooks = {"chat": _off, "synthesize": _off, "transcribe": lambda *_: None}
