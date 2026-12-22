@@ -53,9 +53,13 @@ class HTML(HTMLParser):
         raw = re.sub(r'((?:src|href|action)\s*=\s*)(["\'])(.*?)\2', replace, raw, flags=re.I)
         self.parts.append(raw)
         if tag == 'head':
-            self.parts.append(f'<script data-module="{self.module}" src="/studio-assets/native.js"></script>'
-                '<link rel="stylesheet" href="/api/family/theme.css"><link rel="stylesheet" href="/studio-assets/shell.css">'
-                '<script type="module" src="/studio-assets/shell.js"></script><script type="module" src="/api/family/gestures.js"></script><script type="module" src="/api/family/world.js"></script>')
+            self.parts.append('<link rel="stylesheet" href="/studio-assets/studio.css">'
+                f'<script data-module="{self.module}" src="/studio-assets/native.js"></script>')
+        if tag == 'body' and self.module != 'generation':
+            self.parts.append('<nav class="studio-owner" aria-label="Prospero"><a href="/">'
+                '<img src="/studio-assets/app-icon.png" alt="">Prospero</a>'
+                '<a href="/generation/">Generación</a><a href="/editing/">Montaje</a>'
+                '<a href="/">Proyectos y módulos</a></nav>')
 
     def handle_endtag(self, tag): self.parts.append(f'</{tag}>')
     def handle_startendtag(self, tag, attrs): self.handle_starttag(tag, attrs)

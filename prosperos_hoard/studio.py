@@ -507,7 +507,7 @@ class Studio:
         if path == '/' or path.startswith('/studio-assets/'):
             filename = 'ui.html' if path == '/' else path.removeprefix('/studio-assets/')
             font = filename.startswith('fonts/') and len(Path(filename).parts) == 2 and Path(filename).suffix in {'.woff2','.txt'}
-            if filename not in {'ui.html', 'studio.js', 'studio.css', 'shell.js', 'shell.css', 'native.js', 'family.js', 'family.css', 'app-icon.png'} and not font:
+            if filename not in {'ui.html', 'studio.js', 'studio.css', 'native.js', 'family.js', 'family.css', 'app-icon.png'} and not font:
                 return await self.json(send, {'error': 'not_found'}, 404)
             file = app_icon() if filename == 'app-icon.png' else Path(__file__).with_name('studio_ui') / filename
             from mimetypes import guess_type

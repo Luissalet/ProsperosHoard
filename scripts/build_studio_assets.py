@@ -1,4 +1,4 @@
-"""Build both complete native clients. Fonts come with the common family theme."""
+"""Build both complete native clients and self-host the common family fonts."""
 from pathlib import Path
 import sys
 
@@ -20,6 +20,14 @@ def main():
             if result.stderr:
                 print(result.stderr, file=sys.stderr, flush=True)
             result.check_returncode()
+    fonts = ROOT / 'prosperos_hoard' / 'studio_ui' / 'fonts'
+    fonts.mkdir(exist_ok=True)
+    for name in ('cinzel', 'source-sans-3'):
+        package = ROOT / 'frontend' / 'node_modules' / '@fontsource' / name
+        for weight in (400, 700):
+            filename = f'{name}-latin-{weight}-normal.woff2'
+            (fonts / filename).write_bytes((package / 'files' / filename).read_bytes())
+        (fonts / (name + '-LICENSE.txt')).write_bytes((package / 'LICENSE').read_bytes())
 
 
 if __name__ == '__main__':
