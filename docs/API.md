@@ -99,6 +99,10 @@ Compact, id-first results; every call is logged in `agent_calls`.
 | POST | `/api/agent/studio_animatic` | `{production, aspects?, wait_s=0}` -> `{job, animatic?: {renders{aspect: asset_id}, plan{cuts_total, clips_planned, gpu_minutes, cpu_minutes_renders, unused_shots, duration_s}}}` |
 | POST | `/api/agent/studio_graphic_shot` | `{production, key?, after?, grammar?, data?, mode?, start_s?, end_s?, style?, look?, cues?, safe?, seed?, suppress_captions?, section?, run=true}` -> `{shot, changed, production, job?}`; no `key` adds a shot, a key changes it (`data` and `look` are merged, a new grammar replaces the graphic; `look: {}` clears the overrides) |
 | POST | `/api/agent/studio_graphic_render` | `{production?, shot?, project?, graphic?, duration_s?, what="video"\|"still"\|"alpha", aspect?, fps=30, wait_s=0}` -> `{job, asset_id?}` (a CPU `graphic_render` job; `still` is a PNG) |
+| GET | `/api/sound-kit?lang=es` | effects, ambiences and places of the sound kit |
+| GET | `/api/sound-kit/{sound}?place=&seconds=&seed=` | one sound as WAV, to listen to it |
+| POST | `/api/agent/studio_sound_effect` | `{sound, project, seconds?, place?, seed=0, lang="es"}` -> the audio asset; with an empty `sound`, the list |
+| POST | `/api/layer-shots`, `/api/agent/studio_layer_shot` | `{project, shot, name?, wait_s=0}` -> `{job}` (a CPU `layer_shot` job) |
 | POST | `/api/agent/manim_render` | `{project, code?, description?, scene?, name?, quality="draft"\|"standard"\|"high", width?, height?, fps?, language?, wait_s=0}` -> `{job}` (a CPU `manim_render` job; the video asset is tagged `manim`) |
 | POST | `/api/agent/manim_check` | `{code?, description?, scene?, project?, times?, language?}` -> `{ok, scene, duration_s, plays, timeline, layout_problems, storyboard_asset_id?}` |
 | GET | `/api/agent/manim_examples` | -> `{examples, notes}` |

@@ -3810,7 +3810,7 @@
     },
     {
       "name": "studio_director",
-      "description": "Director: an idea becomes a narrated short film, shot by shot, all local / dirigir una película corta.\n\naction=\"plan\": the shot list for `idea` (the family's language model writes it; nothing is made yet):\neach shot has `text` (the narrator's line), `visual` (English first frame), `action` (what moves),\n`framing` and `move` (ids from studio_director_catalog). Show it to the user and change it as asked.\naction=\"create\": makes the film from `idea` or from `shots` (the plan, edited): every narration line\nvoiced with word-timed subtitles, one generated still per shot (Qwen-Image when installed; `takes` stills\nper shot in one batch), every shot animated (LTX 2.3, Wan 2.2 14B or 5B), music, a whoosh on every cut,\nthe cut and its render. It pauses at the animatic (stills on the voice) unless settings\n{\"animatic_autocontinue\": true}; then studio_production_continue.\ndirector: {\"picks\": {\"genre\": \"noir\", \"lens\": \"anamorphic\", \"light\": \"neon\", \"film\": \"500t\",\n\"look\": \"dream\", \"grade\": \"teal\"}, \"era\": 1980, \"move\": \"push-in\" (default camera move),\n\"effects\": [\"fog-roll\"] (on every shot), \"engine\": \"auto\"|\"ltx23\"|\"wan14b\"|\"wan\", \"takes\": 1-4,\n\"end_frames\": true (each clip ends on the next shot's still), \"sfx\": true, \"cast\": [\"Nombre\"]\n(@Nombre references from the project's cast)}.\noptions: the narrated short's (voice, music {\"mode\": \"compose\", \"tags\": ...}, captions,\ntimeline {\"aspects\": [\"16:9\"], \"qualities\": [\"preview\"]}); language and duration_s are top-level.\naction=\"edit\" (production): changes [{id, text|visual|action|framing|move|effects|cast|animate},\n{id, redo: \"image\"|\"clip\"}, {id, take: asset_id}, {id, delete: true}, {after: id|null, text, ...},\n{id, move_to: n}]; `director` here patches the shared direction. Only what changed is remade; run=true\nqueues it. action=\"run\" resumes a film. Read it with studio_director_catalog(production=...).\n\nKeywords: director, story to video, idea to film, short film, shot list, storyboard, camera moves,\ndirector de video, historia a video, cortometraje, planos, guion, narrador, subtitulos",
+      "description": "Director: an idea becomes a short film, narrated or with no words at all, shot by shot, all local / dirigir una película corta.\n\naction=\"plan\": the shot list for `idea` (the family's language model writes it; nothing is made yet):\neach shot has `text` (the narrator's line), `visual` (English first frame), `action` (what moves),\n`framing` and `move` (ids from studio_director_catalog). Show it to the user and change it as asked.\naction=\"create\": makes the film from `idea` or from `shots` (the plan, edited): every narration line\nvoiced with word-timed subtitles, one generated still per shot (Qwen-Image when installed; `takes` stills\nper shot in one batch), every shot animated (LTX 2.3, Wan 2.2 14B or 5B), music, a whoosh on every cut,\nthe cut and its render. It pauses at the animatic (stills on the voice) unless settings\n{\"animatic_autocontinue\": true}; then studio_production_continue.\ndirector: {\"picks\": {\"genre\": \"noir\", \"lens\": \"anamorphic\", \"light\": \"neon\", \"film\": \"500t\",\n\"look\": \"dream\", \"grade\": \"teal\"}, \"era\": 1980, \"move\": \"push-in\" (default camera move),\n\"effects\": [\"fog-roll\"] (on every shot), \"engine\": \"auto\"|\"ltx23\"|\"wan14b\"|\"wan\", \"takes\": 1-4,\n\"end_frames\": true (each clip ends on the next shot's still), \"sfx\": true, \"cast\": [\"Nombre\"]\n(@Nombre references from the project's cast)}.\noptions: the narrated short's (voice, music {\"mode\": \"compose\", \"tags\": ...}, captions,\ntimeline {\"aspects\": [\"16:9\"], \"qualities\": [\"preview\"]}); language and duration_s are top-level.\nA film with no narrator (\"sin voz\", \"mudo\", \"que se entienda sin palabras\"): director {\"wordless\": true, \"drawings\":\n24|12|8 (12 and 8 look like stop motion), \"ambience\": \"room\"|\"night\"|\"rain\"..., \"title_card\": \"end\"|\"start\"|\"none\"}. Each shot\nthen has `seconds`, `sounds` [{sound, at, place, db, pan}] (ids: studio_sound_effect), `quiet` (silence there), and `motion`:\n\"video\" (the video model), \"still\", \"poses\" (its takes change on every blow, the camera shakes; no GPU) or \"layers\"\n(with `layers`, as in studio_layer_shot; image \"still\" is the shot's own picture). Its `text` only says what happens.\nFor the same characters and place in every shot, give them a reference picture in the cast and name them in `cast`.\naction=\"edit\" (production): changes [{id, text|visual|action|framing|move|effects|cast|animate|seconds|sounds|motion|quiet|layers},\n{id, redo: \"image\"|\"clip\"}, {id, take: asset_id}, {id, delete: true}, {after: id|null, text, ...},\n{id, move_to: n}]; `director` here patches the shared direction. Only what changed is remade; run=true\nqueues it. action=\"run\" resumes a film. Read it with studio_director_catalog(production=...).\n\nKeywords: director, story to video, idea to film, short film, shot list, storyboard, camera moves,\ndirector de video, historia a video, cortometraje, planos, guion, narrador, subtitulos, corto sin voz, pelicula muda, stop motion,\nsilent film, wordless short",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -5481,6 +5481,49 @@
       },
       "annotations": {
         "readOnlyHint": true
+      }
+    },
+    {
+      "name": "studio_layer_shot",
+      "description": "A shot animated from still pictures with exact timing, drawn without a video model / plano animado por capas.\n\nFor what a video model does badly: three knocks on the frame where they sound, a lamp that swings, a thing that jumps, a\ncamera over a big picture, an iris, stop motion. shot: {\"width\": 1920, \"height\": 1080, \"fps\": 24, \"hold\": 2 (frames each\ndrawing is held; 1 is smooth), \"duration\": 2.5, \"layers\": [...], \"camera\": [{t, x, y, zoom, rot}], \"shake\": [{at, px}],\n\"dust\": [{at, x, y, w, count, color, floor}], \"light\": [{t, gain}], \"iris\": [{t, x, y, r, feather}], \"flicker\": 0.02}.\nA layer: {\"image\": asset_id, \"minus\": asset_id (the same picture without the thing: only the thing is cut out), \"box\": [x0, y0,\nx1, y1], \"x\", \"y\", \"scale\", \"opacity\", \"depth\" (1 moves with the camera), \"keys\": [{t, x, y, rot, scale, opacity, ease}],\n\"pivot\": [x, y], \"swing\": {hits: [0.4], deg, period, decay}, \"frames\": [{t, image}] (the picture changes at t)}. Pixels are the\nfilm's. Every picture fills the frame first. Returns the job; the result is a video of the project.\n\nKeywords: layer animation, stop motion, cutout, parallax, camera shake, swing, replacement animation, animar imagen sin modelo,\nanimacion por capas, stop-motion, temblor de camara, recorte",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "title": "Project",
+            "type": "string"
+          },
+          "shot": {
+            "title": "Shot",
+            "type": "object"
+          },
+          "name": {
+            "default": "",
+            "title": "Name",
+            "type": "string"
+          },
+          "wait_s": {
+            "default": 0,
+            "maximum": 600.0,
+            "minimum": 0.0,
+            "title": "Wait S",
+            "type": "number"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 300,
+            "description": "Required. Why you are making this change, in one sentence the person can read in the history (3-300 characters)."
+          }
+        },
+        "required": [
+          "project",
+          "shot",
+          "reason"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": false
       }
     },
     {
@@ -8594,6 +8637,81 @@
       },
       "annotations": {
         "readOnlyHint": true
+      }
+    },
+    {
+      "name": "studio_sound_effect",
+      "description": "A sound effect or an ambience made on this computer, without a model, as an audio of the project / efecto de sonido.\n\nWith no `sound`: every one there is (effects, ambiences and places). `sound` is an id (\"glass_break\", \"thud\", \"rain\") or what it\nis in words (\"un golpe en el techo\", \"footsteps in the snow\"). place: \"here\", \"above\", \"below\", \"behind\" (through the wall) or\n\"far\". seconds is the length (ambiences, creaks, cloth, water); seed gives another take. Returns the audio asset: put it on a\nmontage with timeline_edit, or write the same ids in the `sounds` of a film without a narrator (studio_director).\n\nKeywords: sound effect, foley, ambience, room tone, footsteps, knock, glass break, rain, efecto de sonido, ruido, golpe, pasos,\ncristal roto, lluvia, ambiente, gota, portazo",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Project"
+          },
+          "sound": {
+            "default": "",
+            "title": "Sound",
+            "type": "string"
+          },
+          "seconds": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 120.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Seconds"
+          },
+          "place": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Place"
+          },
+          "seed": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Seed",
+            "type": "integer"
+          },
+          "lang": {
+            "default": "es",
+            "title": "Lang",
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 300,
+            "description": "Required. Why you are making this change, in one sentence the person can read in the history (3-300 characters)."
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": false
       }
     },
     {

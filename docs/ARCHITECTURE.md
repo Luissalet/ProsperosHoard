@@ -29,6 +29,13 @@ prosperos_hoard/
   shorts.py        narrated shorts: a production kind of its own (script by the LLM or
                    given, narration with word times, music, stock/generated pictures,
                    optional Wan clips, mix, captions, renders, publish text)
+  director.py      directed films: the shot list, the direction, edits shot by shot, the run
+  wordless.py      what a film without a narrator adds to it: seconds, sounds, motion per shot,
+                   the brief for the language model, the title card
+  sound_kit.py     sound effects and ambiences written in code (numpy/scipy), found by name or by
+                   words, and the mix of a film's cues, ambience, music and silences
+  layer_shots.py   shots animated from stills on the CPU: layers, keys, swings, shakes, dust,
+                   camera, iris, held drawings; deterministic
   stock.py         Pexels/Pixabay search, file choice, download and import with credits
   soundtrack.py    voice + music bed with sidechain ducking, -14 LUFS (ffmpeg)
   comfy_driver.py  workflow templates, custom workflow import/validation, parameter map,

@@ -278,6 +278,10 @@ Qué hacer cuando el usuario pide, con sus palabras:
   («cambia el plano 2», «otra imagen del 3», «que el 4 sea un travelling»): `studio_director(action="edit",
   production, changes=[{"id": "p2", ...}])`; solo se rehace ese plano. Mira el resultado con
   `studio_director_catalog(production=...)` y `studio_show` antes de describirlo.
+- **«Un corto sin voz» / «mudo» / «que se entienda sin palabras» / «en stop-motion»**: lo mismo con
+  `director={"wordless": true, "drawings": 12}`. Los sonidos de cada plano van en `sounds` con su segundo; los nombres
+  salen de `studio_sound_effect()`. Si algo tiene que caer en un instante exacto (tres golpes, un salto), usa
+  `motion: "poses"` o `"layers"` en ese plano: el modelo de vídeo no cuenta golpes.
 - **«Sigue esta serie / respeta lo que decidimos en los episodios anteriores»**:
   reutiliza el mismo `project` en `studio_short_create` y añade
   `options={"use_project_memory": true, "continuity_notes": [...]}` si hay
