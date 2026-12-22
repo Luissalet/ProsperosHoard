@@ -527,6 +527,19 @@ class ShortRun(prod.Run):
             return "pause"
         return None
 
+    def _spoken(self, synth: Any, voice: dict[str, Any], sentence: str, engines: set[str], optional: bool) -> Optional[np.ndarray]:
+        """A sentence said aloud, or None when `optional` and there is no voice engine to say it."""
+        try:
+            wav, engine_id = synth(voice, sentence)
+        except Exception as exc:  # noqa: BLE001 - each engine fails in its own way
+            if not optional or engines:
+                raise
+            self.log("voice_skipped", note=str(exc)[:200])
+            return None
+        engines.add(engine_id)
+        samples, sr = vp._wav_bytes_to_float(wav)
+        return vp._resample(samples, sr, SAMPLE_RATE)
+
     def stage_narration(self) -> None:
         synth = getattr(self.studio, "synthesize", None)
         if synth is None:
@@ -538,6 +551,7 @@ class ShortRun(prod.Run):
             if self.spec["language"] not in DEFAULT_VOICES:
                 self.log("voice_fallback", note=f"no default voice for '{self.spec['language']}': an English Piper voice "
                                                 "reads it; pass spec.voice (a voice-studio voice) for a native one")
+        optional, mute = bool(voice.pop("optional", False)), False
         script = self.state["done"]["script"]
         segments = script["segments"]
         chunks: list[np.ndarray] = [np.zeros(int(LEAD_IN_S * SAMPLE_RATE), dtype=np.float32)]
@@ -553,10 +567,10 @@ class ShortRun(prod.Run):
             for j, sentence in enumerate(sentences):
                 if hasattr(self.progress, "check_cancel"):
                     self.progress.check_cancel()
-                wav, engine_id = synth(voice, sentence)
-                engines.add(engine_id)
-                samples, sr = vp._wav_bytes_to_float(wav)
-                samples = vp._resample(samples, sr, SAMPLE_RATE)
+                samples = None if mute else self._spoken(synth, voice, sentence, engines, optional)
+                if samples is None:                       # no voice engine and none is needed: the line is read on the screen
+                    mute = True
+                    samples = np.zeros(int(max(1.4, 0.36 * len(sentence.split()) + 0.5) * SAMPLE_RATE), dtype=np.float32)
                 s_start, s_end = t, t + len(samples) / SAMPLE_RATE
                 chunks.append(samples)
                 words.extend(dict(w, segment=i) for w in video_mod.estimate_word_times(sentence, s_start + 0.03,
@@ -630,13 +644,27 @@ class ShortRun(prod.Run):
             body = {"tags": music["tags"], "lyrics": "[Instrumental]", "bpm": music.get("bpm", 90),
                     "duration": float(min(240, max(10, narration["duration_s"] + 3))), "seed": music.get("seed", 7000 + self.spec.get("seed", 0)),
                     "count": 1, "language": "en"}
-            pending["take"] = self.studio.compose(self.project_id, body)["id"]
+            try:
+                pending["take"] = self.studio.compose(self.project_id, body)["id"]
+            except engine.EngineError as exc:
+                if not music.get("optional"):
+                    raise
+                self.log("music_skipped", note=str(exc)[:200])
+                self.state["done"]["music"] = {"skipped": True, "note": str(exc)[:200]}
+                return
             self.save()
 
         def done(_key: str, job: dict[str, Any]) -> None:
             partial["asset_ids"] = prod._asset_ids(job)
 
-        self.wait_jobs("music", done, "music")
+        try:
+            self.wait_jobs("music", done, "music")
+        except (prod.ProductionError, engine.EngineError) as exc:
+            if not music.get("optional"):
+                raise
+            self.log("music_skipped", note=str(exc)[:200])
+            self.state["done"]["music"] = {"skipped": True, "note": str(exc)[:200]}
+            return
         ids = partial.get("asset_ids") or []
         if not ids:
             raise ShortError("no_music", "the music job produced no audio")

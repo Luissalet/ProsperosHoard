@@ -62,6 +62,7 @@ Typical uses:
 - Node canvases (Spaces) with typed, coloured connections for pictures, clips, songs, cast, layers and assistants, undo and a docked node library. Mark inputs and outputs to run a graph as a form, or export the graph as a reusable technique.
 - Graphic shots drawn by code (title card, kinetic lyrics, lower third, outro card), Manim scenes, HTML animations exported to H.264 with generated sound, QR films, promo videos from a web page, and website walkthrough recordings.
 - Before exporting an HTML animation, save it and choose **Check framing, timing and easing**. Set a safe margin and open the frame of a warning to inspect it. See [HTML motion](docs/HTML_MOTION.md).
+- The trailer of a chapter or a book and its poster from the text alone: the lines worth showing in their order, never the ending, with narrator, music and the title set in type. Without a voice engine the lines are read on the screen.
 - Explanatory videos with scenes, narration and imported diagrams; image composition with object and text boxes.
 
 **Audio and voice**
@@ -173,11 +174,11 @@ Tool discovery works before either module is enabled. Results generally return I
 | Audio and voice | `studio_compose`, `studio_analyze_audio`, `studio_time_lyrics`, `studio_stems`, `studio_voice`, `voice_*` (engines, create, list, speak, transcribe, audiobook, dub, retake words) |
 | Design | `studio_design`, `studio_photocard_set`, `studio_board`, `studio_style_cards` |
 | Timeline and render | `studio_timeline`, `studio_render`, `studio_export_timeline`, `studio_canvas`, `studio_style_profile_*`, `studio_production_reference_impact`, `studio_production_finishing`, `production_export_lumiere` |
-| Productions | `studio_production*`, `studio_scene*`, `studio_video_plan`, `studio_video_from_plan`, `studio_animatic`, `studio_qa_run`, `studio_qa_report`, `studio_recipe_*`, `studio_recipes_list`, `production_from_storyboard`, `production_treatment_draft`, `production_storyboard_sheet`, `studio_short_create`, `studio_director`, `studio_director_catalog`, `studio_stock_search` |
+| Productions | `studio_text_trailer` (the trailer of a chapter), `studio_text_picture` (its poster or its illustration), `studio_production*`, `studio_scene*`, `studio_video_plan`, `studio_video_from_plan`, `studio_animatic`, `studio_qa_run`, `studio_qa_report`, `studio_recipe_*`, `studio_recipes_list`, `production_from_storyboard`, `production_treatment_draft`, `production_storyboard_sheet`, `studio_short_create`, `studio_director`, `studio_director_catalog`, `studio_stock_search` |
 | Dossier handoff | `production_receive_dossier`, `production_discard_dossier`, `studio_register_piece` |
 | Plans and continuity | `edit_plan`, `edit_run_plan`, `edit_plan_delete`, `edit_verify`, `edit_contact_sheet`, `continuity_*` |
 | Editing module | `timeline_edit`, `timeline_text`, `timeline_apply_text`, `text_cut`, `multicam_*`, `subtitles_*`, `html_motion_*`, `media_enhance`, `clip_enhance`, `enhance_benchmark` |
-| Character kit | `studio_character_sheet`, `_dataset`, `_train`, `_adapters`, `_takes`, `_pack`, `_library` |
+| Character kit | `studio_character_art` (the full-length portrait, with what you ask of it), `studio_character_sheet`, `_dataset`, `_train`, `_adapters`, `_takes`, `_pack`, `_library` |
 | Web video | `brand_scan`, `promo_from_url`, `contact_sheet`, `website_walkthrough`, `studio_qr_video`, `studio_qr_verify`, `studio_qr_report`, `studio_explainer`, `studio_spatial` |
 | Assets and jobs | `studio_assets`, `studio_show`, `studio_lineage`, `studio_asset_update`, `studio_import`, `studio_download_media`, `studio_delete_assets`, `studio_trash`, `studio_jobs`, `studio_job`, `studio_cancel_job`, `studio_retry_job` |
 

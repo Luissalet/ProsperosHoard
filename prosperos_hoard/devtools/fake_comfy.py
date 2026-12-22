@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import json
 import random
+import re
 import threading
 import time
 import uuid
@@ -228,6 +229,21 @@ _PERSON_WORDS = ("idol", "portrait", "girl", "woman", "man", "boy", "person", "s
                  "member", "vocalist", "leader", "face", "headshot", "maknae", "figure")
 
 
+_GARMENT = r"(?:dress|gown|coat|cloak|cape|jacket|shirt|robe|vestido|abrigo|capa|chaqueta|camisa|t[uú]nica)"
+_ES_COLOURS = {"rojo": "red", "roja": "red", "azul": "blue", "verde": "green", "negro": "black", "negra": "black", "blanco": "white", "blanca": "white",
+               "amarillo": "yellow", "amarilla": "yellow", "morado": "purple", "naranja": "orange", "rosa": "pink", "gris": "silver"}
+
+
+def _garment_colour(prompt: str) -> Optional[tuple[int, int, int]]:
+    """The colour a prompt gives to what a person wears ("red dress", "vestido rojo"), the last one said."""
+    low, found = prompt.lower(), []
+    for m in [*re.finditer(rf"\b(\w+)\s+(?={_GARMENT}\b)", low), *re.finditer(rf"\b{_GARMENT}\s+(\w+)", low)]:
+        word = _ES_COLOURS.get(m.group(1), m.group(1))
+        if word in _COLOUR_WORDS:
+            found.append((m.start(), _COLOUR_WORDS[word]))
+    return max(found)[1] if found else None
+
+
 def _prompt_colours(prompt: str, rng: "random.Random") -> list[tuple[int, int, int]]:
     words = [w.strip(",.;:!?()").lower() for w in prompt.split()]
     found = [_COLOUR_WORDS[w] for w in words if w in _COLOUR_WORDS]
@@ -286,7 +302,8 @@ def render_fake_image(seed: int, prompt_text: str, width: int = 512, height: int
         cy = height * 0.40
         hw, hh = unit * 0.085, unit * 0.108  # head half-width / half-height
         hair = colours[0] + (255,)
-        body = (18, 13, 26, 255)
+        worn = _garment_colour(prompt_text)
+        body = (worn or (18, 13, 26)) + (255,)
         long_hair = rng.random() < 0.6
         # hair mass behind the head (long hair falls to the shoulders)
         if long_hair:

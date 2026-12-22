@@ -48,7 +48,7 @@ Handler = Callable[[dict[str, Any], "ProgressFn"], dict[str, Any]]
 ProgressFn = Callable[..., None]
 
 GPU_WAIT_POLL_S = 15.0
-ORCHESTRATOR_TYPES = ("production", "production_qa", "space_run", "continuity_regenerate")
+ORCHESTRATOR_TYPES = ("production", "production_qa", "space_run", "continuity_regenerate", "text_picture")
 VOICE_JOB_TYPES = ("download_voice", "install_voice_engine", "audiobook", "dub")
 GPU_WAIT_TIMEOUT_S = 30 * 60.0
 

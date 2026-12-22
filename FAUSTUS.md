@@ -1,5 +1,9 @@
 # Prospero video workspace
 
+## A portrait, a poster or a trailer in one call / Un retrato, un cartel o un tráiler en una llamada
+
+`studio_character_art` draws a cast member full length on a plain background; `studio_text_picture` makes the illustration of a text or, with `poster`, its poster with the title set in type; `studio_text_trailer` makes the trailer of a chapter or a book, with its lines in order and without the ending. In the three, `direction` is what the person says of the result, as they say it («más vieja», «el vestido rojo», «de 30 segundos»). They answer with a `job` to follow with `studio_job`. The trailer is an ordinary narrated short: change its script, shots and music with the `studio_production_*` tools.
+
 ## Videos that follow their source / Vídeos que siguen a su origen
 
 To turn something of another app into a video, call `video_from_thing` with its `hoard://` address (find it with the Hub's `hub_things`). Presentations give one shot per slide with the speaker notes as captions; articles, one per sentence; recordings keep their sound with each spoken line on screen; tables, one shot per row. `shape` forces 16:9, 9:16 or 1:1. The answer has `production` (a montage id) and `left_out` (pictures the app does not show at once).

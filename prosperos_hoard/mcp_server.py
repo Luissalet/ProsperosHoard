@@ -2790,6 +2790,51 @@ def cast_import_character(name: str = "", description: str = "", look: str = "",
 
 
 @tool(ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False))
+def studio_character_art(character_id: str, direction: str = "", seed: Optional[int] = None) -> dict[str, Any]:
+    """The portrait of a cast member: one full-length picture on a plain background / retrato de cuerpo entero de un personaje.
+
+    direction: what the person asks of it in their own words ("older", "el vestido rojo"); it goes before the
+    character's own description. With a canonical image the same face and design are kept. It is also the picture
+    a 3D generator needs. Returns the job (poll studio_job); its asset_ids hold the picture. For a sheet with every angle, studio_character_sheet.
+
+    Keywords: character art, portrait, full body, arte del personaje, retrato, cuerpo entero, dibuja al personaje
+    """
+    return _call("POST", "/api/agent/studio_character_art", json={"character_id": character_id, "direction": direction, "seed": seed})
+
+
+@tool(ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False))
+def studio_text_picture(text: str, title: str = "", direction: str = "", poster: Optional[bool] = None,
+                        project: Optional[str] = None, seed: Optional[int] = None) -> dict[str, Any]:
+    """The poster or the illustration of a text: a chapter, an article, a note / cartel o ilustración de un texto.
+
+    The text is read for the one image that carries it. poster=true makes a vertical 2:3 poster with the title set in
+    type over the picture (it is never drawn by the image model); left out, it is a poster when direction says so
+    ("haz el cartel"). direction: what the person asks, in their own words. project: where it goes (default, one with
+    the title's name). Returns the job (poll studio_job); the first of its asset_ids is the finished picture.
+
+    Keywords: poster, illustration, cover, chapter art, cartel, póster, portada, ilustración de un capítulo
+    """
+    return _call("POST", "/api/agent/studio_text_picture",
+                 json={"text": text, "title": title, "direction": direction, "poster": poster, "project": project, "seed": seed})
+
+
+@tool(ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False))
+def studio_text_trailer(text: str, title: str = "", direction: str = "", seconds: Optional[float] = None, language: str = "es",
+                        project: Optional[str] = None) -> dict[str, Any]:
+    """The trailer of a chapter or a book: pictures, a narrator, music and the title / tráiler de un capítulo o de un libro.
+
+    Takes the lines worth showing in their order and stops before the ending. 16:9, 12 to 120 s (seconds, or what
+    direction says: "de 30 segundos"). Without a voice engine it comes out with the lines on the screen. It is an ordinary
+    narrated short afterwards: its script, shots and music change with the studio_production_* tools.
+    Returns the production and its job (poll studio_job).
+
+    Keywords: trailer, teaser, book trailer, tráiler, avance, tráiler del capítulo, vídeo de presentación de la novela
+    """
+    return _call("POST", "/api/agent/studio_text_trailer",
+                 json={"text": text, "title": title, "direction": direction, "seconds": seconds, "language": language, "project": project})
+
+
+@tool(ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False))
 def production_from_storyboard(title: str, shots: list[dict[str, Any]], source_ref: str = "", project: Optional[str] = None,
                                character_id: Optional[str] = None, lead_name: Optional[str] = None,
                                lead_look: Optional[str] = None, song_asset_id: Optional[str] = None) -> dict[str, Any]:

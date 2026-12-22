@@ -722,7 +722,7 @@ DRAFT_SAFE = frozenset({
     "studio_compose", "studio_voice", "studio_time_lyrics", "studio_design", "studio_photocard_set", "studio_render",
     "studio_canvas", "studio_interpolate", "studio_stems", "studio_reframe", "studio_retake", "studio_clip_edit",
     "studio_video_frames", "studio_video_plan", "studio_video_from_plan", "studio_short_create", "studio_download_media",
-    "studio_character_sheet", "studio_production_create", "studio_graphic_shot", "studio_graphic_render",
+    "studio_character_sheet", "studio_character_art", "studio_text_picture", "studio_text_trailer", "studio_production_create", "studio_graphic_shot", "studio_graphic_render",
     "studio_production_segments", "studio_production_settings", "studio_production_finishing", "studio_production_script",
     "studio_scene_plan", "studio_scene_revise_shot", "studio_scene_record_review",
     "studio_recipe_export", "studio_recipe_run", "studio_animatic",

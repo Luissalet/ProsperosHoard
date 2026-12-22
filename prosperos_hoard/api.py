@@ -79,7 +79,7 @@ from . import continuity_regen as regen_mod
 from . import segment_repair as segment_repair_mod
 from . import treatment as treatment_mod
 from . import workflow_preflight as wf_preflight
-from . import app_bundles
+from . import app_bundles, to_order
 from .backend import Backend, ffmpeg_path
 from .design import DesignError
 from .hoard_link import family
@@ -6338,6 +6338,7 @@ def create_app(data_dir: Path, static_dir: Optional[Path] = None, port: int = 88
         jobs.append(job["id"])
         return {"asset_id": _first_asset(job, "video"), "kind": "studio", "start_image": start, "jobs": jobs}
 
+    queue.register(to_order.JOB, lambda job, p: to_order.picture_job(store, app.state.studio, job, job["params"], p))
     queue.register("segment_repair", lambda job, p: segment_repair_mod.run_job(store, job, p, speak=_bible_speak))
     queue.register("continuity_regenerate", lambda job, p: regen_mod.run_job(store, job, p, _regen_generate))
     queue.register("continuity_apply_clip", lambda job, p: regen_mod.run_apply_job(store, job, p))
@@ -7362,7 +7363,9 @@ def create_app(data_dir: Path, static_dir: Optional[Path] = None, port: int = 88
     family_api.install(app, family_api.Context(
         store=store, backend=backend, settings=family_settings, agent=agent, error_payload=error_payload, export_lookup=_export_lookup,
         resolve_timeline=lambda **kw: _export_timeline_id(ExportTimelineBody(**kw)), casting_project=_casting_project,
-        production_view=production_view, mcp_source=Path(__file__).with_name("mcp_server.py")))
+        production_view=production_view, mcp_source=Path(__file__).with_name("mcp_server.py"), studio=studio,
+        generate=lambda project, body: op_generate(project, GenerateImageBody(**{k: v for k, v in body.items() if v is not None})),
+        short_create=lambda body: op_short_create(ShortCreateBody(**body)), enqueue=queue.enqueue))
 
     # Shared conversation and agent execution; this app only supplies domain context.
     from .hoard_link import LinkConfig

@@ -16,7 +16,7 @@ and which tools are draft-safe, are in `agent_undo.py`; this module builds a `To
 them.
 
 Routes added: `POST /api/agent/production_export_lumiere`, `cast_import_character`, `production_from_storyboard`, `voice_tts`
-(the logic is in `family_tools`) and `GET|PUT /api/family/settings` (`family_settings`).
+(the logic is in `family_tools`), `studio_character_art`, `studio_text_picture`, `studio_text_trailer` (in `to_order`) and `GET|PUT /api/family/settings` (`family_settings`).
 """
 
 from __future__ import annotations
@@ -32,7 +32,7 @@ from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 
 from . import production_dossier, project_brief, project_family
-from . import agent_undo, engine, exporters, family_tools
+from . import agent_undo, engine, exporters, family_tools, to_order
 from .family_settings import FamilySettings, SettingsError
 from .hoard_link import family
 from .hoard_link.agentkit import AppError, Tool, make_agent_router
@@ -57,6 +57,10 @@ class Context:
     casting_project: Callable[[], str]
     production_view: Callable[[str], dict[str, Any]]
     mcp_source: Path
+    studio: Any = None                                              # queues work and talks to the language model (`AppStudio`)
+    generate: Optional[Callable[[str, dict[str, Any]], dict[str, Any]]] = None        # studio_generate_image
+    short_create: Optional[Callable[[dict[str, Any]], dict[str, Any]]] = None         # studio_short_create
+    enqueue: Optional[Callable[..., dict[str, Any]]] = None
 
 
 # ---------------------------------------------------------------- bodies of the four tools
@@ -114,6 +118,30 @@ class DossierDiscardBody(BaseModel):
     project: str = Field(..., description="Project id from the handoff result.")
     production: str = Field(..., description="Production slug from the handoff result.")
     receipt: str = Field(..., description="The undo_receipt returned by the handoff.")
+
+
+class CharacterArtBody(BaseModel):
+    character_id: str
+    direction: str = Field("", max_length=2000)
+    seed: Optional[int] = None
+
+
+class TextPictureBody(BaseModel):
+    text: str = Field(..., max_length=400_000)
+    title: str = Field("", max_length=200)
+    direction: str = Field("", max_length=2000)
+    poster: Optional[bool] = None
+    project: Optional[str] = None
+    seed: Optional[int] = None
+
+
+class TextTrailerBody(BaseModel):
+    text: str = Field(..., max_length=400_000)
+    title: str = Field("", max_length=200)
+    direction: str = Field("", max_length=2000)
+    seconds: Optional[float] = Field(None, ge=12, le=120)
+    language: str = "es"
+    project: Optional[str] = None
 
 
 class TtsBody(BaseModel):
@@ -310,6 +338,43 @@ def install(app: FastAPI, ctx: Context, app_id: str = "prospero") -> None:
                 project=body.project, character_id=body.character_id, lead_name=body.lead_name, lead_look=body.lead_look,
                 song_asset_id=body.song_asset_id, view=ctx.production_view)
         return ctx.agent("production_from_storyboard", body.title[:80], run)
+
+    # ----- pictures, posters and trailers made to order (to_order.py)
+    def project_of(project: Optional[str], title: str) -> str:
+        if project:
+            return store.get_project(project)["id"]
+        name = (title or "Encargos")[:120]
+        known = next((p for p in store.list_projects(name, 20)["items"] if p["name"] == name), None)
+        return (known or store.create_project(name, "Made for another app"))["id"]
+
+    @app.post(PREFIX + "studio_character_art")
+    def agent_character_art(body: CharacterArtBody):
+        def run():
+            asked = to_order.character_request(store, body.character_id, body.direction, ctx.studio.chat)
+            made = ctx.generate(asked["project"], {**asked["body"], "seed": body.seed})
+            return {"ok": True, "job": engine.job_view(made["job"]), "project_id": asked["project"], "final_prompt": made["final_prompt"]}
+        return ctx.agent("studio_character_art", body.character_id, run)
+
+    @app.post(PREFIX + "studio_text_picture")
+    def agent_text_picture(body: TextPictureBody):
+        def run():
+            poster = body.poster if body.poster is not None else bool(to_order.POSTER.search(body.direction))
+            title = to_order.title_of(body.text, body.title)
+            project = project_of(body.project, title)
+            params = {"project": project, "prompt": to_order.picture_prompt(body.text, title, body.direction, poster, ctx.studio.chat), "seed": body.seed,
+                      "aspect": "2:3" if poster else "3:2", "title": title if poster else "", "name": title or "Imagen"}
+            job = ctx.enqueue(to_order.JOB, "cpu", params, project_id=project)
+            return {"ok": True, "job": engine.job_view(job), "project_id": project, "poster": poster, "prompt": params["prompt"]}
+        return ctx.agent("studio_text_picture", (body.title or body.text)[:80], run)
+
+    @app.post(PREFIX + "studio_text_trailer")
+    def agent_text_trailer(body: TextTrailerBody):
+        def run():
+            language = body.language.strip().lower()[:2] or "es"
+            asked = to_order.trailer(body.text, body.title, body.direction, language, body.seconds, ctx.studio.chat)
+            made = ctx.short_create({**asked, "project": project_of(body.project, asked["options"]["title"])})
+            return {"ok": True, "production": made["production"]["slug"], "job": made["job"], "lines": [s["text"] for s in asked["script"]["segments"]]}
+        return ctx.agent("studio_text_trailer", (body.title or body.text)[:80], run)
 
     @app.post(PREFIX + "production_receive_dossier")
     def agent_receive_dossier(body: DossierImportBody):

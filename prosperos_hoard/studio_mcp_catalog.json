@@ -757,7 +757,7 @@
     },
     {
       "name": "studio_create_project",
-      "description": "Create a project (one production: a group, a single, a video). Returns its id, used as\n`project` by every other tool. image_engine: \"auto\" (default) | \"moss\" | \"moss_turbo\" | \"qwen21\" |\n\"qwen21_turbo\" | \"flux\" | \"sdxl\" - the\nproject's own default for studio_generate_image calls that do not pass their own engine/template\n(see studio_status for which one \"auto\" currently resolves to). Next: add the cast with studio_cast.\n\nKeywords: new project, start a production, create group, image engine, nuevo proyecto, empezar produccion, crear grupo\n",
+      "description": "Create a project (one production: a group, a single, a video). Returns its id, used as\n`project` by every other tool. image_engine: \"auto\" (default) | \"moss\" | \"moss_turbo\" | \"qwen21\" |\n\"qwen21_turbo\" | \"klein\" | \"flux\" | \"sdxl\" - the\nproject's own default for studio_generate_image calls that do not pass their own engine/template\n(see studio_status for which one \"auto\" currently resolves to). Next: add the cast with studio_cast.\n\nKeywords: new project, start a production, create group, image engine, nuevo proyecto, empezar produccion, crear grupo\n",
       "inputSchema": {
         "properties": {
           "name": {
@@ -903,7 +903,7 @@
     },
     {
       "name": "studio_generate_image",
-      "description": "Queue image generation on ComfyUI (txt2img; an edit when a reference is given).\ncomposition_asset_id takes an immutable layout saved with studio_spatial: its boxes, exact texts,\ncanvas dimensions and ordered references join the prompt, and the generated recipe retains the\nsource id. Inspect the output: a placement request is not guaranteed model adherence.\nMention cast members as @Name (\"@Iris Volt on a rooftop\"): their prompt fragment and negatives are\ninlined, and use_character_reference=true also uses the first mentioned character's canonical image\nas the img2img reference. Mentioned places and objects (studio_cast kind location/prop) with a\nreference image go in as numbered references on Qwen-Image 2.1 (use_element_references=false turns\nthat off); with consistent=true a second character gets its own numbered reference too. style: a preset name (\"Studio portrait\", \"Film still 35mm\", \"Anime cel\",\n\"Pastel dream\", \"Neon night city\", \"Album art minimal\", \"Anime épico\", \"Siluetas colosales\"). aspect: 1:1, 9:16, 16:9, 2:3, 3:2, 4:5.\nengine: \"auto\" (default, and the project's own setting when neither is given) | \"moss\" | \"moss_turbo\" |\n\"qwen21\" | \"qwen21_turbo\" | \"flux\" | \"sdxl\" - which image model family to use; \"auto\" picks the engine\nthe style was made for (the anime styles use MOSS-Image), else Qwen-Image 2.1 when it is installed (best\nprompt adherence, multi-reference identity, and in-image typography), else Flux schnell, else SDXL.\nIgnored once template names an exact one.\nAnime, illustration and painted scenes: engine=\"moss_turbo\" (MOSS-Image in 8 steps) or \"moss\" (25 steps,\nnegative prompt). Write the whole scene in plain English sentences: subject, where it stands and how big\nit is, what is behind, sky, foreground, light, palette. style=\"Anime épico\" adds the look and\nstyle=\"Siluetas colosales\" also the composition (someone small from behind before backlit giants).\nstudio_prompt_from_image writes such a prompt from a reference picture. MOSS-Image draws from text only:\nwith references the render goes to \"qwen21_turbo\", which edits in 8 steps. Para ilustración anime usa moss_turbo y describe la escena con frases.\ntemplate: an exact built-in name instead of letting engine choose one - qwen21_txt2img, qwen21_edit\n(needs reference_asset_id/reference_asset_ids), sdxl_txt2img, sdxl_img2img, sd15_txt2img (low VRAM),\nsdxl_hires, flux_schnell_txt2img, flux_kontext_edit (needs reference_asset_id), wan22_ti2v, or an\nimported wf_ id.\nreference_asset_ids: for qwen21_edit, up to 10 references in order (the first is the edit target/main\nidentity, referred to in the prompt as <image1>, further ones as <image2>, <image3>...); a single\nreference_asset_id also works for the one-reference engines (Flux Kontext, SDXL img2img).\nconsistent=true keeps a mentioned character's face/design exact: routes through an edit template\n(qwen21_edit or flux_kontext_edit, per engine) with their canonical reference image as the first\nreference and the prompt turned into an instruction that keeps the character and only changes the\nscene (needs a @Character with a canonical_asset_id set - see studio_cast; fails with code\nconsistent_needs_reference otherwise). Prefer this over use_character_reference for a character\nwhose canonical shot came from a reference sheet.\nseed: fix it to reproduce or keep a look consistent (random when omitted, always returned).\ncheckpoint: a file name from studio_status (default: the template's; a wrong name fails listing the installed ones).\nmodel: the model file for the engine (a Qwen-Image diffusion model for qwen21, else a checkpoint);\nthe installed ones per engine are in GET /api/image-engines -> models. Default: the template's.\ncount 1-8 (seeds seed..seed+count-1). Returns the job (poll studio_job), which engine and template were\nactually used, the exact final prompt and unknown_mentions; with wait_s > 0 and a finished job, also\nthe asset ids and, only when include_image=true, a picture of them (default false: a text-only model\ndoes not want an image block on its turn - use studio_show once you need to look).\nA job in \"waiting_gpu\" is waiting for free VRAM - normal, not an error.\nCharacter adapters (LoRAs, see studio_character_train): a mentioned character (or an id in\n`characters`) with an adapter for the engine gets it loaded and its trigger word added - the result\nlists `adapters`; use_adapters=false renders without. prefer_adapter=true with consistent=true renders\ntxt2img + adapter (free poses) instead of an edit of the canonical image when every mentioned\ncharacter has one.\nClips: template \"auto_clip\" with reference_asset_id = the start picture (Wan 2.2 14B when installed);\nend_asset_id = the picture the clip must end on (Wan 2.2 14B first+last frame, template wan22_flf2v).\ntemplate=\"ltx23_i2v\": LTX2.3 distilled image-to-video. template=\"ltx23_i2v_hq\" adds native2x detail refinement (base8+refine3 steps). template=\"ltx23_control\" with driving_asset_id:\nthe reference supplies appearance and the guide supplies structure/camera/action through Canny IC-LoRA.\ndriving_start_s chooses the guide offset; template_params carries the template's declared knobs such as\nlength(8*n+1 frames at24fps) and control_strength(default1). Neither runs a local prompt-generating LLM.\nFor qwen21_depth, pass depth_asset_id in template_params and the identity in reference_asset_id.\nFor qwen21_character_key, pass reference_asset_ids=[kept_sheet, pose_image] and template_params\nwith sheet_asset_id, anchor_box=[left,top,right,bottom] in sheet pixels, and depth_asset_id.\nThe crop is the edit source. Inspect recipe.character_key.comparison and the key with studio_show.\nOptional identity_checks maps names to details. Use the existing trash to undo.\nPara una clave anclada, pasa la hoja conservada, el color de pose y la profundidad. Selecciona una\nvista con anchor_box. El recibo da el cotejo por detalle cuando hay un modelo de visión.\nOptional object_asset_ids in template_params are transparent layers at the output size, applied in order\nafter generation. Capas de objetos con transparencia y el tamaño exacto de la clave.\nWith qwen21_depth, draft_grip adds a local paint pass: color_asset_id, part_ids_asset_id, grip_ids\n(forearm, hand and digit labels) and prop_mask_asset_ids (full prop masks in object_asset_ids order).\nUse the matching visible RGBA layers as object_asset_ids. Optional paint_props=true repaints their\ninterior; finish_prompt adds instructions for the local pass. preserve_ids keeps other parts, such as the face.\nPara retocar el agarre, usa el color, las partes visibles y las máscaras completas de los accesorios.\nCon grip_ids indica antebrazo, mano y dedos. paint_props repinta el interior de los accesorios.\nCon preserve_ids protege otras partes, como la cara.\ndraft_grip.paper projects a paper reference by asset_id, zero-based layer and quad in source-corner order.\ncontacts declare each hand's layer, target, part_ids and projected pixel from that key.\ncylinder_layers shade tube layers by index. continuity_asset_id keeps fixed regions from an earlier guided key.\nidentity scores the crop of part_ids against reference_asset_ids and retries below threshold up to max_attempts.\nThe job reports the score and tested seeds. The existing trash tools can withdraw or restore each accepted render.\nProyecta el dibujo con paper, usa contacts para cada mano y comprueba la identidad con identity.\nUsa cylinder_layers para dar volumen al tubo y continuity_asset_id para conservar las zonas fijas.\nLa tarea devuelve la nota y las semillas probadas. La papelera retira y recupera los resultados.\nLip sync: template \"auto_sing\" (or \"wan22_s2v\" / \"wan21_infinitetalk\") with reference_asset_id = the\nsinger, audio_asset_id = the song, audio_start_s and audio_seconds = the line (S2V up to 20 s,\nInfiniteTalk up to 90 s; auto picks InfiniteTalk past 10 s when installed); the clip is trimmed to the line.\ncamera: film language picked by id from studio_cinema - {\"shot\": \"close_up\", \"angle\": \"low_angle\",\n\"lens\": \"telephoto\", \"light\": \"rim_light\", \"composition\": \"rule_of_thirds\"} (+ \"move\" for clip\ntemplates); their English terms are added to the prompt.\n\nKeywords: generate image, txt2img, make a photo, draw, render a portrait, character consistency, same character, qwen, moss, anime, illustration, key visual, wallpaper, flux, image engine, generar imagen, ilustración anime, fondo de pantalla, crear foto, dibujar, hacer una foto, personaje consistente\n",
+      "description": "Queue image generation on ComfyUI (txt2img; an edit when a reference is given).\ncomposition_asset_id takes an immutable layout saved with studio_spatial: its boxes, exact texts,\ncanvas dimensions and ordered references join the prompt, and the generated recipe retains the\nsource id. Inspect the output: a placement request is not guaranteed model adherence.\nMention cast members as @Name (\"@Iris Volt on a rooftop\"): their prompt fragment and negatives are\ninlined, and use_character_reference=true also uses the first mentioned character's canonical image\nas the img2img reference. Mentioned places and objects (studio_cast kind location/prop) with a\nreference image go in as numbered references on Qwen-Image 2.1 (use_element_references=false turns\nthat off); with consistent=true a second character gets its own numbered reference too. style: a preset name (\"Studio portrait\", \"Film still 35mm\", \"Anime cel\",\n\"Pastel dream\", \"Neon night city\", \"Album art minimal\", \"Anime épico\", \"Siluetas colosales\"). aspect: 1:1, 9:16, 16:9, 2:3, 3:2, 4:5.\nengine: \"auto\" (default, and the project's own setting when neither is given) | \"moss\" | \"moss_turbo\" |\n\"qwen21\" | \"qwen21_turbo\" | \"klein\" | \"flux\" | \"sdxl\" - which image model family to use; \"auto\" picks the engine\nthe style was made for (the anime styles use MOSS-Image), else Qwen-Image 2.1 when it is installed (best\nprompt adherence, multi-reference identity, and in-image typography), else FLUX.2 klein, else Flux schnell, else SDXL.\nIgnored once template names an exact one.\nAnime, illustration and painted scenes: engine=\"moss_turbo\" (MOSS-Image in 8 steps) or \"moss\" (25 steps,\nnegative prompt). Write the whole scene in plain English sentences: subject, where it stands and how big\nit is, what is behind, sky, foreground, light, palette. style=\"Anime épico\" adds the look and\nstyle=\"Siluetas colosales\" also the composition (someone small from behind before backlit giants).\nstudio_prompt_from_image writes such a prompt from a reference picture. MOSS-Image draws from text only:\nwith references the render goes to \"qwen21_turbo\", which edits in 8 steps. Para ilustración anime usa moss_turbo y describe la escena con frases.\nThe same set and the same characters shot after shot: engine=\"klein\" (FLUX.2 klein, 4 steps) with the picture\nof the empty set as the first reference and each character as the next (4 at most). In the prompt say \"image 1\",\n\"image 2\": \"The puppet from image 2 sits on the edge of the bed in the room of image 1\".\nPara mantener decorado y personajes entre planos: engine=\"klein\", el decorado vacío como primera referencia y\ncada personaje detrás; en el prompt, «image 1», «image 2».\ntemplate: an exact built-in name instead of letting engine choose one - qwen21_txt2img, qwen21_edit\n(needs reference_asset_id/reference_asset_ids), klein_txt2img, klein_edit (1 to 4 references), sdxl_txt2img, sdxl_img2img, sd15_txt2img (low VRAM),\nsdxl_hires, flux_schnell_txt2img, flux_kontext_edit (needs reference_asset_id), wan22_ti2v, or an\nimported wf_ id.\nreference_asset_ids: for qwen21_edit, up to 10 references in order (the first is the edit target/main\nidentity, referred to in the prompt as <image1>, further ones as <image2>, <image3>...); a single\nreference_asset_id also works for the one-reference engines (Flux Kontext, SDXL img2img).\nconsistent=true keeps a mentioned character's face/design exact: routes through an edit template\n(qwen21_edit or flux_kontext_edit, per engine) with their canonical reference image as the first\nreference and the prompt turned into an instruction that keeps the character and only changes the\nscene (needs a @Character with a canonical_asset_id set - see studio_cast; fails with code\nconsistent_needs_reference otherwise). Prefer this over use_character_reference for a character\nwhose canonical shot came from a reference sheet.\nseed: fix it to reproduce or keep a look consistent (random when omitted, always returned).\ncheckpoint: a file name from studio_status (default: the template's; a wrong name fails listing the installed ones).\nmodel: the model file for the engine (a Qwen-Image diffusion model for qwen21, else a checkpoint);\nthe installed ones per engine are in GET /api/image-engines -> models. Default: the template's.\ncount 1-8 (seeds seed..seed+count-1). Returns the job (poll studio_job), which engine and template were\nactually used, the exact final prompt and unknown_mentions; with wait_s > 0 and a finished job, also\nthe asset ids and, only when include_image=true, a picture of them (default false: a text-only model\ndoes not want an image block on its turn - use studio_show once you need to look).\nA job in \"waiting_gpu\" is waiting for free VRAM - normal, not an error.\nCharacter adapters (LoRAs, see studio_character_train): a mentioned character (or an id in\n`characters`) with an adapter for the engine gets it loaded and its trigger word added - the result\nlists `adapters`; use_adapters=false renders without. prefer_adapter=true with consistent=true renders\ntxt2img + adapter (free poses) instead of an edit of the canonical image when every mentioned\ncharacter has one.\nClips: template \"auto_clip\" with reference_asset_id = the start picture (Wan 2.2 14B when installed);\nend_asset_id = the picture the clip must end on (Wan 2.2 14B first+last frame, template wan22_flf2v).\ntemplate=\"ltx23_i2v\": LTX2.3 distilled image-to-video. template=\"ltx23_i2v_hq\" adds native2x detail refinement (base8+refine3 steps). template=\"ltx23_control\" with driving_asset_id:\nthe reference supplies appearance and the guide supplies structure/camera/action through Canny IC-LoRA.\ndriving_start_s chooses the guide offset; template_params carries the template's declared knobs such as\nlength(8*n+1 frames at24fps) and control_strength(default1). Neither runs a local prompt-generating LLM.\nFor qwen21_depth, pass depth_asset_id in template_params and the identity in reference_asset_id.\nFor qwen21_character_key, pass reference_asset_ids=[kept_sheet, pose_image] and template_params\nwith sheet_asset_id, anchor_box=[left,top,right,bottom] in sheet pixels, and depth_asset_id.\nThe crop is the edit source. Inspect recipe.character_key.comparison and the key with studio_show.\nOptional identity_checks maps names to details. Use the existing trash to undo.\nPara una clave anclada, pasa la hoja conservada, el color de pose y la profundidad. Selecciona una\nvista con anchor_box. El recibo da el cotejo por detalle cuando hay un modelo de visión.\nOptional object_asset_ids in template_params are transparent layers at the output size, applied in order\nafter generation. Capas de objetos con transparencia y el tamaño exacto de la clave.\nWith qwen21_depth, draft_grip adds a local paint pass: color_asset_id, part_ids_asset_id, grip_ids\n(forearm, hand and digit labels) and prop_mask_asset_ids (full prop masks in object_asset_ids order).\nUse the matching visible RGBA layers as object_asset_ids. Optional paint_props=true repaints their\ninterior; finish_prompt adds instructions for the local pass. preserve_ids keeps other parts, such as the face.\nPara retocar el agarre, usa el color, las partes visibles y las máscaras completas de los accesorios.\nCon grip_ids indica antebrazo, mano y dedos. paint_props repinta el interior de los accesorios.\nCon preserve_ids protege otras partes, como la cara.\ndraft_grip.paper projects a paper reference by asset_id, zero-based layer and quad in source-corner order.\ncontacts declare each hand's layer, target, part_ids and projected pixel from that key.\ncylinder_layers shade tube layers by index. continuity_asset_id keeps fixed regions from an earlier guided key.\nidentity scores the crop of part_ids against reference_asset_ids and retries below threshold up to max_attempts.\nThe job reports the score and tested seeds. The existing trash tools can withdraw or restore each accepted render.\nProyecta el dibujo con paper, usa contacts para cada mano y comprueba la identidad con identity.\nUsa cylinder_layers para dar volumen al tubo y continuity_asset_id para conservar las zonas fijas.\nLa tarea devuelve la nota y las semillas probadas. La papelera retira y recupera los resultados.\nLip sync: template \"auto_sing\" (or \"wan22_s2v\" / \"wan21_infinitetalk\") with reference_asset_id = the\nsinger, audio_asset_id = the song, audio_start_s and audio_seconds = the line (S2V up to 20 s,\nInfiniteTalk up to 90 s; auto picks InfiniteTalk past 10 s when installed); the clip is trimmed to the line.\ncamera: film language picked by id from studio_cinema - {\"shot\": \"close_up\", \"angle\": \"low_angle\",\n\"lens\": \"telephoto\", \"light\": \"rim_light\", \"composition\": \"rule_of_thirds\"} (+ \"move\" for clip\ntemplates); their English terms are added to the prompt.\n\nKeywords: generate image, txt2img, make a photo, draw, render a portrait, character consistency, same character, qwen, moss, anime, illustration, key visual, wallpaper, flux, image engine, generar imagen, ilustración anime, fondo de pantalla, crear foto, dibujar, hacer una foto, personaje consistente\n",
       "inputSchema": {
         "properties": {
           "project": {
@@ -3609,7 +3609,7 @@
     },
     {
       "name": "studio_project_update",
-      "description": "Change a project's name, brief, cover image (an image asset id) or default image_engine\n(\"auto\" | \"moss\" | \"moss_turbo\" | \"qwen21\" | \"qwen21_turbo\" | \"flux\" | \"sdxl\"). Pass only what changes. Returns the project.\n\nKeywords: rename project, project settings, cover image, image engine, renombrar proyecto, portada, motor de imagen\n",
+      "description": "Change a project's name, brief, cover image (an image asset id) or default image_engine\n(\"auto\" | \"moss\" | \"moss_turbo\" | \"qwen21\" | \"qwen21_turbo\" | \"klein\" | \"flux\" | \"sdxl\"). Pass only what changes. Returns the project.\n\nKeywords: rename project, project settings, cover image, image engine, renombrar proyecto, portada, motor de imagen\n",
       "inputSchema": {
         "properties": {
           "project": {
@@ -10021,6 +10021,216 @@
         "readOnlyHint": false,
         "destructiveHint": false,
         "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "studio_character_art",
+      "description": "The portrait of a cast member: one full-length picture on a plain background / retrato de cuerpo entero de un personaje.\n\ndirection: what the person asks of it in their own words (\"older\", \"el vestido rojo\"); it goes before the\ncharacter's own description. With a canonical image the same face and design are kept. It is also the picture\na 3D generator needs. Returns the job (poll studio_job); its asset_ids hold the picture. For a sheet with every angle, studio_character_sheet.\n\nKeywords: character art, portrait, full body, arte del personaje, retrato, cuerpo entero, dibuja al personaje\n",
+      "inputSchema": {
+        "properties": {
+          "character_id": {
+            "title": "Character Id",
+            "type": "string"
+          },
+          "direction": {
+            "default": "",
+            "title": "Direction",
+            "type": "string"
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Seed"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Why you are making this change, in one sentence (3-300 characters). The app requires it for every change an agent makes: it is kept in the history so the person can review and undo what you did.",
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "character_id"
+        ],
+        "title": "studio_character_artArguments",
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "studio_text_picture",
+      "description": "The poster or the illustration of a text: a chapter, an article, a note / cartel o ilustración de un texto.\n\nThe text is read for the one image that carries it. poster=true makes a vertical 2:3 poster with the title set in\ntype over the picture (it is never drawn by the image model); left out, it is a poster when direction says so\n(\"haz el cartel\"). direction: what the person asks, in their own words. project: where it goes (default, one with\nthe title's name). Returns the job (poll studio_job); the first of its asset_ids is the finished picture.\n\nKeywords: poster, illustration, cover, chapter art, cartel, póster, portada, ilustración de un capítulo\n",
+      "inputSchema": {
+        "properties": {
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "title": {
+            "default": "",
+            "title": "Title",
+            "type": "string"
+          },
+          "direction": {
+            "default": "",
+            "title": "Direction",
+            "type": "string"
+          },
+          "poster": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Poster"
+          },
+          "project": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Project"
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Seed"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Why you are making this change, in one sentence (3-300 characters). The app requires it for every change an agent makes: it is kept in the history so the person can review and undo what you did.",
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "studio_text_pictureArguments",
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "studio_text_trailer",
+      "description": "The trailer of a chapter or a book: pictures, a narrator, music and the title / tráiler de un capítulo o de un libro.\n\nTakes the lines worth showing in their order and stops before the ending. 16:9, 12 to 120 s (seconds, or what\ndirection says: \"de 30 segundos\"). Without a voice engine it comes out with the lines on the screen. It is an ordinary\nnarrated short afterwards: its script, shots and music change with the studio_production_* tools.\nReturns the production and its job (poll studio_job).\n\nKeywords: trailer, teaser, book trailer, tráiler, avance, tráiler del capítulo, vídeo de presentación de la novela\n",
+      "inputSchema": {
+        "properties": {
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "title": {
+            "default": "",
+            "title": "Title",
+            "type": "string"
+          },
+          "direction": {
+            "default": "",
+            "title": "Direction",
+            "type": "string"
+          },
+          "seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Seconds"
+          },
+          "language": {
+            "default": "es",
+            "title": "Language",
+            "type": "string"
+          },
+          "project": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Project"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Why you are making this change, in one sentence (3-300 characters). The app requires it for every change an agent makes: it is kept in the history so the person can review and undo what you did.",
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "studio_text_trailerArguments",
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
         "openWorldHint": false
       }
     },
