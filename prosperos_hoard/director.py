@@ -1288,7 +1288,7 @@ class DirectorRun(shorts.ShortRun):
         if d["title_card"] != "none":
             card = {"kind": "graphic", "duration_s": wordless.TITLE_S, "graphic": {
                 "grammar": "title_card", "mode": "clip", "duration": wordless.TITLE_S, "look": wordless.TITLE_LOOK,
-                "data": {"title": (self.state["done"].get("script") or {}).get("title") or self.state["name"]}}}
+                "data": {"title": (self.state["done"].get("script") or {}).get("title") or self.state["name"], "size": 0.07}}}
             tracks[0]["clips"].insert(0 if d["title_card"] == "start" else len(tracks[0]["clips"]), card)
         try:
             return timeline_mod.normalise_tracks(tracks, self.store.get_asset)

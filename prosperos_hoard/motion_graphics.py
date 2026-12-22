@@ -29,7 +29,8 @@ Grammars and their ``data``:
   ``word`` (one huge word at a time), ``snap_to_beats`` + ``beats`` (word onsets
   within 0.1 s of a beat move onto it), ``upcoming`` (show the words still to
   come dimmed).
-* ``title_card``: ``title``, ``subtitle``, ``kicker``.
+* ``title_card``: ``title``, ``subtitle``, ``kicker``, ``size`` (the biggest the title gets, as a share of the short
+  side: 0.2 fills the frame, 0.07 is a film title).
 * ``lower_third``: ``name``, ``caption``.
 * ``outro_card``: ``title``, ``subtitle``, ``credits`` (``[{role, name}]``) or ``lines``.
 
@@ -486,6 +487,8 @@ def _clean_data(grammar: str, data: Any) -> dict[str, Any]:
         out["kicker"] = _text(data.get("kicker"), "data.kicker", 80)
         if not out["title"]:
             raise GraphicError("bad_graphic", "a title card needs data.title")
+        if data.get("size") is not None:
+            out["size"] = round(_num(data["size"], "data.size", 0.03, 0.3), 3)
     elif grammar == "lower_third":
         out["name"] = _text(data.get("name"), "data.name", 80)
         out["caption"] = _text(data.get("caption"), "data.caption", 120)
@@ -1178,7 +1181,8 @@ class TitleScene(_Scene):
         box_w = r.x1 - r.x0
         box_h = r.y1 - r.y0
         title = r.display_case(d["title"])
-        t_size, t_lines, t_trunc = _wrap_fit(r, title, "display", m * 0.20, m * 0.07, box_w, box_h * 0.62, 3,
+        most = float(d.get("size") or 0.20)
+        t_size, t_lines, t_trunc = _wrap_fit(r, title, "display", m * most, m * min(0.07, most * 0.7), box_w, box_h * 0.62, 3,
                                              extra_tracking_em=0.0)
         self.elems: list[dict[str, Any]] = []
         gap = t_size * 0.32

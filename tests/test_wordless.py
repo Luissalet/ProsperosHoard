@@ -218,3 +218,15 @@ def test_the_place_and_the_characters_are_drawn_first_and_every_shot_from_them(c
     assert "the character from <image1> in the place from <image2>. He wipes the lens." in drawn
     sheets = [json.dumps(app.state.store.get_asset(x["canonical_asset_id"])["recipe"]) for x in cast.values()]
     assert any("plain light grey background" in p for p in sheets) and any("It is empty" in p for p in sheets)
+
+
+def test_a_film_title_is_small_and_on_one_line():
+    from prosperos_hoard import motion_graphics as mg
+
+    spec = {"grammar": "title_card", "mode": "clip", "duration": 2, "look": wordless.TITLE_LOOK, "data": {"title": "El vecino de arriba"}}
+
+    def ink(data):
+        frame = np.asarray(mg.Renderer(mg.normalise_graphic({**spec, "data": {**spec["data"], **data}}), 960, 540, 24).frame(1.0).convert("L"))
+        rows = np.flatnonzero((frame > 90).any(axis=1))
+        return rows.max() - rows.min()
+    assert ink({"size": .07}) < 45 < 100 < ink({})

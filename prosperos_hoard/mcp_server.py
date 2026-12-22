@@ -1762,7 +1762,7 @@ def studio_graphic_shot(production: str, key: Optional[str] = None, grammar: Opt
     No key adds a new shot; a key changes that shot (only the fields you give; data and look are merged
     into what it has, a new grammar replaces the graphic). It is drawn in code - no GPU, no ComfyUI, the
     same pixels every time - and covers the stretch start_s..end_s of the song (studio_production_timing
-    shows where the lyrics fall), so its duration is frame exact. grammar: "title_card" (data: title,
+    shows where the lyrics fall), so its duration is frame exact. grammar: "title_card" (data: title, size 0.03-0.3,
     subtitle, kicker), "kinetic_lyrics" (data: lines [{text, start_s, end_s, words?}] in seconds from
     start_s, or leave it out to take the sung lines of that stretch; layout "line"|"word", snap_to_beats,
     upcoming), "lower_third" (data: name, caption; always an overlay), "outro_card" (data: title,
