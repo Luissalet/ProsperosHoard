@@ -278,7 +278,7 @@ def test_without_a_language_model_a_story_still_has_its_place_its_lead_and_its_s
     story = "Un farero no quiere apagar la luz. Llega un barco, y pita a lo lejos. Llueve sobre el mar. Se rompe un vaso arriba."
     out = director.plan(None, story, "es", 16, {"wordless": True})
     assert out["source"] == "split" and out["ambience"] == "sea" and [p["kind"] for p in out["people"]] == ["location", "character"]
-    assert all(story in p["look"] for p in out["people"]) and all(s["cast"] == [p["name"] for p in out["people"]] for s in out["shots"])
+    assert all("Un farero no quiere apagar la luz." in p["look"] and "barco" not in p["look"] for p in out["people"]) and all(s["cast"] == [p["name"] for p in out["people"]] for s in out["shots"])
     assert [[(x["sound"], x["place"]) for x in s["sounds"]] for s in out["shots"]] == [[], [("horn", "far")], [], [("glass_break", "above")]]
     one = director.plan(None, "A baker who is afraid of bread", "en", 20, {"wordless": True})
     assert [s["framing"] for s in one["shots"]] == ["wide", "medium", "close", "wide"] and one["shots"][0]["cast"] == ["The place"] and one["shots"][1]["text"].startswith("A baker")

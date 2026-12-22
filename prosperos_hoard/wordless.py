@@ -154,11 +154,12 @@ def from_story(idea: str, shots: list[dict[str, Any]], language: str, duration_s
     the same from shot to shot. One lone sentence becomes four shots."""
     es = language == "es"
     out: dict[str, Any] = {}
+    opening = str(shots[0]["text"])[:300]         # what comes later (a visitor, a storm) must not be in the first pictures
     place, lead = ("El lugar", "Protagonista") if es else ("The place", "Lead")
     if not cast:
         out["people"] = people([
-            {"name": place, "kind": "location", "look": f"Only the place where this story happens, before anybody comes in. The story: {idea[:360]}"},
-            {"name": lead, "kind": "character", "look": f"Only the main character of this story, with the face, the age and the clothes that suit it. The story: {idea[:360]}"}], False, None)
+            {"name": place, "kind": "location", "look": f"Only the place where this story happens, before anybody comes in. The story opens like this: {opening}"},
+            {"name": lead, "kind": "character", "look": f"Only the main character of this story, with the face, the age and the clothes that suit it. The story opens like this: {opening}"}], False, None)
     here, who = (out["people"][:1], [place, lead]) if not cast else ([], cast[:MAX_PEOPLE])
     if len(shots) == 1:
         beats = (("El lugar, antes de que pase nada.", "The place before anything happens.", "the whole place, nobody in it", "wide", "push-in", bool(here)),
