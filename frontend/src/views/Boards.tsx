@@ -53,7 +53,7 @@ export function BoardsView() {
   return (
     <>
       <div className="page-head">
-        <div><h1>{t("boardsTitle")}</h1></div>
+        <div><h1>{t("boardsTitle")}</h1><p>{t("noBoards")}</p></div>
         <div className="actions">
           <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t("name")} onKeyDown={(e) => e.key === "Enter" && create()} />
           <select value={kind} onChange={(e) => setKind(e.target.value)}>{KINDS.map(([k, key]) => <option key={k} value={k}>{t(key)}</option>)}</select>
@@ -63,7 +63,7 @@ export function BoardsView() {
       {list.length === 0 ? <Empty icon={<LayoutGrid size={34} />} text={t("noBoards")} /> : (
         <div className="stack">
           {list.map((b) => (
-            <div key={b.id} className="card" data-hoard-drop={`hoard://prospero/board/${b.id}`} data-family-title={b.id === target ? b.name : undefined}
+            <div key={b.id} className="card" data-family-title={b.id === target ? b.name : undefined}
               onDragOver={(e) => e.preventDefault()}
               onDrop={(e) => {
                 const id = e.dataTransfer.getData("text/prospero-asset");

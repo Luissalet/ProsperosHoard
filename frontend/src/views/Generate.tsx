@@ -15,7 +15,7 @@ const ASPECTS: Record<string, [number, number]> = {
 const nearestAspect = (ratio: number) => Object.keys(ASPECTS).reduce((best, k) =>
   Math.abs(Math.log(ASPECTS[k][0] / ASPECTS[k][1] / ratio)) < Math.abs(Math.log(ASPECTS[best][0] / ASPECTS[best][1] / ratio)) ? k : best, "1:1");
 // Engines that draw well above one megapixel, and the sizes offered for them.
-const BIG_ENGINES = new Set(["moss", "moss_turbo", "qwen21", "qwen21_turbo", "klein", "krea2"]);
+const BIG_ENGINES = new Set(["moss", "moss_turbo", "qwen21", "qwen21_turbo", "krea2"]);
 const MEGAPIXELS = [1, 1.5, 2];
 function sized([w, h]: [number, number], megapixels: number): [number, number] {
   if (megapixels <= 1) return [w, h];
@@ -29,14 +29,13 @@ const ENGINE_DEFAULTS: Record<string, { steps: number; cfg: number; sampler: str
   moss_turbo: { steps: 8, cfg: 1, sampler: "euler", scheduler: "simple" },
   qwen21: { steps: 25, cfg: 1, sampler: "euler", scheduler: "simple" },
   qwen21_turbo: { steps: 8, cfg: 1, sampler: "euler", scheduler: "simple" },
-  klein: { steps: 4, cfg: 1, sampler: "euler", scheduler: "flux2" },
   flux: { steps: 4, cfg: 1, sampler: "euler", scheduler: "simple" },
   sdxl: { steps: 30, cfg: 6.5, sampler: "dpmpp_2m", scheduler: "karras" },
   krea2: { steps: 8, cfg: 1, sampler: "euler", scheduler: "simple" },
   sd15: { steps: 30, cfg: 6.5, sampler: "dpmpp_2m", scheduler: "karras" },
 };
 const ENGINE_LABELS: Record<string, string> = { ...ENGINE_NAMES, flux: "FLUX.1", sd15: "SD 1.5", krea2: "Krea 2 Turbo" };
-const MAX_REFS: Record<string, number> = { moss: 10, moss_turbo: 10, qwen21: 10, qwen21_turbo: 10, klein: 4, flux: 1, sdxl: 1, sd15: 0, krea2: 0, custom: 1 };
+const MAX_REFS: Record<string, number> = { moss: 10, moss_turbo: 10, qwen21: 10, qwen21_turbo: 10, flux: 1, sdxl: 1, sd15: 0, krea2: 0, custom: 1 };
 // an app's inputs the page already has its own control for (prompt, negative,
 // seed, size, pictures and clips), so the app form leaves them out
 const APP_SKIP_KEYS = new Set(["positive_prompt", "negative_prompt", "seed", "width", "height", "reference_asset_id",

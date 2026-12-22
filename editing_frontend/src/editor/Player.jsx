@@ -141,7 +141,7 @@ export default function Player() {
   const ordered = useMemo(() => [...active].sort((a, b) => (a.clip.id < b.clip.id ? -1 : 1)), [active]);
 
   const boxStyle = { width: box.w || 0, height: box.h || 0, background: doc.canvas.background || "#000" };
-  const showExact = exact && !ps.playing && !ed.review.on;
+  const showExact = exact && !ps.playing;
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   const frameWidth = Math.max(320, Math.min(1920, Math.round((box.w * dpr) / 10) * 10));
 
@@ -188,7 +188,7 @@ export default function Player() {
         >
           <Icon name="effects" size={14} />WebGL
         </button>
-        <button type="button" className={`btn btn-sm ${exact ? "btn-on" : "btn-ghost"}`} aria-pressed={exact} disabled={ed.review.on} onClick={() => setExact((v) => !v)} title={t("exact_frame_help")}>
+        <button type="button" className={`btn btn-sm ${exact ? "btn-on" : "btn-ghost"}`} aria-pressed={exact} onClick={() => setExact((v) => !v)} title={t("exact_frame_help")}>
           <Icon name="image" size={14} />{t("exact_frame")}
         </button>
         <button type="button" className="btn btn-ghost btn-icon btn-sm" title={t("mute")} aria-label={t("mute")} aria-pressed={ps.muted} onClick={() => pb.setMuted(!ps.muted)}>

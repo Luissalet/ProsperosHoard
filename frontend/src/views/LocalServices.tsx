@@ -3,12 +3,11 @@ import { FileText, Loader2, Play, Power, Save, Server } from "lucide-react";
 import { api, LocalService, ServicesStatus } from "../api";
 import { useT } from "../i18n";
 import { ConfirmButton, useApp } from "../components/ui";
-import { engineReason, engineState } from "./engineState";
 
 // Start/stop the shared servers (ComfyUI, the render pool, Ollama, configured
 // commands) without Faustus. Polls while something is starting.
 export function LocalServices({ initial, onChange }: { initial?: ServicesStatus; onChange: () => void }) {
-  const { t, lang } = useT();
+  const { t } = useT();
   const app = useApp();
   const [svc, setSvc] = useState<ServicesStatus | null>(initial || null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -115,7 +114,7 @@ export function LocalServices({ initial, onChange }: { initial?: ServicesStatus;
         )}
       </h2>
       <div className="muted small">{t("servicesLead")}</div>
-      <div className="table-scroll" tabIndex={0} role="region" aria-label={t("tableScroll")}><table className="list apila">
+      <div className="table-scroll" tabIndex={0} role="region" aria-label={t("tableScroll")}><table className="list">
         <tbody>
           {svc.items.map((i) => (
             <tr key={i.id}>
@@ -127,11 +126,11 @@ export function LocalServices({ initial, onChange }: { initial?: ServicesStatus;
               </td>
               <td style={{ width: "14%" }}>
                 <span className={`dot ${i.state === "running" ? "ok" : i.state === "starting" ? "warn" : "bad"}`} />{" "}
-                <span className="small">{i.state === "starting" ? t("svcStarting") : engineState(i.state, lang)}</span>
+                <span className="small">{i.state === "starting" ? t("svcStarting") : i.state}</span>
               </td>
               <td className="small">
                 <div className="mono muted">{i.url}{i.gpu !== null && i.gpu !== undefined ? ` · GPU ${i.gpu}` : ""}</div>
-                {i.problem && i.state !== "running" && <div className="muted">{engineReason(i.problem, lang)}</div>}
+                {i.problem && i.state !== "running" && <div className="muted">{i.problem}</div>}
                 {i.state === "running" && (
                   <div className="muted">{i.started_by ? `${t("svcStartedBy")} ${i.started_by}` : t("svcStartedElsewhere")}</div>
                 )}

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import DeliveryTour from "../../components/DeliveryTour.jsx";
 import { api } from "../../api.js";
 import { useApp } from "../../App.jsx";
 import { Bar, Icon, Seg, Spinner } from "../../components/ui.jsx";
@@ -53,17 +54,14 @@ export default function MediaPanel() {
   const [kind, setKind] = useState("all");
   const [q, setQ] = useState("");
   const pickUpload = useUploadPicker(refresh);
-  // What this montage uses comes first; the rest of the library follows.
-  const used = useMemo(() => new Set(ed.doc.tracks.flatMap((tr) => tr.clips.map((c) => c.media))), [ed.doc]);
-  const list = useMemo(() => (media || []).filter((m) => (kind === "all" || m.kind === kind) && (!q || m.name.toLowerCase().includes(q.toLowerCase())))
-    .sort((a, b) => (used.has(b.id) ? 1 : 0) - (used.has(a.id) ? 1 : 0)), [media, kind, q, used]);
+  const list = useMemo(() => (media || []).filter((m) => (kind === "all" || m.kind === kind) && (!q || m.name.toLowerCase().includes(q.toLowerCase()))), [media, kind, q]);
   const prep = (id) => jobs.active.find((j) => j.media_id === id && j.kind === "prepare");
 
   return (
     <div className="ed-panel">
       <PanelHead title={t("tab_media")}>
-        <button type="button" className="btn btn-sm btn-ghost" onClick={pickUpload} title={t("upload_files")}><Icon name="upload" size={14} />{t("upload")}</button>
-        <button type="button" className="btn btn-sm" onClick={() => setImporting(true)}><Icon name="plus" size={14} />{t("import_btn")}</button>
+        <button type="button" className="btn btn-sm" onClick={pickUpload} title={t("upload_files")}><Icon name="upload" size={14} />{t("upload")}</button>
+        <button type="button" className="btn btn-sm btn-primary" onClick={() => setImporting(true)}><Icon name="plus" size={14} />{t("import_btn")}</button>
       </PanelHead>
       <div style={{ padding: "8px 12px 0", display: "flex", gap: 8, alignItems: "center" }}>
         <input className="field" style={{ flex: 1, minWidth: 0, width: "auto" }} placeholder={t("search")} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t("search")} />
@@ -98,6 +96,7 @@ export default function MediaPanel() {
             </div>
           )}
           <div className="muted" style={{ fontSize: 11.5, marginTop: 14 }}>{t("media_tip")}</div>
+          <DeliveryTour media={media} />
           <ProjectsAsClips />
         </div>
       </DropUpload>

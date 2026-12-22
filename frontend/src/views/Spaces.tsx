@@ -1901,7 +1901,7 @@ export function SpacesView() {
   return (
     <>
       <div className="page-head">
-        <div><h1>{t("spTitle")}</h1></div>
+        <div><h1>{t("spTitle")}</h1><p>{t("spLead")}</p></div>
         <div className="actions">
           {!trash && <label className="btn sm" title={t("spImportHint")}><Upload size={13} /> {t("spImport")}
             <input type="file" accept=".json,application/json" hidden onChange={async (e) => {

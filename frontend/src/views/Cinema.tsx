@@ -43,7 +43,7 @@ export function CinemaView() {
   return (
     <>
       <div className="page-head">
-        <div><h1>{t("cineTitle")}</h1></div>
+        <div><h1>{t("cineTitle")}</h1><p>{t("cineLead")}</p></div>
         <div className="actions">
           <div className="cine-search"><Search size={14} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("cineSearch")} /></div>
         </div>

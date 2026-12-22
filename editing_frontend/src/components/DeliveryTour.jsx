@@ -4,15 +4,18 @@ import { api } from "../api.js";
 import { Field, Icon, Modal, Spinner } from "./ui.jsx";
 import { fmtMs } from "../editor/time.js";
 
-/** A video that walks through still pictures of the library. */
-export default function DeliveryTour({ media, onClose }) {
-  const { t, lang } = useApp();
+export default function DeliveryTour({ media }) {
+  const { lang } = useApp();
+  const [open, setOpen] = useState(false);
   const images = (media || []).filter((item) => item.kind === "image" && !item.missing);
-  const title = lang === "es" ? "Recorrido de imágenes" : "Walk through pictures";
-  if (!media) return <Spinner />;
-  if (!images.length) return <div className="h-vacio"><b>{lang === "es" ? "No hay imágenes en Medios" : "There are no pictures in Media"}</b>
-    <button className="btn" type="button" onClick={() => go("media")}>{t("import_media")}</button></div>;
-  return <TourDialog title={title} images={images} onClose={onClose} />;
+  if (!images.length && !open) return null;
+  const title = lang === "es" ? "Recorrido de entrega" : "Delivery walkthrough";
+  return <>
+    <button className="btn btn-sm" type="button" onClick={() => setOpen(true)}>
+      <Icon name="film" size={14} />{title}
+    </button>
+    {open && <TourDialog title={title} images={images} onClose={() => setOpen(false)} />}
+  </>;
 }
 
 function TourDialog({ title, images, onClose }) {
@@ -41,6 +44,7 @@ function TourDialog({ title, images, onClose }) {
         tour: { views, preview: !plan, expected: plan?.token } });
       if (!plan) setPlan(result.tour);
       else {
+        onClose();
         go("p/" + result.id);
       }
     } catch (e) {

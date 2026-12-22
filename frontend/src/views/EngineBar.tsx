@@ -86,7 +86,7 @@ export function EngineBar({ sel, setSel, model, setModel, resolved, customs, eng
         <label className="field" style={{ minWidth: 220 }}>{t("imageEngine")}
           <select value={sel} onChange={(e) => { setSel(e.target.value); setModel(""); }}>
             <option value="auto">{t("engineAuto", { name: LABELS[autoEngine || engines?.auto_resolves_to || "qwen21"] })}</option>
-            {(["moss_turbo", "moss", "qwen21", "qwen21_turbo", "klein"] as const).map((id) => (
+            {(["moss_turbo", "moss", "qwen21", "qwen21_turbo"] as const).map((id) => (
               <option key={id} value={id} disabled={engines ? !engines.installed[id] : false} title={(engines?.missing?.[id] || []).join(", ")}>
                 {LABELS[id]} · {t(`engineFor_${id}`)}{engines && !engines.installed[id] ? ` (${t("notInstalled")})` : ""}</option>
             ))}

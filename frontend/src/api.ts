@@ -163,11 +163,11 @@ export interface TrashedProject extends Pick<Project, "id" | "name" | "brief" | 
   productions: string[];
 }
 
-export type ImageEngine = "auto" | "moss_turbo" | "moss" | "qwen21" | "qwen21_turbo" | "klein" | "flux" | "sdxl";
-export const IMAGE_ENGINES: ImageEngine[] = ["auto", "moss_turbo", "moss", "qwen21", "qwen21_turbo", "klein", "flux", "sdxl"];
+export type ImageEngine = "auto" | "moss_turbo" | "moss" | "qwen21" | "qwen21_turbo" | "flux" | "sdxl";
+export const IMAGE_ENGINES: ImageEngine[] = ["auto", "moss_turbo", "moss", "qwen21", "qwen21_turbo", "flux", "sdxl"];
 /** Model names are not translated; "auto" is (see i18n engineAuto). */
 export const ENGINE_NAMES: Record<Exclude<ImageEngine, "auto">, string> = {
-  moss_turbo: "MOSS-Image Turbo", moss: "MOSS-Image", qwen21: "Qwen-Image 2.1", qwen21_turbo: "Qwen-Image 2.1 Turbo", klein: "FLUX.2 klein", flux: "Flux", sdxl: "SDXL",
+  moss_turbo: "MOSS-Image Turbo", moss: "MOSS-Image", qwen21: "Qwen-Image 2.1", qwen21_turbo: "Qwen-Image 2.1 Turbo", flux: "Flux", sdxl: "SDXL",
 };
 
 export interface Voice {
@@ -549,7 +549,6 @@ export interface Finishing {
   color_grade?: "teal_orange" | "sodium_night" | "bleach_bypass";
   grain?: number;
   vignette?: boolean;
-  drawings?: number;
   letterbox?: boolean;
   glitch_on_downbeats?: boolean;
   lyric_style?: "default" | "horror" | "bold" | "pop" | "pulse" | "typewriter" | "handwritten" | "cinema";
@@ -1163,24 +1162,15 @@ export interface DirectorCatalog {
   axes: { id: string; name: string; options: DirectorOption[] }[];
   eras: { year: number; prompt: string }[];
   engines: { id: string; name: string }[];
-  wordless: {
-    kinds: { id: string; name: string }[]; motions: { id: string; name: string }[]; drawings: { id: number; name: string }[]; titles: { id: string; name: string }[];
-    sounds: { effects: { id: string; name: string; db: number }[]; ambiences: { id: string; name: string }[]; places: { id: string; name: string }[] };
-  };
 }
-/** The place or a character of a film without a narrator: drawn alone first, then in every shot that names it. */
-export interface FilmPerson { name: string; kind: string; look: string }
-/** One sound of a shot, `at` seconds from its start. */
-export interface ShotSound { sound: string; at: number; place?: string; db?: number; pan?: number; seconds?: number; seed?: number }
 export interface DirectorShot {
   id: string; text: string; visual: string; action: string; framing: string; move: string; effects: string[];
   cast: string[]; animate: boolean; still?: string | null; takes?: string[]; clip?: string | null;
   start_s?: number | null; duration_s?: number | null;
-  seconds?: number; sounds?: ShotSound[]; motion?: string; quiet?: boolean; layers?: Record<string, unknown>;
 }
 export interface DirectorDirection {
   picks: Record<string, string>; era: number | null; move: string; effects: string[]; engine: string; takes: number;
-  end_frames: boolean; sharp?: boolean; upscale?: boolean; sfx: boolean; cast: string[]; wordless?: boolean; drawings?: number; ambience?: string; title_card?: string; people?: FilmPerson[];
+  end_frames: boolean; sfx: boolean; cast: string[];
 }
 export interface DirectorFilm {
   production: string; name: string; status: string; stage?: string | null; title?: string | null; idea?: string;
@@ -1587,8 +1577,6 @@ export const api = {
   characters: (pid: string) => request<{ items: Character[] }>("GET", `/generation/api/projects/${pid}/characters`),
   createCharacter: (pid: string, name: string, fields: Partial<Character>) =>
     request<Character>("POST", `/generation/api/projects/${pid}/characters`, { name, fields }),
-  castImport: (body: { card: Record<string, unknown>; source_ref: string; project: string; element: CastElement }) =>
-    request<{ character_id: string; name: string; existing: boolean; canonical_asset_id: string | null }>("POST", "/generation/api/agent/cast_import_character", body),
   updateCharacter: (id: string, fields: Partial<Character>) => request<Character>("PATCH", `/generation/api/characters/${id}`, { fields }),
   deleteCharacter: (id: string, force = false) =>
     request<{ deleted: string; name: string }>("DELETE", `/generation/api/characters/${id}${force ? "?force=true" : ""}`),
@@ -1877,8 +1865,6 @@ export const api = {
     request<{ job: Job; plan: ClipEditPlan }>("POST", `/generation/api/assets/${assetId}/clip-edit`, { asset_id: assetId, ...body }),
   reframeProduction: (slug: string, aspects: string[], framing?: string, run = true) =>
     request<{ aspects: string[]; new: string[]; rerender: string[]; job?: Job }>("POST", `/generation/api/productions/${slug}/reframe`, { aspects, framing, run }),
-  upscaleClip: (assetId: string, height = 1080) =>
-    request<{ job: Job; width: number; height: number }>("POST", `/generation/api/assets/${assetId}/upscale-clip`, { asset_id: assetId, height }),
   retake: (assetId: string, body: { start_s: number; end_s: number; prompt?: string; quality?: "draft" | "final" }) =>
     request<{ job: Job }>("POST", `/generation/api/assets/${assetId}/retake`, { asset_id: assetId, ...body }),
   assetStems: (assetId: string) => request<{ stems: Record<string, string> }>("GET", `/generation/api/assets/${assetId}/stems`),
@@ -1947,7 +1933,7 @@ export const api = {
   explainer: (body: Record<string, unknown>) => request<{ production: ProductionView; explainer: ExplainerProject; job?: Job }>("POST", "/generation/api/explainers", body),
   directorCatalog: (lang: string) => request<DirectorCatalog>("GET", `/generation/api/director/catalog?lang=${lang}`),
   directorPlan: (body: Record<string, unknown>) =>
-    request<{ idea: string; shots: DirectorShot[]; source: "llm" | "split"; note?: string; title?: string; ambience?: string; people?: FilmPerson[] }>("POST", "/generation/api/director", { ...body, action: "plan" }),
+    request<{ idea: string; shots: DirectorShot[]; source: "llm" | "split"; note?: string; title?: string }>("POST", "/generation/api/director", { ...body, action: "plan" }),
   directorCreate: (body: Record<string, unknown>) =>
     request<{ director: DirectorFilm; production: ProductionView; job?: Job }>("POST", "/generation/api/director", { ...body, action: "create" }),
   directorFilm: (production: string) => request<{ director: DirectorFilm }>("POST", "/generation/api/director", { action: "get", production }),

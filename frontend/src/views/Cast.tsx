@@ -1,6 +1,5 @@
 import { FamilyText, MissingFamilyItem } from "../components/family";
-import { pickFromWorld } from "../world";
-import { createElement, useEffect, useState } from "react";
+import { useState } from "react";
 import {
   ArrowDown, ArrowUp, Box, Clock, IdCard, ImagePlus, Layers, Loader2, MapPin, Pencil, Sparkles, Trash2, UploadCloud, UserPlus,
   Users, Volume2, Wand2, X,
@@ -49,17 +48,6 @@ export function CastView() {
   const newLabel = tab === "location" ? t("newLocation") : tab === "prop" ? t("newProp") : t("newCharacter");
   const newIcon = tab === "location" ? <MapPin size={16} /> : tab === "prop" ? <Box size={16} /> : <UserPlus size={16} />;
   const startNew = () => setDraft({ ...emptyDraft, element: tab });
-  const [choosing, setChoosing] = useState(false);
-  const choose = async () => {
-    setChoosing(true);
-    try { if (await pickFromWorld(pid, tab)) app.bump(); }
-    catch (e) { app.toast((e as Error).message, "bad"); }
-    finally { setChoosing(false); }
-  };
-  useEffect(() => {
-    document.addEventListener("hoard-world-changed", app.bump);
-    return () => document.removeEventListener("hoard-world-changed", app.bump);
-  }, [app.bump]);
   const refPrompt = (c: Character) => elementOf(c) === "location"
     ? `@${c.name}, wide establishing shot, empty, no people, no characters, even light`
     : elementOf(c) === "prop"
@@ -193,7 +181,7 @@ export function CastView() {
       <div className="page-head">
         <div>
           <h1>{t("castTitle")}</h1>
-          
+          <p>{t("castLead")}</p>
         </div>
         <div className="actions">
           <label className="btn" style={{ cursor: inspecting ? "default" : "pointer" }}>
@@ -203,7 +191,6 @@ export function CastView() {
           </label>
           <button className="btn" onClick={() => setLibrary(true)}><Layers size={16} /> {t("kitLibraryTitle")}</button>
           <button className="btn" onClick={() => setGroupDraft({ name: "", concept: "", members: people.map((c) => c.id) })}><Users size={16} /> {t("newGroup")}</button>
-          <button className="btn" onClick={choose} disabled={choosing}>{choosing ? <Loader2 size={16} className="spin" /> : <Users size={16} />} {t("pickWorld")}</button>
           <button className="btn primary" onClick={startNew}>{newIcon} {newLabel}</button>
         </div>
       </div>
@@ -224,7 +211,7 @@ export function CastView() {
       ) : (
         <div className="cast-grid">
           {list.map((c) => (
-            <article key={c.id} className="char-card" data-hoard-thing={`hoard://prospero/character/${c.id}`} data-hoard-type="character" data-hoard-title={c.name} data-family-title={linked?.id === c.id ? c.name : undefined}>
+            <article key={c.id} className="char-card" data-family-title={linked?.id === c.id ? c.name : undefined}>
               <div className="portrait" style={{ background: `linear-gradient(160deg, ${c.palette[0] || "#ff4d8d"}55, ${c.palette[1] || "#120d18"})` }}>
                 {c.canonical_asset_id && (
                   <button className="portrait-preview" onClick={() => app.openAsset(c.canonical_asset_id!)}
@@ -253,7 +240,6 @@ export function CastView() {
                 </div>
                 {c.prompt && <div className="fragment">{c.prompt}</div>}
                 {c.bio && <div className="muted small"><FamilyText text={c.bio} /></div>}
-                {createElement("hoard-made-from", { uri: `hoard://prospero/character/${c.id}` })}
                 {(c.kit?.adapters?.length ?? 0) > 0 && (
                   <div className="row wrap" style={{ gap: 5 }}>
                     {c.kit!.adapters!.filter((a) => a.enabled).map((a) => (

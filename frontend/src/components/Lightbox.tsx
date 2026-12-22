@@ -305,10 +305,6 @@ export function Lightbox({ assetId, list, onClose, onNavigate, copilotOpen = fal
           </div>
         )}
         {asset.kind === "video" && <ClipEditPanel asset={asset} busy={busy} run={run} />}
-        {asset.kind === "video" && Math.min(asset.width || 0, asset.height || 0) < 1080 && (
-          <button className="btn sm" style={{ alignSelf: "flex-start" }} disabled={busy} title={t("clipUpscaleHint")}
-            onClick={() => run(t("clipUpscale"), () => api.upscaleClip(asset.id))}><ZoomIn size={13} /> {t("clipUpscale")}</button>
-        )}
         {(asset.kind === "image" || asset.kind === "video") && (
           <div className="row wrap" style={{ gap: 6 }} title={t("assetReframeHint")}>
             <span className="small muted"><Ratio size={13} /> {t("assetReframe")}</span>

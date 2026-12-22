@@ -86,8 +86,6 @@ export function LookPanel({ value, onApply, note, compact }: {
             </select></label>
           {slider(t("lookGrain"), look.grain, (n) => set("grain", n))}
           <div className="row wrap" style={{ gap: 12 }}>
-            <label className="check">{t("lookDrawings")} <select value={look.drawings || 0} onChange={(e) => set("drawings", Number(e.target.value) || undefined)}>
-              <option value={0}>{t("lookDrawingsAll")}</option><option value={12}>12</option><option value={8}>8</option></select></label>
             <label className="check"><input type="checkbox" checked={!!look.vignette} onChange={(e) => set("vignette", e.target.checked)} /> {t("lookVignette")}</label>
             <label className="check"><input type="checkbox" checked={!!look.letterbox} onChange={(e) => set("letterbox", e.target.checked)} /> {t("lookLetterbox")}</label>
             <label className="check"><input type="checkbox" checked={!!look.glitch_on_downbeats} onChange={(e) => set("glitch_on_downbeats", e.target.checked)} /> {t("lookGlitch")}</label>

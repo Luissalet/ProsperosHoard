@@ -66,7 +66,7 @@ export function MediaThumb({ m, onAdd, onClick, draggable = true, selected, chil
         e.dataTransfer.effectAllowed = "copy";
       }}
     >
-      {m.urls?.poster ? <img src={m.urls.poster} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.display = "none"; }} /> : (
+      {m.urls?.poster ? <img src={m.urls.poster} alt="" loading="lazy" /> : (
         <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--dim)", background: m.kind === "audio" ? "color-mix(in srgb, var(--clip-audio) 28%, var(--sunken))" : "var(--sunken)" }}>
           <Icon name={kindIcon} size={26} />
         </div>

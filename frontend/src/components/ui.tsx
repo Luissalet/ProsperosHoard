@@ -351,9 +351,7 @@ export function AssetTile({ asset, onClick, selected, focused, square, draggable
       className={`tile${selected ? " selected" : ""}${focused ? " focused" : ""}`}
       onClick={onClick}
       draggable={draggable}
-      data-hoard-thing={`hoard://prospero/asset/${asset.id}`} data-hoard-type={asset.kind} data-hoard-title={assetName(asset.name, lang) || asset.id}
-      onDragStart={(e) => { e.dataTransfer.setData("text/prospero-asset", asset.id);
-        e.dataTransfer.setData("application/x-hoard-thing", JSON.stringify([{ uri: `hoard://prospero/asset/${asset.id}`, title: assetName(asset.name, lang) || asset.id, type: asset.kind }])); e.dataTransfer.effectAllowed = "copy"; }}
+      onDragStart={(e) => { e.dataTransfer.setData("text/prospero-asset", asset.id); e.dataTransfer.effectAllowed = "copy"; }}
       title={assetName(asset.name, lang) || asset.id}
     >
       {src ? (

@@ -18,15 +18,6 @@ export function JobsView({ projects }: { projects: Project[] }) {
   const [next, setNext] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
   const request = useRef(0);
-  // the jobs of the editor: exports, transcripts, proxies
-  const [editing, setEditing] = useState<Job[]>([]);
-  useEffect(() => {
-    let live = true;
-    const read = () => fetch("/api/studio/editing-jobs").then((r) => r.json()).then((r) => { if (live) setEditing(r.jobs || []); }).catch(() => undefined);
-    read();
-    const timer = setInterval(read, 4000);
-    return () => { live = false; clearInterval(timer); };
-  }, []);
   const names = Object.fromEntries(projects.map((p) => [p.id, p.name]));
   const matches = (j: Job) => !filter || (filter === "active" ? ACTIVE.includes(j.state) : j.state === filter);
 
@@ -69,16 +60,14 @@ export function JobsView({ projects }: { projects: Project[] }) {
     const byId = new Map<string, Job>();
     for (const j of older) byId.set(j.id, j);
     for (const j of app.jobs) byId.set(j.id, j);  // the fresher copy wins
-    for (const j of editing) byId.set(j.id, j);
     return [...byId.values()].filter(matches)
       .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [older, app.jobs, filter, editing]);
+  }, [older, app.jobs, filter]);
 
   const cancel = async (id: string) => {
     try {
-      if (editing.some((j) => j.id === id)) await fetch(`/editing/api/jobs/${encodeURIComponent(id)}/cancel`, { method: "POST" });
-      else await api.cancelJob(id);
+      await api.cancelJob(id);
       app.refreshJobs();
     } catch (e) {
       app.toast((e as Error).message, "bad");
@@ -110,7 +99,7 @@ export function JobsView({ projects }: { projects: Project[] }) {
       </div>
       {jobs.length === 0 ? <Empty icon={<ListChecks size={34} />} text={t("noJobs")} /> : (
         <div className="card" style={{ padding: 6 }}>
-          <div className="table-scroll" tabIndex={0} role="region" aria-label={t("tableScroll")}><table className="list apila trabajos">
+          <div className="table-scroll" tabIndex={0} role="region" aria-label={t("tableScroll")}><table className="list">
             <thead><tr><th>{t("tool")}</th><th>{t("state")}</th><th style={{ width: "32%" }}>{t("message")}</th><th>{t("project")}</th><th>{t("when")}</th><th /></tr></thead>
             <tbody>
               {jobs.map((j) => {
@@ -121,7 +110,8 @@ export function JobsView({ projects }: { projects: Project[] }) {
                 return (
                   <tr key={j.id}>
                     <td>
-                      <strong title={j.id}>{(j as { label?: string }).label || jobLabel(j.type, lang)}</strong> <span className="pill">{j.lane}</span>
+                      <strong>{jobLabel(j.type, lang)}</strong> <span className="pill">{j.lane}</span>
+                      <div className="mono muted small">{j.id}</div>
                       {prompt && <div className="small muted ellipsis" style={{ maxWidth: 320 }}>{prompt}</div>}
                     </td>
                     <td style={{ minWidth: 150 }}>
@@ -129,7 +119,7 @@ export function JobsView({ projects }: { projects: Project[] }) {
                       {ACTIVE.includes(j.state) && <div style={{ marginTop: 8 }}><Progress value={j.progress} waiting={j.state === "waiting_gpu"} /></div>}
                     </td>
                     <td className="small">
-                      <span className={j.state === "failed" ? "err-text" : ""}>{j.state === "done" ? "" : jobMessage(j.message, lang)}</span>
+                      <span className={j.state === "failed" ? "err-text" : ""}>{jobMessage(j.message, lang)}</span>
                       {ids.length > 0 && (
                         <div className="job-thumbs">
                           {ids.slice(0, 8).map((id) => (
@@ -142,13 +132,13 @@ export function JobsView({ projects }: { projects: Project[] }) {
                         </div>
                       )}
                     </td>
-                    <td className="small">{(j as { url?: string }).url ? <a href={(j as { url?: string }).url}>{(j as { project?: string }).project}</a> : j.project_id ? names[j.project_id] || "" : ""}</td>
+                    <td className="small">{j.project_id ? names[j.project_id] || j.project_id : "-"}</td>
                     <td className="small muted nowrap">{timeAgo(j.created_at, lang)}</td>
                     <td>
                       {ACTIVE.includes(j.state) && (
                         <ConfirmButton onConfirm={() => cancel(j.id)}><X size={13} /> {t("cancelJob")}</ConfirmButton>
                       )}
-                      {(j.state === "failed" || j.state === "cancelled") && !editing.includes(j) && !["production", "production_qa"].includes(j.type) && (
+                      {(j.state === "failed" || j.state === "cancelled") && !["production", "production_qa"].includes(j.type) && (
                         <button className="btn ghost sm" onClick={() => retry(j.id)}><RotateCcw size={13} /> {t("retry")}</button>
                       )}
                     </td>

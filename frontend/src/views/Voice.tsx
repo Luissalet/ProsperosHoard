@@ -57,13 +57,12 @@ function EnginesTab() {
   const engines = useAsync(() => api.voiceEngines(), []);
   return (
     <div className="stack">
-      {engines.error && <p role="alert" className="err-text">{engines.error}</p>}
-      <div className="card stack engine-list">
-        <h2><Volume2 size={16} /> {t("ttsEngines")}<div className="card-actions"><button className="btn sm ghost" onClick={engines.reload}><RefreshCw size={13} /> {t("refresh")}</button></div></h2>
-        {engines.loading && !engines.data && <span className="h-carga" role="status">{t("loading")}</span>}
+      <div className="row"><button className="btn sm" onClick={engines.reload}><RefreshCw size={13} /> {t("refresh")}</button></div>
+      <div className="card stack">
+        <h2><Volume2 size={16} /> {t("ttsEngines")}</h2>
         {(engines.data?.tts || []).map((e) => <EngineRow key={e.id} e={e} onInstalled={engines.reload} />)}
       </div>
-      <div className="card stack engine-list">
+      <div className="card stack">
         <h2><Mic size={16} /> {t("sttEngines")}</h2>
         {(engines.data?.stt || []).map((e) => <EngineRow key={e.id} e={e} onInstalled={engines.reload} />)}
       </div>
@@ -1123,7 +1122,7 @@ export function VoiceView() {
   return (
     <>
       <div className="page-head">
-        <div><h1><Mic2 size={20} /> {t("voiceTitle")}</h1></div>
+        <div><h1><Mic2 size={20} /> {t("voiceTitle")}</h1><p>{t("voiceLead")}</p></div>
         <div className="actions">
           <div className="segmented">
             <button className={tab === "engines" ? "on" : ""} onClick={() => setTab("engines")}>{t("voiceTabEngines")}</button>
