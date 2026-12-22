@@ -609,11 +609,9 @@ def plan(chat: Optional[Callable[..., str]], idea: str, language: str = "es", du
         except Exception as exc:  # noqa: BLE001 - no model resident, network...
             note = f"{type(exc).__name__}: {str(exc)[:200]}"
     shots = split_story(idea, shots_wanted)
-    if d["wordless"]:
-        each = min(6.0, max(1.0, float(duration_s) / len(shots)))
-        shots = [{**s, "seconds": each} for s in shots]
-    shots = normalise_shots(shots, d["move"], silent=d["wordless"])
-    return {"shots": shots, "source": "split", **({"note": note} if note else {})}
+    extra = wordless.from_story(idea, shots, language, duration_s, d["cast"]) if d["wordless"] else {}
+    shots = normalise_shots(extra.pop("shots", shots), d["move"], silent=d["wordless"])
+    return {**extra, "shots": shots, "source": "split", **({"note": note} if note else {})}
 
 
 # ------------------------------------------------------------------- spec

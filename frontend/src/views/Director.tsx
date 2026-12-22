@@ -173,7 +173,8 @@ export function DirectorModal({ onClose, onStarted }: { onClose: () => void; onS
       setShots(out.shots.map(draftOf));
       if (out.ambience && catalog?.wordless.sounds.ambiences.some((a) => a.id === out.ambience)) setAmbience(out.ambience);
       if (out.people) setPersons(out.people);
-      setSource(out.source === "llm" ? "" : (es ? "Sin modelo de lenguaje: un plano por frase. Revisa y completa las imágenes." : "No language model: one shot per sentence. Review the pictures."));
+      setSource(out.source === "llm" ? "" : out.people?.length ? (es ? "Sin modelo de lenguaje: los planos, el lugar y el protagonista salen de tus frases. Revísalos." : "No language model: the shots, the place and the lead come from your sentences. Review them.")
+        : (es ? "Sin modelo de lenguaje: un plano por frase. Revisa y completa las imágenes." : "No language model: one shot per sentence. Review the pictures."));
       if (!name.trim() && out.title) setName(out.title);
     } catch (e) {
       app.toast((e as Error).message, "bad");

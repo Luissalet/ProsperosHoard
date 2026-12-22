@@ -272,3 +272,16 @@ def test_a_film_cut_by_a_restart_goes_on_when_it_is_asked_for(client, fake_comfy
     assert wait_job(c, job["id"])["state"] == "done"
     assert store.get_job(cut["id"])["state"] == "failed" and _state(store, slug)["done"]["visuals"]["complete"]
     assert app.state.resume_held_jobs == app.state.queue.resume_held
+
+
+def test_without_a_language_model_a_story_still_has_its_place_its_lead_and_its_sounds():
+    story = "Un farero no quiere apagar la luz. Llega un barco, y pita a lo lejos. Llueve sobre el mar. Se rompe un vaso arriba."
+    out = director.plan(None, story, "es", 16, {"wordless": True})
+    assert out["source"] == "split" and out["ambience"] == "sea" and [p["kind"] for p in out["people"]] == ["location", "character"]
+    assert all(story in p["look"] for p in out["people"]) and all(s["cast"] == [p["name"] for p in out["people"]] for s in out["shots"])
+    assert [[(x["sound"], x["place"]) for x in s["sounds"]] for s in out["shots"]] == [[], [("horn", "far")], [], [("glass_break", "above")]]
+    one = director.plan(None, "A baker who is afraid of bread", "en", 20, {"wordless": True})
+    assert [s["framing"] for s in one["shots"]] == ["wide", "medium", "close", "wide"] and one["shots"][0]["cast"] == ["The place"] and one["shots"][1]["text"].startswith("A baker")
+    known = director.plan(None, "Una casa. Un perro.", "es", 10, {"wordless": True, "cast": ["Ana"]})
+    assert "people" not in known and [s["cast"] for s in known["shots"]] == [["Ana"], ["Ana"]]
+    assert "people" not in director.plan(None, story, "es", 16, {})

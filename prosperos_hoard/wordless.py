@@ -17,6 +17,7 @@ changes in the pipeline:
 from __future__ import annotations
 
 import json
+import re
 from typing import Any, Optional
 
 from . import layer_shots, sound_kit
@@ -145,6 +146,39 @@ def sheet_prompt(person: dict[str, str], style: str) -> str:
              "character": "Alone, full body from head to feet, standing and facing the camera, arms relaxed, on a plain light grey background, soft even light.",
              "prop": "Alone, whole, on a plain light grey background, soft even light."}[person["kind"]]
     return " ".join(p.rstrip(". ") + "." for p in (person["look"], alone, style, "No text, no letters") if p.strip())
+
+
+def from_story(idea: str, shots: list[dict[str, Any]], language: str, duration_s: float, cast: list[str]) -> dict[str, Any]:
+    """A film with no words when no language model answers: the sentences of the story are its shots, the sounds are the
+    ones those sentences name, and its place and its main character are drawn from the story itself, so that they stay
+    the same from shot to shot. One lone sentence becomes four shots."""
+    es = language == "es"
+    out: dict[str, Any] = {}
+    place, lead = ("El lugar", "Protagonista") if es else ("The place", "Lead")
+    if not cast:
+        out["people"] = people([
+            {"name": place, "kind": "location", "look": f"Only the place where this story happens, before anybody comes in. The story: {idea[:360]}"},
+            {"name": lead, "kind": "character", "look": f"Only the main character of this story, with the face, the age and the clothes that suit it. The story: {idea[:360]}"}], False, None)
+    here, who = (out["people"][:1], [place, lead]) if not cast else ([], cast[:MAX_PEOPLE])
+    if len(shots) == 1:
+        beats = (("El lugar, antes de que pase nada.", "The place before anything happens.", "the whole place, nobody in it", "wide", "push-in", bool(here)),
+                 (shots[0]["text"], shots[0]["text"], shots[0]["visual"], "medium", "static", False),
+                 ("Su cara, de cerca.", "The face, close.", "a close view of the face, eyes wide open, thinking about what to do", "close", "push-in", False),
+                 ("Se queda mirando.", "Standing there, looking.", "seen from behind, small in the middle of the place, standing still", "wide", "pull-back", False))
+        shots = [{"text": a if es else b, "visual": v, "framing": f, "move": m, "cast": [place] if alone else who} for a, b, v, f, m, alone in beats]
+    else:
+        shots = [{**s, "cast": who} for s in shots]
+    each = min(6.0, max(1.0, float(duration_s) / len(shots)))
+    for s in shots:
+        heard: dict[str, str] = {}
+        for part in re.split(r"[,;:]|\by\b|\band\b", s["text"]):
+            sound = None if re.search(r"\b(no|nunca|sin|not|never|without)\b", part.lower()) else sound_kit.find(part)
+            if sound and heard.get(sound, "here") == "here":
+                heard[sound] = sound_kit.place_in(part)
+        s["sounds"] = [{"sound": k, "at": round(each * (n + .5) / (len(heard) + 1), 2), "place": where} for n, (k, where) in enumerate(list(heard.items())[:3])]
+        s["seconds"] = each
+    bed = sound_kit.find(idea, beds=True)
+    return {**out, "shots": shots, **({"ambience": bed} if bed else {})}
 
 
 def messages(idea: str, lang: str, duration_s: float, n: int, style: str, moves: str, framings: str, cast: list[str]) -> list[dict[str, Any]]:
