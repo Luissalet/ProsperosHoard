@@ -236,3 +236,13 @@
   .ed-main[data-mobile-panel="inspector"] > :not(.ed-right) { display: none; }
   .ed-bottom { max-height: 43%; }
 }
+
+/* The theme gives every button the colour and weight of its text outside the layers, which wins over what is said inside
+   them: the ones that need their own say it here. */
+.btn { font-weight: 500; }
+.btn-primary:not(:disabled) { color: var(--hoard-sobre-acento); font-weight: 600; }
+.btn:disabled { color: var(--hoard-tinta-off); }
+@media (max-width: 760px) {
+  .page-inner > .h-herr { height: auto; flex-wrap: wrap; padding-block: 6px; }
+  .page-inner > .h-herr > .h-sub.h-crece { flex: 1 0 100%; }
+}

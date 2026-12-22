@@ -95,7 +95,8 @@
 .shot-reference-item > input { grid-column: 1 / -1; grid-row: 2; min-width: 0; width: 100%; }
 .shot-reference-item > .btn { grid-row: 3; }
 .shot-reference-item > .btn.icon { grid-column: 3; }
-.clip-add-guides { display: grid; gap: 6px; padding: 0 12px 14px; }
+.clip-add-guides { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 0 12px 14px; }
+.clip-add-guides .btn { white-space: normal; height: auto; min-height: 24px; padding-block: 3px; }
 .clip-guide-start { padding: 0 12px 12px; }
 .clip-node .studio-details { margin: 8px 12px; }
 .clip-node-title { display: flex; align-items: center; gap: 8px; padding: 12px 16px; cursor: grab; }
