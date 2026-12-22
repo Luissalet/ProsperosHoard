@@ -549,6 +549,7 @@ export interface Finishing {
   color_grade?: "teal_orange" | "sodium_night" | "bleach_bypass";
   grain?: number;
   vignette?: boolean;
+  drawings?: number;
   letterbox?: boolean;
   glitch_on_downbeats?: boolean;
   lyric_style?: "default" | "horror" | "bold" | "pop" | "pulse" | "typewriter" | "handwritten" | "cinema";
@@ -1162,15 +1163,22 @@ export interface DirectorCatalog {
   axes: { id: string; name: string; options: DirectorOption[] }[];
   eras: { year: number; prompt: string }[];
   engines: { id: string; name: string }[];
+  wordless: {
+    motions: { id: string; name: string }[]; drawings: { id: number; name: string }[]; titles: { id: string; name: string }[];
+    sounds: { effects: { id: string; name: string; db: number }[]; ambiences: { id: string; name: string }[]; places: { id: string; name: string }[] };
+  };
 }
+/** One sound of a shot, `at` seconds from its start. */
+export interface ShotSound { sound: string; at: number; place?: string; db?: number; pan?: number; seconds?: number; seed?: number }
 export interface DirectorShot {
   id: string; text: string; visual: string; action: string; framing: string; move: string; effects: string[];
   cast: string[]; animate: boolean; still?: string | null; takes?: string[]; clip?: string | null;
   start_s?: number | null; duration_s?: number | null;
+  seconds?: number; sounds?: ShotSound[]; motion?: string; quiet?: boolean; layers?: Record<string, unknown>;
 }
 export interface DirectorDirection {
   picks: Record<string, string>; era: number | null; move: string; effects: string[]; engine: string; takes: number;
-  end_frames: boolean; sfx: boolean; cast: string[];
+  end_frames: boolean; sfx: boolean; cast: string[]; wordless?: boolean; drawings?: number; ambience?: string; title_card?: string;
 }
 export interface DirectorFilm {
   production: string; name: string; status: string; stage?: string | null; title?: string | null; idea?: string;
@@ -1935,7 +1943,7 @@ export const api = {
   explainer: (body: Record<string, unknown>) => request<{ production: ProductionView; explainer: ExplainerProject; job?: Job }>("POST", "/generation/api/explainers", body),
   directorCatalog: (lang: string) => request<DirectorCatalog>("GET", `/generation/api/director/catalog?lang=${lang}`),
   directorPlan: (body: Record<string, unknown>) =>
-    request<{ idea: string; shots: DirectorShot[]; source: "llm" | "split"; note?: string; title?: string }>("POST", "/generation/api/director", { ...body, action: "plan" }),
+    request<{ idea: string; shots: DirectorShot[]; source: "llm" | "split"; note?: string; title?: string; ambience?: string }>("POST", "/generation/api/director", { ...body, action: "plan" }),
   directorCreate: (body: Record<string, unknown>) =>
     request<{ director: DirectorFilm; production: ProductionView; job?: Job }>("POST", "/generation/api/director", { ...body, action: "create" }),
   directorFilm: (production: string) => request<{ director: DirectorFilm }>("POST", "/generation/api/director", { action: "get", production }),
