@@ -110,6 +110,7 @@ No se incluye ninguno. Prospero usa lo que tengas instalado en tu ComfyUI e info
 | MOSS-Image SFT (int8) y LoRA de 8 pasos | Anime, ilustración y fondos pintados. Necesita ComfyUI 0.42 o posterior. [Archivos](docs/MCP.md#moss-image) |
 | Qwen-Image 2.1 Turbo (int8) | Texto a imagen y ediciones con referencias en 8 pasos |
 | Qwen-Image 2.1 (int8) | Imágenes guiadas por el prompt, texto dentro de la imagen, identidad multirreferencia |
+| FLUX.2 klein 4B | El mismo decorado y los mismos personajes de una imagen a otra: de 1 a 4 referencias, 4 pasos. [Archivos](docs/MCP.md#flux2-klein) |
 | FLUX.1 schnell / Kontext dev | Borradores rápidos / ediciones con una referencia |
 | SDXL, SD 1.5 | Flujos de imagen con checkpoints instalados, incluidos borradores con poca VRAM |
 | Wan 2.2 (TI2V 5B, I2V 14B, S2V, Animate, Fun VACE, Bernini-R), Wan 2.1 InfiniteTalk, SVD, LTX 2.3 | Imagen a vídeo, sincronía labial, transferencia de movimiento, repeticiones, edición de clips |

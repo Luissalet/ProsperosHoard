@@ -91,6 +91,15 @@ distinta a cada una. `studio_prompt_enhance(text, engine="moss_turbo", style=…
 
 For an anime or illustrated picture use `engine="moss_turbo"` and describe the whole scene in English sentences.
 
+## FLUX.2 klein: el mismo decorado y los mismos personajes en cada plano
+
+Dibuja primero el decorado vacío y una imagen de cada personaje sobre fondo liso. Después, cada plano es
+`studio_generate_image(project=…, engine="klein", reference_asset_ids=[decorado, personaje], prompt=…)`, con cuatro
+referencias como mucho. En el prompt, nómbralas por su orden: «The puppet from image 2 sits on the edge of the bed in the
+room of image 1». Son 4 pasos. Pide dos o tres tomas (`count=3`) y mira que no haya objetos ni manos de más.
+
+For the same set and characters shot after shot use `engine="klein"` with the empty set first and each character after it.
+
 ## Krea 2 Turbo
 
 Check `GET /api/image-engines` for `krea2.ready`, `krea2.missing` and `live`. Cached readiness can be stale.

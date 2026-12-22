@@ -110,6 +110,7 @@ Nothing is bundled. Prospero uses whatever is installed in your ComfyUI and repo
 | MOSS-Image SFT (int8) and 8-step LoRA | Anime, illustration and painted backgrounds. Needs ComfyUI 0.42 or later. [Files](docs/MCP.md#moss-image) |
 | Qwen-Image 2.1 Turbo (int8) | Text to image and reference edits in 8 steps |
 | Qwen-Image 2.1 (int8) | Prompt-guided images, in-image text, multi-reference identity |
+| FLUX.2 klein 4B | The same set and characters from one picture to the next: 1 to 4 references, 4 steps. [Files](docs/MCP.md#flux2-klein) |
 | FLUX.1 schnell / Kontext dev | Fast drafts / single-reference edits |
 | SDXL, SD 1.5 | Image workflows using installed checkpoints, including low-VRAM drafts |
 | Wan 2.2 (TI2V 5B, I2V 14B, S2V, Animate, Fun VACE, Bernini-R), Wan 2.1 InfiniteTalk, SVD, LTX 2.3 | Image-to-video, lip sync, motion transfer, retakes, clip edits |

@@ -471,12 +471,13 @@ so the graph queued never carries an unused reference socket.
 `engine.IMAGE_ENGINES` into the engine a call actually gets: `auto` (the default,
 everywhere) picks Qwen-Image 2.1 when both its node class
 (`TextEncodeQwenImage21`) and a model file containing "qwen" are in
-`/object_info`'s `UNETLoader.unet_name` list, else Flux schnell when a
+`/object_info`'s `UNETLoader.unet_name` list, else FLUX.2 klein when its
+three files are there, else Flux schnell when a
 "flux" checkpoint is installed, else SDXL, which - like Flux schnell -
 always works, since both ship as built-in checkpoints/templates. An engine
 requested by name that turns out not to be installed falls back the same
 way, so a project already set to `qwen21` keeps rendering before the model
-finishes downloading, instead of failing. `moss`, `moss_turbo` and
+finishes downloading, instead of failing. `moss`, `moss_turbo`, `klein` and
 `qwen21_turbo` are ready only when every file their template names is
 listed (`engine.engine_missing`); a turbo falls back to its family and then
 to `auto`. `engine.engine_family` is what the prompt, reference and adapter

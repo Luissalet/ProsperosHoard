@@ -428,12 +428,12 @@ other tool error (code + message).
   `bg_removal_model` names another file). A missing file fails the job with
   `model_missing`, naming the folder and the installed files. VRAM classes
   `esrgan` (2500 MB) and `birefnet` (3500 MB).
-- **Image engine:** `engine="auto" | "qwen21" | "flux" | "sdxl"` (default
+- **Image engine:** `engine="auto" | "qwen21" | "klein" | "flux" | "sdxl"` (default
   `"auto"`, or the project's own `image_engine` set at
   `studio_create_project` / `PATCH /api/projects/{id}`) picks which family
   a call uses when `template` is not given explicitly: `"auto"` reaches for
   Qwen-Image 2.1 when it is installed (best prompt adherence, in-image
-  typography, multi-reference identity), else Flux schnell (fastest
+  typography, multi-reference identity), else FLUX.2 klein, else Flux schnell (fastest
   drafts), else SDXL, which - like Flux schnell - always works. The result
   always reports which one ran (`recipe.image_engine` on the asset). An
   explicit `template` skips engine resolution entirely.
@@ -448,6 +448,7 @@ other tool error (code + message).
   | `qwen21_txt2img` | `qwen_image_2.1_int8_convrot` (UNet) + `qwen3vl_8b_int8_convrot` (CLIP) + `qwen_image_2.1_vae_bf16` (VAE) | 1024x1024, 25 steps, cfg 1, euler/simple | `engine="qwen21"`'s (or auto's) default txt2img; native 2K supported at higher VRAM/time cost |
   | `qwen21_edit` | same three files + `QwenImage21Cache` (device auto, dtype default) | 25 steps, cfg 1, euler/simple; canvas = image_1's own size unless `custom_size=true` | multi-reference edit: `reference_asset_ids` (1-10, image_1 first = edit target/main identity), prompt addresses them as `<image1>`, `<image2>`...; `resolution` is the pixel budget references are resized to before encoding (0 = keep original size, rounded to 32; default 1024) |
   | `qwen21_character_key` | same three model files plus the Union depth patch | 20 steps, cfg 1.3, euler/simple, denoise 0.90 | dedicated depth-capable profile; the kept sheet crop is the edit source and initial latent, the blocking is image_2, and the depth has its own socket |
+  | `klein_txt2img` / `klein_edit` | `flux-2-klein-4b` + `qwen_3_4b` + `flux2-vae` | 1024x1024, 4 steps, cfg 1, euler | [FLUX.2 klein](#flux2-klein): from text, or a new picture from 1 to 4 references named «image 1», «image 2»... in the prompt |
   | `flux_schnell_txt2img` | checkpoint `flux1-schnell-fp8` | 1024x1024, 4 steps, cfg 1, euler/simple | no real negative prompt (distilled model); SDXL style presets do not change its sampler |
   | `flux_kontext_edit` | `flux1-dev-kontext_fp8_scaled` + `clip_l` / `t5xxl_fp8_e4m3fn_scaled` + `ae` | 20 steps, guidance 2.5, cfg 1; size = the reference's aspect at ~1 MP | reference-guided edit (same character, new scene); `width`/`height`/`aspect` set the output size; single reference image |
   | `wan22_ti2v` | `wan2.2_ti2v_5B_fp16` + `umt5_xxl_fp8_e4m3fn_scaled` + `wan2.2_vae` | 1280x704 (704x1280 for a vertical still, 960x960 square), 121 frames at 24 fps = 5 s, 20 steps, cfg 5, shift 8, uni_pc/simple | image-to-video: `reference_asset_id` is the start frame |
@@ -580,6 +581,21 @@ negative prompt stays in place and the caller's terms are added to it.
 `engine="qwen21_turbo"` needs `qwen_image_2.1_turbo_int8_convrot.safetensors` from
 [Comfy-Org/Qwen-Image-2.1](https://huggingface.co/Comfy-Org/Qwen-Image-2.1) next to the Qwen-Image 2.1 encoder and VAE:
 60 s at the same size, against 211 s for `qwen21`.
+
+### FLUX.2 klein
+
+`engine="klein"`: 4 steps, from text or from one to four references, with the same model. It keeps a set and the
+characters in it from one picture to the next, so a film can be drawn shot by shot from the empty set and each
+character's sheet. Give them in order in `reference_asset_ids` and name them in the prompt: «The puppet from image 2
+sits on the edge of the bed in the room of image 1». Files, all Apache 2.0:
+
+| File | Folder under `models/` | From |
+| --- | --- | --- |
+| `flux-2-klein-4b.safetensors` (7.8 GB) | `diffusion_models` | [Comfy-Org/flux2-klein-4B](https://huggingface.co/Comfy-Org/flux2-klein-4B) |
+| `flux2-vae.safetensors` (0.3 GB) | `vae` | [Comfy-Org/flux2-klein-4B](https://huggingface.co/Comfy-Org/flux2-klein-4B) |
+| `qwen_3_4b.safetensors` (8.0 GB) | `text_encoders` | [Comfy-Org/z_image_turbo](https://huggingface.co/Comfy-Org/z_image_turbo) |
+
+It takes no negative prompt. Sizes in multiples of 16, up to 4 megapixels.
 
 ## A typical session
 

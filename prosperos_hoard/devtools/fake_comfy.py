@@ -175,6 +175,22 @@ STILL_FILES = {
 }
 
 
+# FLUX.2 klein 4B, optional too
+KLEIN_FILES = {
+    ("UNETLoader", "unet_name"): ["flux-2-klein-4b.safetensors"],
+    ("CLIPLoader", "clip_name"): ["qwen_3_4b.safetensors"],
+    ("VAELoader", "vae_name"): ["flux2-vae.safetensors"],
+}
+
+
+def with_klein(info: dict[str, Any]) -> dict[str, Any]:
+    """A copy of an object_info with the FLUX.2 klein files listed too."""
+    out = json.loads(json.dumps(info))
+    for (cls, inp), files in KLEIN_FILES.items():
+        _set_choices(out, cls, inp, files)
+    return out
+
+
 def with_still_models(info: dict[str, Any]) -> dict[str, Any]:
     """A copy of an object_info with the MOSS-Image and Qwen Turbo files listed too."""
     out = json.loads(json.dumps(info))
@@ -185,7 +201,7 @@ def with_still_models(info: dict[str, Any]) -> dict[str, Any]:
 
 def with_builtin_models(info: dict[str, Any]) -> dict[str, Any]:
     """Include optional model files on a copy, preserving the server's nodes and modes."""
-    out = with_still_models(with_motion_models(info))
+    out = with_klein(with_still_models(with_motion_models(info)))
     for (cls, inp), filename in KREA_FILES.items():
         _set_choices(out, cls, inp, [filename])
     return out
@@ -441,6 +457,7 @@ class FakeComfyServer:
         self.devices_override: Optional[list[dict]] = None  # tests: a custom /system_stats device list
         self.motion_models = False  # tests: list the Wan 14B / Animate / S2V files as installed
         self.still_models = False  # tests: list the MOSS-Image and Qwen Turbo files as installed
+        self.klein = False  # tests: list the FLUX.2 klein files as installed
         self.history_delay_s = 0.0  # tests: how long a prompt "renders" before /history shows it
         self._ready_at: dict[str, float] = {}
         self._server = None
@@ -453,6 +470,8 @@ class FakeComfyServer:
         full = with_motion_models(real_object_info()) if self.motion_models else real_object_info()
         if self.still_models:
             full = with_still_models(full)
+        if self.klein:
+            full = with_klein(full)
         loras = sorted(p.relative_to(self.lora_dir).as_posix() for p in self.lora_dir.rglob("*.safetensors")) \
             if self.lora_dir.is_dir() else []
         if loras and "LoraLoaderModelOnly" in full:

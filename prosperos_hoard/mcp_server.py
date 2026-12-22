@@ -464,7 +464,7 @@ def studio_project_brief(project: str, lang: str = "en") -> dict[str, Any]:
 def studio_create_project(name: str, brief: Optional[str] = None, image_engine: Optional[str] = None) -> dict[str, Any]:
     """Create a project (one production: a group, a single, a video). Returns its id, used as
     `project` by every other tool. image_engine: "auto" (default) | "moss" | "moss_turbo" | "qwen21" |
-    "qwen21_turbo" | "flux" | "sdxl" - the
+    "qwen21_turbo" | "klein" | "flux" | "sdxl" - the
     project's own default for studio_generate_image calls that do not pass their own engine/template
     (see studio_status for which one "auto" currently resolves to). Next: add the cast with studio_cast.
 
@@ -533,9 +533,9 @@ def studio_generate_image(
     that off); with consistent=true a second character gets its own numbered reference too. style: a preset name ("Studio portrait", "Film still 35mm", "Anime cel",
     "Pastel dream", "Neon night city", "Album art minimal", "Anime épico", "Siluetas colosales"). aspect: 1:1, 9:16, 16:9, 2:3, 3:2, 4:5.
     engine: "auto" (default, and the project's own setting when neither is given) | "moss" | "moss_turbo" |
-    "qwen21" | "qwen21_turbo" | "flux" | "sdxl" - which image model family to use; "auto" picks the engine
+    "qwen21" | "qwen21_turbo" | "klein" | "flux" | "sdxl" - which image model family to use; "auto" picks the engine
     the style was made for (the anime styles use MOSS-Image), else Qwen-Image 2.1 when it is installed (best
-    prompt adherence, multi-reference identity, and in-image typography), else Flux schnell, else SDXL.
+    prompt adherence, multi-reference identity, and in-image typography), else FLUX.2 klein, else Flux schnell, else SDXL.
     Ignored once template names an exact one.
     Anime, illustration and painted scenes: engine="moss_turbo" (MOSS-Image in 8 steps) or "moss" (25 steps,
     negative prompt). Write the whole scene in plain English sentences: subject, where it stands and how big
@@ -543,8 +543,13 @@ def studio_generate_image(
     style="Siluetas colosales" also the composition (someone small from behind before backlit giants).
     studio_prompt_from_image writes such a prompt from a reference picture. MOSS-Image draws from text only:
     with references the render goes to "qwen21_turbo", which edits in 8 steps. Para ilustración anime usa moss_turbo y describe la escena con frases.
+    The same set and the same characters shot after shot: engine="klein" (FLUX.2 klein, 4 steps) with the picture
+    of the empty set as the first reference and each character as the next (4 at most). In the prompt say "image 1",
+    "image 2": "The puppet from image 2 sits on the edge of the bed in the room of image 1".
+    Para mantener decorado y personajes entre planos: engine="klein", el decorado vacío como primera referencia y
+    cada personaje detrás; en el prompt, «image 1», «image 2».
     template: an exact built-in name instead of letting engine choose one - qwen21_txt2img, qwen21_edit
-    (needs reference_asset_id/reference_asset_ids), sdxl_txt2img, sdxl_img2img, sd15_txt2img (low VRAM),
+    (needs reference_asset_id/reference_asset_ids), klein_txt2img, klein_edit (1 to 4 references), sdxl_txt2img, sdxl_img2img, sd15_txt2img (low VRAM),
     sdxl_hires, flux_schnell_txt2img, flux_kontext_edit (needs reference_asset_id), wan22_ti2v, or an
     imported wf_ id.
     reference_asset_ids: for qwen21_edit, up to 10 references in order (the first is the edit target/main
@@ -1165,7 +1170,7 @@ def studio_board(project: str, action: str = "list", board_id: Optional[str] = N
 def studio_project_update(project: str, name: Optional[str] = None, brief: Optional[str] = None,
                           cover_asset_id: Optional[str] = None, image_engine: Optional[str] = None) -> dict[str, Any]:
     """Change a project's name, brief, cover image (an image asset id) or default image_engine
-    ("auto" | "moss" | "moss_turbo" | "qwen21" | "qwen21_turbo" | "flux" | "sdxl"). Pass only what changes. Returns the project.
+    ("auto" | "moss" | "moss_turbo" | "qwen21" | "qwen21_turbo" | "klein" | "flux" | "sdxl"). Pass only what changes. Returns the project.
 
     Keywords: rename project, project settings, cover image, image engine, renombrar proyecto, portada, motor de imagen
     """

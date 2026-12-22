@@ -148,7 +148,8 @@ Qué hacer cuando el usuario pide, con sus palabras:
   `studio_show`. Un `cast` da `image` (su referencia) y `text` (`@Nombre`).
   Para mejorar un prompt: `studio_prompt_enhance`.
   Para ilustración anime: `engine="moss_turbo"` y la escena entera en frases; para copiar
-  el aspecto de una imagen: `studio_prompt_from_image`.
+  el aspecto de una imagen: `studio_prompt_from_image`. Para mantener decorado y personajes
+  de un plano a otro: `engine="klein"` con el decorado vacío y cada personaje en `reference_asset_ids`.
 - **«Hazlo en contrapicado» / «un primer plano» / «con luz de neón» / «que
   la cámara se acerque»**: `studio_cinema(query)` da el id y las palabras;
   pásalo como `camera={"shot": ..., "angle": ..., "light": ...}` a

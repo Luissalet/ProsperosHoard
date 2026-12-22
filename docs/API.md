@@ -191,7 +191,7 @@ Generation is enabled, `GET /generation/api/health` also reports its
 | POST | `/api/backend/comfy/free` | ask ComfyUI to unload models and drop the voice studio's cached models (only on user request) |
 | GET | `/api/agent-calls?limit=` | the audit log |
 | GET / POST | `/api/projects` | list (with counts; a project without `cover_asset_id` gets `auto_cover_asset_id`, its newest favourite picture or else its newest picture) / create `{name, brief?}` |
-| GET / PATCH | `/api/projects/{id}` | `{name?, brief?, cover_asset_id?, image_engine?}` (`image_engine`: `auto` \| `qwen21` \| `flux` \| `sdxl`, default `auto`) |
+| GET / PATCH | `/api/projects/{id}` | `{name?, brief?, cover_asset_id?, image_engine?}` (`image_engine`: `auto` \| `qwen21` \| `qwen21_turbo` \| `klein` \| `moss` \| `moss_turbo` \| `flux` \| `sdxl`, default `auto`) |
 | GET / POST | `/api/projects/{id}/characters` | list (each with its `kit` summary) / create `{name, fields}` |
 | GET | `/api/characters/{id}` | the full character row + `kit` (trigger, adapters, dataset, sheet, identity threshold, library, history) |
 | PATCH | `/api/characters/{id}` | `{name?, fields}` |
