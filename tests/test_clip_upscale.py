@@ -34,6 +34,7 @@ def test_a_clip_is_enlarged_in_pieces_with_its_rate_and_sound(client, fake_comfy
     job = wait_job(c, r["job"]["id"])
     assert job["state"] == "done", job
     made = store.get_asset(job["outputs"]["asset_ids"][0])
+    assert made["recipe"]["params"]["upscale_model"] == engine.UPSCALE_MODEL_DEFAULT
     assert (made["width"], made["height"]) == (r["width"], r["height"]) == (1440, 720)
     assert made["recipe"]["upscale_of"] == aid and made["duration_s"] == pytest.approx(before["duration_s"], abs=.1)
     exe, path = engine.ffmpeg_path(), store.data_dir / made["file_path"]
@@ -57,3 +58,11 @@ def test_a_film_takes_its_generated_clips_to_1080p(client, fake_comfy):
     big, drawn = (app.state.store.get_asset(s["clip"]) for s in film["shots"])
     assert film["direction"]["upscale"] is True and big["recipe"]["operation"] == "clip_upscale" and min(big["width"], big["height"]) == 1080
     assert drawn["recipe"].get("operation") != "clip_upscale"
+
+
+def test_the_small_model_goes_first_and_a_missing_one_says_where_to_get_it(client, fake_comfy):
+    _, app, backend = client
+    assert clip_upscale.pick_model(app.state.backend) == engine.UPSCALE_MODEL_DEFAULT
+    with pytest.raises(engine.EngineError) as why:
+        clip_upscale.pick_model(app.state.backend, engine.UPSCALE_CLIP)
+    assert "xinntao" in why.value.message

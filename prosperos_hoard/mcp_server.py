@@ -2208,18 +2208,19 @@ def studio_reframe(asset_id: str, aspect: str = "9:16", framing: str = "fill", f
 
 
 @tool(ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False))
-def studio_upscale_clip(asset_id: str, height: int = 1080, wait_s: float = 0) -> dict[str, Any]:
+def studio_upscale_clip(asset_id: str, height: int = 1080, model: Optional[str] = None, wait_s: float = 0) -> dict[str, Any]:
     """Make a clip bigger and sharper, every frame through Real-ESRGAN / subir un clip a 1080p o más.
 
     height is the short side of the result: 720, 1080 (default), 1440 or 2160. Clips of up to 60 s; the shape, the
-    frame rate and the sound stay. Runs on the GPU in ComfyUI (RealESRGAN_x4plus in models/upscale_models). A new
-    asset; the original stays. For a whole directed film use studio_director with director {"upscale": true}.
+    frame rate and the sound stay. Runs on the GPU in ComfyUI with a file of models/upscale_models: realesr-general-x4v3
+    when it is installed (small and quick), else RealESRGAN_x4plus (several seconds a frame), or the `model` you name.
+    A new asset; the original stays. For a whole directed film use studio_director with director {"upscale": true}.
     Returns the job: poll studio_job or pass wait_s.
 
     Keywords: upscale video, sharpen clip, 1080p, 4k, super resolution, enlarge video, subir resolucion, nitidez,
     clip borroso, ampliar video, mejorar calidad
     """
-    return _call("POST", "/api/agent/studio_upscale_clip", json={"asset_id": asset_id, "height": height, "wait_s": wait_s})
+    return _call("POST", "/api/agent/studio_upscale_clip", json={"asset_id": asset_id, "height": height, "model": model, "wait_s": wait_s})
 
 
 @tool(ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False))

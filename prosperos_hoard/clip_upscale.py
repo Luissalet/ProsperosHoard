@@ -54,6 +54,15 @@ def check(store: Any, asset_id: str, short: int = 1080) -> tuple[dict[str, Any],
     return clip, size, target_size(*size, short)
 
 
+def pick_model(backend: Any, wanted: Any = None) -> str:
+    """The file asked for; else the small model when it is installed; else the one pictures use."""
+    if not wanted:
+        info = engine._object_info(backend) or {}
+        there = comfy_driver.combo_choices(info, "UpscaleModelLoader", "model_name") if "UpscaleModelLoader" in info else []
+        wanted = next((x for x in there if x.replace("\\", "/").rsplit("/", 1)[-1] == engine.UPSCALE_CLIP), engine.UPSCALE_MODEL_DEFAULT)
+    return engine.require_model_file(backend, "upscale", str(wanted))
+
+
 def run(store: Any, backend: Any, job: dict[str, Any], progress) -> dict[str, Any]:
     p = job["params"]
     clip, (w, h), (W, H) = check(store, p["asset_id"], int(p.get("height") or 1080))
@@ -66,7 +75,7 @@ def run(store: Any, backend: Any, job: dict[str, Any], progress) -> dict[str, An
     workflow, spec = comfy_driver.load_template(TEMPLATE, store.data_dir)
     progress(0.02, "checking free VRAM")
     engine.check_vram_or_wait(backend, spec)
-    model = engine.require_model_file(backend, "upscale", str(p.get("model") or engine.UPSCALE_MODEL_DEFAULT))
+    model = pick_model(backend, p.get("model"))
     values = {**(spec.get("defaults") or {}), "upscale_model": model, "width": W, "height": H, "plain_width": W, "plain_height": H}
     frames = engine._read_frames(exe, src, w, h, fps)
     if not len(frames):

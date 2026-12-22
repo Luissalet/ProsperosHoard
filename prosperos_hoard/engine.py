@@ -768,8 +768,8 @@ def _run_comfy_workflow(backend: Backend, workflow: dict[str, Any], uploads: lis
                 raise
             time.sleep(COMFY_BUSY_POLL_S)
     saved = [o for o in outputs if o.type == "output"]
-    if output_node:
-        preferred = [o for o in saved if o.node_id == output_node]
+    if output_node:                 # a template that ends in PreviewImage leaves its files in ComfyUI's temporary folder
+        preferred = [o for o in outputs if o.node_id == output_node]
         saved = preferred or saved
     return saved
 
@@ -2795,9 +2795,11 @@ UPSCALE_SCALES = (2, 4)
 UPSCALE_MODEL_DEFAULT = "RealESRGAN_x4plus.safetensors"
 UPSCALE_TEXT = "2x_Text2HD_v.1-RealPLKSR.pth"
 UPSCALE_WEB = "4xNomosWebPhoto_RealPLKSR.safetensors"
+UPSCALE_CLIP = "realesr-general-x4v3.pth"           # small: many frames at a fraction of the time
 UPSCALE_SOURCES = {
     UPSCALE_TEXT: "https://github.com/starinspace/StarinspaceUpscale/releases/tag/Models",
     UPSCALE_WEB: "https://huggingface.co/Phips/4xNomosWebPhoto_RealPLKSR",
+    UPSCALE_CLIP: "https://github.com/xinntao/Real-ESRGAN/releases/tag/v0.2.5.0",
 }
 MAX_UPSCALE_SIDE = 8192
 # operation -> (node class, combo input, ComfyUI models folder, where to get the file)

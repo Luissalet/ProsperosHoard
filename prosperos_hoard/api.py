@@ -5494,7 +5494,7 @@ def create_app(data_dir: Path, static_dir: Optional[Path] = None, port: int = 88
 
     def op_clip_upscale(body: ClipUpscaleBody) -> dict[str, Any]:
         clip, _, size = clip_upscale.check(store, body.asset_id, body.height)
-        engine.require_model_file(backend, "upscale", body.model or engine.UPSCALE_MODEL_DEFAULT)
+        clip_upscale.pick_model(backend, body.model)
         job = queue.enqueue("clip_upscale", "gpu", body.model_dump(exclude={"wait_s"}), project_id=clip["project_id"])
         if body.wait_s:
             job = queue.wait_for(job["id"], body.wait_s)

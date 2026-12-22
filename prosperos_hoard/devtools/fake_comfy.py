@@ -650,9 +650,9 @@ class FakeComfyServer:
         source = self.input_dir / Path(str(_first(workflow, "LoadVideo")["inputs"]["file"])).name
         size = _first(workflow, "ImageScale")["inputs"]
         subprocess.run([ffmpeg_path() or "ffmpeg", "-y", "-loglevel", "error", "-i", str(source), "-fps_mode", "passthrough",
-                        "-vf", f"scale={size['width']}:{size['height']}", str(self.output_dir / f"{prompt_id}_%05d.png")], check=True)
+                        "-vf", f"scale={size['width']}:{size['height']}", str(self.input_dir / f"{prompt_id}_%05d.png")], check=True)
         node_id = [k for k, v in workflow.items() if v.get("class_type") == "PreviewImage"][0]
-        outputs[node_id] = {"images": [{"filename": f.name, "subfolder": "", "type": "output"} for f in sorted(self.output_dir.glob(f"{prompt_id}_*.png"))]}
+        outputs[node_id] = {"images": [{"filename": f.name, "subfolder": "", "type": "temp"} for f in sorted(self.input_dir.glob(f"{prompt_id}_*.png"))]}
         return node_id
 
     def _render_cutout(self, prompt_id: str, workflow: dict[str, Any], save_node: dict, outputs: dict) -> str:
