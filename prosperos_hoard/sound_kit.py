@@ -84,9 +84,9 @@ def _step_clog(r, s):
 
 
 def _step_shoe(r, s):
-    heel = _add(_modes(r, (92, 171, 388, 940), (.06, .045, .02, .008), (1, .8, .5, .3), .3), .5 * _burst(r, .05, .007, 700, 6500))
-    toe = _add(_modes(r, (128, 260), (.03, .02), (.4, .3), .15), .35 * _burst(r, .05, .012, 1200, 7500))
-    return _at(0, [(0, _soft(heel, .8)), (int(r.uniform(.085, .12) * SR), .55 * toe)])
+    heel = _add(_modes(r, (104, 198, 420, 870, 1650), (.05, .04, .02, .01, .006), (.7, .8, .7, .6, .4), .25), 1.3 * _burst(r, .05, .005, 900, 8000), .4 * _burst(r, .12, .03, 200, 1500))
+    toe = _add(_modes(r, (240, 610), (.02, .01), (.4, .4), .12), .6 * _burst(r, .07, .014, 1400, 8500))
+    return _at(0, [(0, _soft(heel, .4)), (int(r.uniform(.09, .13) * SR), .5 * toe)])
 
 
 def _step_sock(r, s):
@@ -111,7 +111,8 @@ def _thud(r, s):
 
 
 def _knock_wood(r, s):
-    return _soft(_add(_modes(r, (188, 372, 655, 1130, 1840), (.055, .04, .028, .016, .009), (.9, 1, .7, .45, .25), .35), .45 * _burst(r, .03, .004, 900, 7500)), .6)
+    panel = _modes(r, (158, 243, 391, 587, 842, 1230, 1760), (.045, .05, .036, .026, .02, .012, .008), (.7, 1, .9, .7, .55, .4, .25), .3, .03)
+    return _soft(_add(panel, 1.1 * _burst(r, .04, .0045, 700, 5200), .5 * _burst(r, .12, .025, 150, 1200)), .4)
 
 
 def _knock_wall(r, s):
@@ -119,9 +120,10 @@ def _knock_wall(r, s):
 
 
 def _slam(r, s):
-    body = _add(_modes(r, (58, 97, 163, 281, 470), (.20, .15, .09, .05, .03), (1, 1, .8, .5, .3), .9), .8 * _burst(r, .2, .03, 80, 3800))
-    latch = [(int(.012 * SR), .35 * _modes(r, (1450, 2380, 3710), (.02, .014, .01), (1, .7, .4), .12))]
-    return _at(0, [(0, _soft(body, 1.5))] + latch)
+    air = _burst(r, .5, .075, 60, 900) * 1.5
+    body = _add(_modes(r, (71, 118, 187, 296, 463, 720), (.16, .13, .09, .06, .04, .025), (1, 1, .8, .6, .4, .3), .8), 1.6 * _burst(r, .25, .022, 200, 7000), air)
+    rattle = [(int((.05 + .045 * k + r.uniform(0, .015)) * SR), .5 * .6 ** k * _add(_burst(r, .03, .006, 1200, 6500), .4 * _modes(r, (940, 1610, 2480), (.02, .014, .01), (1, .7, .4), .1))) for k in range(4)]
+    return _at(0, [(0, _soft(body, .6))] + rattle)
 
 
 def _creak(r, s):
@@ -135,9 +137,9 @@ def _creak(r, s):
 
 
 def _switch(r, s):
-    down = _add(_burst(r, .02, .0022, 1500, 9000), .35 * _modes(r, (1750, 2930, 4210), (.012, .008, .006), (1, .7, .4), .06))
-    up = _add(_burst(r, .02, .003, 900, 6000), .3 * _modes(r, (1240, 2300), (.014, .009), (1, .6), .06))
-    return _at(0, [(0, .7 * down), (int(r.uniform(.05, .075) * SR), up)])
+    down = _add(1.2 * _burst(r, .02, .0012, 1800, 12000), .5 * _modes(r, (1450, 2630, 4310, 6100), (.007, .006, .004, .003), (1, .9, .6, .4), .05), .4 * _modes(r, (260, 540), (.012, .008), (1, .6), .06))
+    up = _add(_burst(r, .02, .0016, 1200, 9000), .5 * _modes(r, (1130, 2240, 3700), (.008, .006, .004), (1, .7, .5), .05))
+    return _at(0, [(0, .8 * down), (int(r.uniform(.05, .075) * SR), up)])
 
 
 def _tick(r, s):
@@ -145,17 +147,22 @@ def _tick(r, s):
 
 
 def _keys(r, s):
-    n = int(max(.4, s) * SR)
-    ev = [(int(r.uniform(0, 1) * (n - 4000)), _modes(r, sorted(r.uniform(2600, 9200, 4)), (.05, .04, .03, .02), r.uniform(.2, 1, 4), .16) * r.uniform(.2, 1)) for _ in range(int(16 * n / SR) + 4)]
+    n, ev, t = int(max(.4, s) * SR), [], 0.0
+    while t < n / SR - .1:                         # they fall against each other in little groups
+        for _ in range(r.integers(2, 6)):
+            hit = _modes(r, sorted(r.uniform(2900, 12500, 7)), r.uniform(.006, .032, 7), r.uniform(.2, 1, 7), .12)
+            ev.append((int((t + r.uniform(0, .05)) * SR), _add(hit, 1.4 * _burst(r, .01, .0012, 3500)) * r.uniform(.15, 1)))
+        t += r.uniform(.05, .16)
     return _at(n, ev)
 
 
 def _coin(r, s):
-    base, t, gap, ev = r.uniform(2700, 3300), 0.0, r.uniform(.16, .22), []
-    for k in range(9):
-        ev.append((int(t * SR), _modes(r, (base, base * 1.51, base * 2.32), (.09, .06, .03), (1, .7, .4), .3) * .72 ** k))
+    base, t, gap, ev = r.uniform(4300, 5200), 0.0, r.uniform(.17, .24), []
+    for k in range(11):
+        tone = _modes(r, (base, base * 1.34, base * 1.87, base * 2.41), (.05, .04, .025, .015), (1, .8, .6, .4), .25)
+        ev.append((int(t * SR), _add(tone, .8 * _burst(r, .01, .0015, 2500), .35 * _modes(r, (310, 680), (.02, .012), (1, .6), .1)) * .78 ** k))
         t += gap
-        gap *= .72
+        gap *= .74
     return _at(0, ev)
 
 
@@ -177,8 +184,11 @@ def _glass_shiver(r, s):
 
 
 def _glass_break(r, s):
-    ev = [(0, .8 * _burst(r, .5, .03, 2500)), (0, .5 * _modes(r, (190, 420), (.03, .02), (1, .6), .2))]
-    ev += [(int(r.exponential(.10) * SR), _modes(r, (r.uniform(2300, 9800),), (r.uniform(.012, .09),), (r.uniform(.1, .6),), .4)) for _ in range(60)]
+    ev = [(0, 1.2 * _burst(r, .35, .016, 1500)), (0, .8 * _burst(r, .5, .06, 3200) * _wander(r, int(.5 * SR), .012, .1, 1)), (0, .5 * _modes(r, (190, 420, 890), (.03, .02, .012), (1, .6, .5), .2))]
+    for _ in range(130):                           # the shards, and where they land
+        t = r.exponential(.13)
+        f = r.uniform(2100, 8200)
+        ev.append((int(t * SR), _add(_modes(r, (f, f * r.uniform(1.2, 1.9)), r.uniform(.006, .06, 2), (1, .6), .25), .3 * _burst(r, .006, .0008, 3000, 9000)) * r.uniform(.05, .55) * math.exp(-t / .35)))
     return _at(0, ev)
 
 
@@ -197,8 +207,13 @@ def _splash(r, s):
 
 def _pour(r, s):
     n = int(max(.5, s) * SR)
-    ev = [(int(r.uniform(0, 1) * max(1, n - 13000)), _drop(r, 0) * r.uniform(.05, .3)) for _ in range(int(60 * n / SR))]
-    x = _add(_at(n, ev)[:n], .12 * _filter(_filter(r.normal(0, 1, n), "highpass", 900), "lowpass", 5200))
+    ev = []
+    for _ in range(int(230 * n / SR)):             # a stream is many bubbles, each with its own note
+        f, m = r.uniform(380, 2600), int(r.uniform(.006, .03) * SR)
+        t = np.arange(m) / SR
+        ev.append((int(r.uniform(0, 1) * max(1, n - m)), np.sin(2 * np.pi * f * t * (1 + 5 * t)) * np.hanning(m) * r.random() ** 2))
+    hiss = _filter(_filter(r.normal(0, 1, n), "highpass", 1500), "lowpass", 7500) * _wander(r, n, .03, .3, 1)
+    x = _at(n, ev)[:n] + .10 * hiss
     return x * np.minimum(1, np.minimum(np.arange(n) / (.08 * SR), (n - np.arange(n)) / (.12 * SR)))
 
 
@@ -222,9 +237,10 @@ def _paper(r, s):
 def _match(r, s):
     n = int(max(.9, s) * SR)
     t = np.arange(n) / SR
-    scrape = _filter(r.normal(0, 1, n), "bandpass", (1800, 9000)) * np.interp(t, (0, .03, .16, .2), (0, 1, .8, 0))
-    flare = _filter(r.normal(0, 1, n), "bandpass", (300, 6000)) * np.interp(t, (.16, .22, .5, t[-1]), (0, 1, .25, 0))
-    return scrape + .9 * flare
+    grit = _filter(r.normal(0, 1, n), "bandpass", (1500, 10000)) * (r.random(n) < .3) * 1.6
+    scrape = grit * np.interp(t, (0, .02, .13, .17), (0, .7, 1, 0))
+    flare = _filter(r.normal(0, 1, n), "bandpass", (500, 9000)) * np.interp(t, (.12, .17, .32, .6, t[-1]), (0, 1, .6, .16, 0)) * _wander(r, n, .012, .4, 1)
+    return scrape + flare + .4 * _fire(r, n / SR)[:n] * np.interp(t, (.3, .6, t[-1]), (0, 1, .3))
 
 
 def _whoosh(r, s):
@@ -241,9 +257,11 @@ def _heart(r, s):
 
 def _thunder(r, s):
     n = int(max(3.0, s) * SR)
-    env = np.exp(-np.arange(n) / SR / 1.3) * _wander(r, n, .12, .25, 1)
-    crack = [(int(r.uniform(0, .25) * SR), _burst(r, .3, r.uniform(.02, .06), 150, 5000) * r.uniform(.2, .6)) for _ in range(5)]
-    return _add(_filter(r.normal(0, 1, n), "lowpass", 130) * 6 * env, _at(0, crack))
+    t = np.arange(n) / SR
+    roll = signal.filtfilt(*signal.butter(1, 5, fs=SR), _wander(r, n, .09, 0, 1) ** 2).clip(0) * np.interp(t, (0, .15, .8, t[-1]), (0, 1, .8, 0))
+    low = _filter(r.normal(0, 1, n), "bandpass", (35, 160)) * 5 + _filter(r.normal(0, 1, n), "bandpass", (160, 700)) * 1.5
+    crack = [(int(r.uniform(0, .35) * SR), _burst(r, .5, r.uniform(.03, .12), 120, 4500) * r.uniform(.3, 1)) for _ in range(9)]
+    return _add(low * roll, _at(0, crack))
 
 
 def _bird(r, s):
