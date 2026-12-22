@@ -174,4 +174,4 @@ def trailer(text: str, title: str, direction: str, language: str, seconds: Optio
             "options": {"title": title, "language": language, "duration_s": length, "voice": {"optional": True},
                         "visuals": {"source": "generate", "shot_s": 4.0, "look": "cinematic film still, 35mm, dramatic natural light, shallow depth of field, consistent characters"},
                         "music": {"mode": "compose", "optional": True, "tags": "cinematic trailer, low strings, slow build, deep percussion, tense, no vocals"},
-                        "captions": {"style": "bold", "max_words": 6}, "timeline": {"aspects": ["16:9"], "transitions": "crossfade"}}}
+                        "captions": {"style": "bold", "max_words": 6}, "timeline": {"aspects": ["16:9"], "transitions": "crossfade", "qualities": ["final"]}}}

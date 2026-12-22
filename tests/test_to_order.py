@@ -74,7 +74,7 @@ def test_a_trailer_shows_the_text_in_order_and_not_its_ending(client):
     view = c.get("/api/agent/studio_production", params={"production": made["production"]}).json()
     assert view["status"] == "done", json.dumps(view)[:800]
     state = json.loads((app.state.store.data_dir / "productions" / made["production"] / "state.json").read_text())
-    assert state["spec"]["timeline"]["aspects"] == ["16:9"] and state["done"]["music"].get("asset_id")
+    assert state["spec"]["timeline"]["aspects"] == ["16:9"] and state["spec"]["timeline"]["qualities"] == ["final"] and state["done"]["music"].get("asset_id")
 
 
 def test_the_model_reads_the_text_when_there_is_one():
