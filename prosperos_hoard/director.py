@@ -19,7 +19,9 @@ these differences:
   the chosen video engine (LTX 2.3, Wan 2.2 14B or 5B, or the best installed);
 - `end_frames` makes each clip end on the next shot's still (first/last frame
   model), so the cut becomes a continuous move;
-- `sfx` lays a synthesised whoosh on every cut under the voice.
+- `sfx` lays a synthesised whoosh on every cut under the voice;
+- `wordless` makes a film without a narrator, told by the pictures and the
+  sound (wordless.py): each shot has its seconds and its sounds.
 
 The motion presets, direction axes and decade looks are adapted from
 OpenField (MIT, see NOTICE); the names, the Spanish labels, the formats and
@@ -36,9 +38,10 @@ from typing import Any, Callable, Optional
 
 import numpy as np
 
-from . import engine, promo_sound, soundtrack
+from . import engine, layer_shots, promo_sound, sound_kit, soundtrack, wordless
 from . import productions as prod
 from . import shorts
+from . import timeline as timeline_mod
 from . import voice_pipelines as vp
 from .ids import new_id
 from .util import now_iso
@@ -245,6 +248,7 @@ def catalog(lang: str = "es") -> dict[str, Any]:
                               for o in a["options"]]} for a in AXES],
         "eras": [{"year": y, "prompt": text} for y, text in ERAS],
         "engines": [{"id": k, "name": name(v)} for k, v in VIDEO_ENGINES.items()],
+        "wordless": wordless.catalog(lang),
     }
 
 
@@ -390,15 +394,17 @@ def _clean(text: Any, n: int) -> str:
     return " ".join(str(text or "").split())[:n]
 
 
-def normalise_shots(shots: Any, default_move: str = "push-in", strict: bool = True) -> list[dict[str, Any]]:
+def normalise_shots(shots: Any, default_move: str = "push-in", strict: bool = True, silent: bool = False) -> list[dict[str, Any]]:
     """A shot list: [{id?, text, visual?, action?, framing?, move?, effects?,
     cast?, animate?, seed?, clip_seed?}]. Ids are kept (they key the shot's
     still and clip) and given to new shots; framings and moves are snapped
-    to the catalog (a slip such as "slow dolly" becomes push-in)."""
+    to the catalog (a slip such as "slow dolly" becomes push-in). `silent`
+    (a wordless film) adds seconds, sounds, motion, quiet and layers."""
     if not isinstance(shots, list) or not shots:
         raise DirectorError("bad_shots", "the shot list must be a non-empty list")
-    if len(shots) > MAX_SHOTS:
-        raise DirectorError("bad_shots", f"at most {MAX_SHOTS} shots")
+    most = wordless.MAX_SHOTS if silent else MAX_SHOTS
+    if len(shots) > most:
+        raise DirectorError("bad_shots", f"at most {most} shots")
     out: list[dict[str, Any]] = []
     used: set[str] = set()
     for i, raw in enumerate(shots):
@@ -406,7 +412,7 @@ def normalise_shots(shots: Any, default_move: str = "push-in", strict: bool = Tr
             raw = {"text": raw}
         if not isinstance(raw, dict):
             raise DirectorError("bad_shots", f"shots[{i}] must be an object")
-        text = _clean(raw.get("text") or raw.get("narration"), 600)
+        text = _clean(raw.get("text") or raw.get("narration") or (raw.get("visual") if silent else ""), 600)
         if not text:
             if strict:
                 raise DirectorError("bad_shots", f"shots[{i}] needs its narration line (text)")
@@ -428,6 +434,9 @@ def normalise_shots(shots: Any, default_move: str = "push-in", strict: bool = Tr
             "cast": [_clean(n, 60).lstrip("@") for n in raw.get("cast") or [] if _clean(n, 60)][:4],
             "animate": raw.get("animate", True) is not False,
         }
+        if silent:
+            shot.update(wordless.shot_fields(raw, f"shots[{i}]", strict, lambda m: DirectorError("bad_shots", m)))
+            shot["animate"] = shot["motion"] != "still"
         for key in ("seed", "clip_seed"):
             if isinstance(raw.get(key), int) and not isinstance(raw.get(key), bool):
                 shot[key] = int(raw[key]) % (2**31 - 1)
@@ -477,7 +486,7 @@ def _shots_in(data: Any) -> Optional[list[Any]]:
     return None
 
 
-def parse_shot_reply(text: str, default_move: str = "push-in") -> dict[str, Any]:
+def parse_shot_reply(text: str, default_move: str = "push-in", silent: bool = False) -> dict[str, Any]:
     """The shot list inside a language model's reply: strict JSON, then
     repaired JSON (trailing commas, `"key:"` slips, curly quotes), then
     field by field over every complete {...} block, so a reply that broke
@@ -502,11 +511,24 @@ def parse_shot_reply(text: str, default_move: str = "push-in") -> dict[str, Any]
             shots = _shots_in(data)
             if shots:
                 if isinstance(data, dict):
-                    head = {k: data[k] for k in ("title", "description", "hashtags") if data.get(k)}
+                    head = {k: data[k] for k in ("title", "description", "hashtags", *(("ambience",) if silent else ())) if data.get(k)}
                 try:
-                    return {**head, "shots": normalise_shots(shots, default_move, strict=False)}
+                    return {**head, "shots": normalise_shots(shots, default_move, strict=False, silent=silent)}
                 except DirectorError:
                     continue
+    if silent:                                    # its shots hold lists of sounds: every whole object that has a picture
+        whole, reader, at = [], json.JSONDecoder(), body.find("{")
+        while at >= 0:
+            try:
+                item, end = reader.raw_decode(body, at)
+            except json.JSONDecodeError:
+                end = at + 1
+            else:
+                if isinstance(item, dict) and item.get("visual"):
+                    whole.append(item)
+            at = body.find("{", end)
+        if whole:
+            return {"shots": normalise_shots(whole, default_move, strict=False, silent=True)}
     blocks = re.findall(r"\{[^{}]*\}", body)
 
     def field(block: str, key: str) -> Optional[str]:
@@ -531,6 +553,8 @@ def plan_messages(idea: str, language: str, duration_s: float, director: dict[st
     moves = ", ".join(MOVES)
     framings = ", ".join(FRAMINGS)
     cast = director.get("cast") or []
+    if director.get("wordless"):
+        return wordless.messages(idea, lang, duration_s, shots_wanted or max(6, min(20, round(duration_s / 3))), style, moves, framings, cast)
     user = (
         f"Idea for a short film: {idea}\n"
         f"Narration language: {lang}. About {words} words in total (~{int(duration_s)} seconds spoken).\n"
@@ -569,13 +593,17 @@ def plan(chat: Optional[Callable[..., str]], idea: str, language: str = "es", du
     if chat is not None:
         try:
             reply = chat(plan_messages(idea, language, duration_s, d, shots_wanted), 2400, 0.8)
-            out = parse_shot_reply(reply, d["move"])
+            out = parse_shot_reply(reply, d["move"], d["wordless"])
             return {**out, "source": "llm"}
         except DirectorError as exc:
             note = exc.message
         except Exception as exc:  # noqa: BLE001 - no model resident, network...
             note = f"{type(exc).__name__}: {str(exc)[:200]}"
-    shots = normalise_shots(split_story(idea, shots_wanted), d["move"])
+    shots = split_story(idea, shots_wanted)
+    if d["wordless"]:
+        each = min(6.0, max(1.0, float(duration_s) / len(shots)))
+        shots = [{**s, "seconds": each} for s in shots]
+    shots = normalise_shots(shots, d["move"], silent=d["wordless"])
     return {"shots": shots, "source": "split", **({"note": note} if note else {})}
 
 
@@ -623,12 +651,19 @@ def normalise_director(d: Any) -> dict[str, Any]:
     if isinstance(takes, bool) or not isinstance(takes, int) or not 1 <= takes <= 4:
         raise DirectorError("bad_director", "director.takes is 1 to 4 stills per shot")
     cast = [_clean(n, 60).lstrip("@") for n in d.get("cast") or [] if _clean(n, 60)][:8]
+    silent = bool(d.get("wordless", False))
     out = {"picks": picks, "era": era, "move": move, "effects": list(dict.fromkeys(effects)), "engine": engine_id,
            "takes": takes, "end_frames": bool(d.get("end_frames", False)), "sfx": bool(d.get("sfx", True)), "cast": cast,
-           "idea": _clean(d.get("idea"), 1200)}
+           "idea": _clean(d.get("idea"), 1200), "wordless": silent}
+    if silent:
+        out.update(wordless.film_fields(d, lambda m: DirectorError("bad_director", m)))
     if d.get("shots"):
-        out["shots"] = normalise_shots(d["shots"], move)
+        out["shots"] = normalise_shots(d["shots"], move, silent=silent)
     return out
+
+
+def is_wordless(state: dict[str, Any]) -> bool:
+    return is_director(state) and bool(state["spec"]["director"].get("wordless"))
 
 
 def is_director(state: dict[str, Any]) -> bool:
@@ -653,6 +688,8 @@ def create(data_dir: Path, name: str, *, idea: str = "", director: Optional[dict
     spec["visuals"] = visuals
     spec.setdefault("timeline", {"aspects": ["16:9"], "qualities": ["preview"]})
     spec.setdefault("captions", {"style": "default", "max_words": 6})
+    if d["wordless"]:
+        spec["captions"] = {"style": "none"}
     spec.pop("script", None)
     return shorts.create_short(data_dir, name, spec, settings, project_id)
 
@@ -687,7 +724,8 @@ def view(state: dict[str, Any]) -> dict[str, Any]:
     timelines = ((done.get("timeline") or {}).get("timelines") or {})
     return {"production": state["slug"], "name": state.get("name"), "status": state.get("status"), "stage": state.get("stage"),
             "title": (done.get("script") or {}).get("title"), "idea": d.get("idea"),
-            "direction": {k: d[k] for k in ("picks", "era", "move", "effects", "engine", "takes", "end_frames", "sfx", "cast")},
+            "direction": {k: d[k] for k in ("picks", "era", "move", "effects", "engine", "takes", "end_frames", "sfx", "cast", "wordless",
+                                            "drawings", "ambience", "title_card") if k in d},
             "shots": shots, "renders": {aspect: info.get("renders") for aspect, info in timelines.items()},
             "message": state.get("message")}
 
@@ -712,6 +750,7 @@ def script_from_shots(shots: list[dict[str, Any]], old: Optional[dict[str, Any]]
 
 STILL_FIELDS = ("visual", "framing", "cast")
 CLIP_FIELDS = ("action", "move", "effects", "animate")
+SILENT_FIELDS = ("seconds", "sounds", "motion", "quiet", "layers")
 
 
 def update_shots(data_dir: Path, slug: str, changes: Any, direction_patch: Optional[dict[str, Any]] = None) -> dict[str, Any]:
@@ -743,13 +782,16 @@ def update_shots(data_dir: Path, slug: str, changes: Any, direction_patch: Optio
         items = visuals.setdefault("items", {})
         clip_entry = done.setdefault("clips", {"complete": False, "items": {}})
         clips = clip_entry.setdefault("items", {})
-        redo_voice = False
+        silent = bool(d.get("wordless"))
+        redo_voice = silent                       # its clock is the shots' own seconds: always worked out again
         redo_all = False
         touched: list[str] = []
         if direction_patch:
             merged = normalise_director({**{k: v for k, v in d.items() if k != "shots"}, **direction_patch, "shots": shots})
             redo_all = any(merged[k] != d.get(k) for k in ("picks", "era", "effects", "engine", "end_frames", "takes"))
-            redo_voice = merged["sfx"] != d.get("sfx")
+            if merged["wordless"] != silent:
+                raise DirectorError("bad_changes", "a film is told with a narrator or without one from the start: make a new one")
+            redo_voice = redo_voice or merged["sfx"] != d.get("sfx")
             d.update({k: v for k, v in merged.items() if k != "shots"})
         by_id = {s["id"]: s for s in shots}
         for i, change in enumerate(changes):
@@ -757,7 +799,7 @@ def update_shots(data_dir: Path, slug: str, changes: Any, direction_patch: Optio
                 raise DirectorError("bad_changes", f"changes[{i}] must be an object")
             sid = change.get("id")
             if sid is None and "after" in change:
-                new = normalise_shots([{k: v for k, v in change.items() if k != "after"}], d["move"])[0]
+                new = normalise_shots([{k: v for k, v in change.items() if k != "after"}], d["move"], silent=silent)[0]
                 new["id"] = "p" + str(1 + max([int(m.group(1)) for s in shots if (m := re.fullmatch(r"p(\d+)", s["id"]))] or [0]))
                 at = 0 if change["after"] is None else next((k + 1 for k, s in enumerate(shots) if s["id"] == change["after"]), None)
                 if at is None:
@@ -785,9 +827,10 @@ def update_shots(data_dir: Path, slug: str, changes: Any, direction_patch: Optio
                 shots.remove(shot)
                 shots.insert(pos, shot)
                 redo_voice = True
-            fields = {k: v for k, v in change.items() if k in ("text", *STILL_FIELDS, *CLIP_FIELDS)}
+            fields = {k: v for k, v in change.items() if k in ("text", *STILL_FIELDS, *CLIP_FIELDS, *(SILENT_FIELDS if silent else ()))}
             if fields:
-                fresh = normalise_shots([{**shot, **fields}], d["move"])[0]
+                before = {k: v for k, v in shot.items() if k not in (("motion",) if "animate" in fields or "layers" in fields else ())}
+                fresh = normalise_shots([{**before, **fields}], d["move"], silent=silent)[0]
                 fresh["id"] = sid
                 if fresh["text"] != shot["text"]:
                     redo_voice = True
@@ -795,6 +838,9 @@ def update_shots(data_dir: Path, slug: str, changes: Any, direction_patch: Optio
                     items.pop(sid, None)
                     clips.pop(sid, None)
                 if any(fresh[k] != shot.get(k) for k in CLIP_FIELDS):
+                    clips.pop(sid, None)
+                if silent and (any(fresh.get(k) != shot.get(k) for k in ("motion", "layers")) or fresh["seconds"] > shot.get("seconds", 0)
+                               or (fresh["motion"] in ("poses", "layers") and any(fresh.get(k) != shot.get(k) for k in ("seconds", "sounds")))):
                     clips.pop(sid, None)
                 shot.clear()
                 shot.update(fresh)
@@ -890,6 +936,8 @@ class DirectorRun(shorts.ShortRun):
             if out.get("note"):
                 self.log("plan_fallback", note=out["note"])
             d["shots"] = out["shots"]
+            if d.get("wordless") and out.get("ambience"):
+                d["ambience"] = sound_kit.find(str(out["ambience"]), beds=True) or d["ambience"]
             source = out["source"]
             title = out.get("title")
             extra = {k: out[k] for k in ("description", "hashtags") if out.get(k)}
@@ -904,11 +952,25 @@ class DirectorRun(shorts.ShortRun):
             return "pause"
         return None
 
+    def stage_narration(self) -> None:
+        if not self.director.get("wordless"):
+            return super().stage_narration()
+        timed, total = wordless.times(self.director["shots"], self.director["title_card"])
+        self.state["done"]["narration"] = {"asset_id": None, "duration_s": total, "engines": [], "timing": "shots", "matched": None,
+                                           "segments": timed, "words": []}
+        for seg, when in zip(self._segments(), timed):
+            seg.update(when)
+        self.log("timing", shots=len(timed), duration_s=total)
+
     def _plan(self) -> list[dict[str, Any]]:
         """One shot per narration line, keyed by the shot's id: from the
         line's start to the next one's (the first from 0, the last to the
-        end of the voice and its tail)."""
+        end of the voice and its tail). Without a narrator, each shot's own
+        seconds."""
         segments = self._segments()
+        if self.director.get("wordless"):
+            return [{"key": s["id"], "segment": i, "index": 0, "start_s": when["start_s"], "duration_s": round(when["end_s"] - when["start_s"], 3)}
+                    for i, (s, when) in enumerate(zip(self.director["shots"], self.state["done"]["narration"]["segments"]))]
         total = self.state["done"]["narration"]["duration_s"] + shorts.TAIL_S
         out = []
         for i, seg in enumerate(segments):
@@ -921,7 +983,13 @@ class DirectorRun(shorts.ShortRun):
     def _gen_body(self, seg: dict[str, Any], shot: dict[str, Any], n: int) -> dict[str, Any]:
         d = self.director
         s = self._shot(shot["key"])
-        return {"prompt": still_prompt(s, d["picks"], d.get("era"), self.spec["visuals"].get("look") or ""),
+        kept = {}
+        if d.get("wordless") and s["cast"]:
+            # with no narrator to say who is who, the cast is drawn from its own pictures, not from its description
+            drawn = {c["name"].lower() for c in self.store.list_characters(self.project_id) if c.get("canonical_asset_id")}
+            if any(n.lower() in drawn for n in s["cast"]):
+                kept = {"consistent": True}
+        return {**kept, "prompt": still_prompt(s, d["picks"], d.get("era"), self.spec["visuals"].get("look") or ""),
                 "negative": self.spec["visuals"].get("negative") or None, "aspect": self._aspect(), "count": d.get("takes", 1),
                 "seed": _shot_seed(self.spec, s, n, "seed", 100_000), "engine": self.spec.get("engine")}
 
@@ -982,6 +1050,11 @@ class DirectorRun(shorts.ShortRun):
         d = self.director
         plan_by = {p["key"]: p for p in self.state["done"]["visuals"]["plan"]}
         stills = self.items("visuals")
+        drawn = [k for k in targets if k not in items and self._shot(k).get("motion") in ("poses", "layers")]
+        for n, key in enumerate(drawn):
+            items[key] = self._draw_layers(key, stills[key]["asset_id"], lambda f, n=n: self.tick(self.stage_fraction((n + f) / len(drawn)), "shots without a model"))
+            prod.remember_take(self.state, "clips", key, {"asset_id": items[key]})
+            self.save()
         order = [p["key"] for p in self.state["done"]["visuals"]["plan"]]
         ends = entry.setdefault("ends", {})
         pending = self.pending("clips")
@@ -1012,6 +1085,46 @@ class DirectorRun(shorts.ShortRun):
         self.wait_jobs("clips", done, "clips")
         entry["complete"] = True
 
+    def _draw_layers(self, key: str, still: str, tell: Callable[[float], None]) -> str:
+        """The clip of a shot that needs no video model (poses, layers), drawn on the processor."""
+        d, shot = self.director, self._shot(key)
+        history = ((self.state["done"].get("visuals") or {}).get("history") or {}).get(key) or []
+        last = next((t["asset_ids"] for t in reversed(history) if still in (t.get("asset_ids") or [])), [still])
+        takes = [still, *[a for a in last if a != still]]
+        try:
+            spec = wordless.layer_spec(shot, takes, self._aspect(), d["drawings"], _shot_seed(self.spec, shot, 0, "clip_seed", 0))
+            asset = layer_shots.make_asset(self.store, self.project_id, spec, f"{self.state['name']} - {key}"[:100], ["clip", "director"],
+                                           {"production": self.slug, "shot": key}, on_progress=tell)
+        except layer_shots.LayerShotError as exc:
+            raise DirectorError("layers_failed", f"shot {key}: {exc.message}") from None
+        self.log("clip", key=key, asset_id=asset["id"], motion=shot["motion"])
+        return asset["id"]
+
+    def _sound_of_the_film(self) -> dict[str, Any]:
+        """The track of a film without a narrator: sounds, ambience, music and silences."""
+        d = self.director
+        total = self.state["done"]["narration"]["duration_s"]
+        music = self.state["done"].get("music") or {}
+        cues, hush = wordless.film_cues(d["shots"], self.state["done"]["narration"]["segments"])
+        track = None
+        if music.get("asset_id"):
+            track = soundtrack.samples(self.store.data_dir / self.store.get_asset(music["asset_id"])["file_path"], sound_kit.SR)
+        mixed = sound_kit.mix(cues, total, None if d["ambience"] == "none" else d["ambience"], music=track,
+                              music_db=(self.spec.get("music") or {}).get("volume_db", soundtrack.DEFAULT_MUSIC_DB), hush=hush, seed=self.spec.get("seed", 0))
+        asset_id = new_id("a")
+        dest = self.store.path_for_asset_file(asset_id, ".wav")
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(sound_kit.wav_bytes(mixed))
+        return self.store.create_asset(
+            project_id=self.project_id, kind="audio", file_path=engine._rel(self.store, dest), mime="audio/wav", duration_s=round(total, 3),
+            source="derived", asset_id=asset_id, tags=["soundtrack", "director"],
+            name=f"Soundtrack - {self.state['done']['script'].get('title') or self.state['name']}"[:100],
+            recipe={"operation": "film_sound", "production": self.slug, "cues": len(cues), "ambience": d["ambience"],
+                    "input_asset_ids": [music["asset_id"]] if music.get("asset_id") else [], "created_at": now_iso()})
+
+    def animatic_sound(self) -> Optional[str]:
+        return self._sound_of_the_film()["id"] if self.director.get("wordless") else super().animatic_sound()
+
     def _sfx_voice(self, voice_path: Path) -> Optional[Path]:
         """The narration with a soft whoosh on every cut (synthesised, no
         samples); None when there is nothing to add."""
@@ -1037,6 +1150,11 @@ class DirectorRun(shorts.ShortRun):
         return out
 
     def stage_mix(self) -> None:
+        if self.director.get("wordless"):
+            asset = self._sound_of_the_film()
+            self.state["done"]["mix"] = {"asset_id": asset["id"], "duration_s": asset["duration_s"]}
+            self.log("mix", asset_id=asset["id"], sounds=asset["recipe"]["cues"], ambience=asset["recipe"]["ambience"])
+            return None
         if not self.director.get("sfx"):
             return super().stage_mix()
         narration = self.state["done"]["narration"]
@@ -1067,7 +1185,37 @@ class DirectorRun(shorts.ShortRun):
         self.state["done"]["mix"] = {"asset_id": asset["id"], "duration_s": asset.get("duration_s"), "sfx": bool(with_sfx)}
         self.log("mix", asset_id=asset["id"], music=music.get("asset_id"), sfx=bool(with_sfx))
 
+    def _finishing(self) -> dict[str, Any]:
+        out = super()._finishing()
+        if self.director.get("wordless") and self.director["drawings"] < 24:
+            out.setdefault("drawings", self.director["drawings"])
+        return out
+
+    def timeline_fps(self) -> int:
+        return 24 if self.director.get("wordless") else super().timeline_fps()
+
+    def _wordless_tracks(self, aspect: str, use_clips: bool) -> list[dict[str, Any]]:
+        """The shots for exactly their seconds, from the first frame of each clip, and the title card."""
+        d = self.director
+        plan = self.state["done"]["visuals"]["plan"]
+        tracks = super().build_tracks(aspect, use_clips, sum(p["duration_s"] for p in plan))
+        for i, (clip, p) in enumerate(zip(tracks[0]["clips"], plan)):
+            clip["trim_start_s"] = 0.0
+            if clip["kind"] == "image":
+                clip["ken_burns"] = wordless.ken_burns(self._shot(p["key"]).get("move") or "static", i)
+        if d["title_card"] != "none":
+            card = {"kind": "graphic", "duration_s": wordless.TITLE_S, "graphic": {
+                "grammar": "title_card", "mode": "clip", "duration": wordless.TITLE_S, "look": wordless.TITLE_LOOK,
+                "data": {"title": (self.state["done"].get("script") or {}).get("title") or self.state["name"]}}}
+            tracks[0]["clips"].insert(0 if d["title_card"] == "start" else len(tracks[0]["clips"]), card)
+        try:
+            return timeline_mod.normalise_tracks(tracks, self.store.get_asset)
+        except timeline_mod.TimelineError as exc:
+            raise DirectorError("bad_timeline", str(exc)) from None
+
     def build_tracks(self, aspect: str, use_clips: bool = True, audio_duration: Optional[float] = None) -> list[dict[str, Any]]:
+        if self.director.get("wordless"):
+            return self._wordless_tracks(aspect, use_clips)
         tracks = super().build_tracks(aspect, use_clips, audio_duration)
         if self.director.get("end_frames") and use_clips:
             # a clip that ends on the next still is cut from its first frame,

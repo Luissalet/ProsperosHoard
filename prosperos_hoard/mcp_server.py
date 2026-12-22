@@ -1551,6 +1551,42 @@ def studio_short_create(topic: Optional[str] = None, script: Optional[Any] = Non
                        "count": count, "project": project})
 
 
+@tool(ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False))
+def studio_sound_effect(sound: str = "", project: Optional[str] = None, seconds: Optional[float] = None, place: Optional[str] = None,
+                        seed: int = 0, lang: str = "es") -> dict[str, Any]:
+    """A sound effect or an ambience made on this computer, without a model, as an audio of the project / efecto de sonido.
+
+    With no `sound`: every one there is (effects, ambiences and places). `sound` is an id ("glass_break", "thud", "rain") or what it
+    is in words ("un golpe en el techo", "footsteps in the snow"). place: "here", "above", "below", "behind" (through the wall) or
+    "far". seconds is the length (ambiences, creaks, cloth, water); seed gives another take. Returns the audio asset: put it on a
+    montage with timeline_edit, or write the same ids in the `sounds` of a film without a narrator (studio_director).
+
+    Keywords: sound effect, foley, ambience, room tone, footsteps, knock, glass break, rain, efecto de sonido, ruido, golpe, pasos,
+    cristal roto, lluvia, ambiente, gota, portazo
+    """
+    return _call("POST", "/api/agent/studio_sound_effect",
+                 json={"project": project, "sound": sound, "seconds": seconds, "place": place, "seed": seed, "lang": lang})
+
+
+@tool(ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False))
+def studio_layer_shot(project: str, shot: dict[str, Any], name: str = "", wait_s: float = 0) -> dict[str, Any]:
+    """A shot animated from still pictures with exact timing, drawn without a video model / plano animado por capas.
+
+    For what a video model does badly: three knocks on the frame where they sound, a lamp that swings, a thing that jumps, a
+    camera over a big picture, an iris, stop motion. shot: {"width": 1920, "height": 1080, "fps": 24, "hold": 2 (frames each
+    drawing is held; 1 is smooth), "duration": 2.5, "layers": [...], "camera": [{t, x, y, zoom, rot}], "shake": [{at, px}],
+    "dust": [{at, x, y, w, count, color, floor}], "light": [{t, gain}], "iris": [{t, x, y, r, feather}], "flicker": 0.02}.
+    A layer: {"image": asset_id, "minus": asset_id (the same picture without the thing: only the thing is cut out), "box": [x0, y0,
+    x1, y1], "x", "y", "scale", "opacity", "depth" (1 moves with the camera), "keys": [{t, x, y, rot, scale, opacity, ease}],
+    "pivot": [x, y], "swing": {hits: [0.4], deg, period, decay}, "frames": [{t, image}] (the picture changes at t)}. Pixels are the
+    film's. Every picture fills the frame first. Returns the job; the result is a video of the project.
+
+    Keywords: layer animation, stop motion, cutout, parallax, camera shake, swing, replacement animation, animar imagen sin modelo,
+    animacion por capas, stop-motion, temblor de camara, recorte
+    """
+    return _call("POST", "/api/agent/studio_layer_shot", json={"project": project, "shot": shot, "name": name, "wait_s": wait_s}, timeout=wait_s + 60)
+
+
 @tool(ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False))
 def studio_director_catalog(production: Optional[str] = None, lang: str = "es") -> dict[str, Any]:
     """What the Director picks from, or one director film shot by shot / catálogo del director.
@@ -1575,7 +1611,7 @@ def studio_director(action: str = "plan", idea: str = "", production: Optional[s
                     changes: Optional[list[dict[str, Any]]] = None, options: Optional[dict[str, Any]] = None,
                     settings: Optional[dict[str, Any]] = None, project: Optional[str] = None, language: str = "es",
                     duration_s: float = 30, shots_wanted: int = 0, run: bool = True) -> dict[str, Any]:
-    """Director: an idea becomes a narrated short film, shot by shot, all local / dirigir una película corta.
+    """Director: an idea becomes a short film, narrated or with no words at all, shot by shot, all local / dirigir una película corta.
 
     action="plan": the shot list for `idea` (the family's language model writes it; nothing is made yet):
     each shot has `text` (the narrator's line), `visual` (English first frame), `action` (what moves),
@@ -1592,13 +1628,20 @@ def studio_director(action: str = "plan", idea: str = "", production: Optional[s
     (@Nombre references from the project's cast)}.
     options: the narrated short's (voice, music {"mode": "compose", "tags": ...}, captions,
     timeline {"aspects": ["16:9"], "qualities": ["preview"]}); language and duration_s are top-level.
-    action="edit" (production): changes [{id, text|visual|action|framing|move|effects|cast|animate},
+    A film with no narrator ("sin voz", "mudo", "que se entienda sin palabras"): director {"wordless": true, "drawings":
+    24|12|8 (12 and 8 look like stop motion), "ambience": "room"|"night"|"rain"..., "title_card": "end"|"start"|"none"}. Each shot
+    then has `seconds`, `sounds` [{sound, at, place, db, pan}] (ids: studio_sound_effect), `quiet` (silence there), and `motion`:
+    "video" (the video model), "still", "poses" (its takes change on every blow, the camera shakes; no GPU) or "layers"
+    (with `layers`, as in studio_layer_shot; image "still" is the shot's own picture). Its `text` only says what happens.
+    For the same characters and place in every shot, give them a reference picture in the cast and name them in `cast`.
+    action="edit" (production): changes [{id, text|visual|action|framing|move|effects|cast|animate|seconds|sounds|motion|quiet|layers},
     {id, redo: "image"|"clip"}, {id, take: asset_id}, {id, delete: true}, {after: id|null, text, ...},
     {id, move_to: n}]; `director` here patches the shared direction. Only what changed is remade; run=true
     queues it. action="run" resumes a film. Read it with studio_director_catalog(production=...).
 
     Keywords: director, story to video, idea to film, short film, shot list, storyboard, camera moves,
-    director de video, historia a video, cortometraje, planos, guion, narrador, subtitulos
+    director de video, historia a video, cortometraje, planos, guion, narrador, subtitulos, corto sin voz, pelicula muda, stop motion,
+    silent film, wordless short
     """
     return _call("POST", "/api/agent/studio_director",
                  json={"action": action, "idea": idea, "production": production, "name": name, "director": director or {},

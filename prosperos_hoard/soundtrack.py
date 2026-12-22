@@ -15,6 +15,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Optional
 
+import numpy as np
+
 from . import procutil
 from .backend import ffmpeg_path
 
@@ -64,6 +66,17 @@ def build_mix_cmd(ffmpeg: str, voice: Path, music: Optional[Path], out_path: Pat
     cmd += ["-filter_complex", build_mix_filter(duration_s, bool(music), music_db, duck), "-map", "[out]",
             "-ar", str(SAMPLE_RATE), "-c:a", "aac", "-b:a", "192k", str(out_path)]
     return cmd
+
+
+def samples(path: Path, rate: int = 48000) -> "np.ndarray":
+    """An audio file as (n, 2) floats."""
+    ffmpeg = ffmpeg_path()
+    if not ffmpeg:
+        raise MixError("ffmpeg not found")
+    proc = procutil.run([ffmpeg, "-nostdin", "-loglevel", "error", "-i", str(path), "-f", "f32le", "-ac", "2", "-ar", str(rate), "pipe:1"], timeout=600)
+    if proc.returncode != 0:
+        raise MixError(f"the music could not be read: {(proc.stderr or b'').decode('utf-8', 'replace')[:400]}")
+    return np.frombuffer(proc.stdout, dtype="<f4").reshape(-1, 2).astype(np.float64)
 
 
 def mix(voice: Path, music: Optional[Path], out_path: Path, duration_s: float, music_db: float = DEFAULT_MUSIC_DB,

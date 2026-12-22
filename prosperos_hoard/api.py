@@ -795,6 +795,22 @@ class DirectorBody(BaseModel):
     lang: str = "es"
 
 
+class SoundEffectBody(BaseModel):
+    project: str | None = None
+    sound: str = ""                             # an id of the kit, or what it is in words; empty lists them
+    seconds: float | None = Field(default=None, gt=0, le=120)
+    place: str | None = None                    # here | above | below | behind | far
+    seed: int = Field(default=0, ge=0)
+    lang: str = "es"
+
+
+class LayerShotBody(BaseModel):
+    project: str
+    shot: dict[str, Any]
+    name: str = ""
+    wait_s: float = Field(default=0, ge=0, le=600)
+
+
 class StockSearchBody(BaseModel):
     query: str
     kind: str = "video"
@@ -2173,6 +2189,30 @@ def _install_voice_routes(app, store, backend, queue, agent, wait, job_result):
     return _tts_engines, _stt_engines
 
 
+def _sound_wav(sound: str, place: Optional[str], seconds: Optional[float], seed: int) -> tuple[bytes, str, str]:
+    """A sound of the kit, by id or by what it is in words, as a file."""
+    from . import sound_kit
+    try:
+        sid = sound if sound in sound_kit.KIT else sound_kit.find(sound) or sound_kit.find(sound, beds=True)
+        if sid is None:
+            raise sound_kit.SoundKitError("unknown_sound", f"no sound for '{sound}'; there are {', '.join(sound_kit.KIT)}")
+        where = place or sound_kit.place_in(sound)
+        return sound_kit.wav_bytes(sound_kit.render(sid, seconds, seed, where) * .9), sid, where
+    except sound_kit.SoundKitError as exc:
+        raise engine.EngineError(exc.code, exc.message) from None
+
+
+def _layer_shot_job(store: Store, job: dict[str, Any], progress: Any) -> dict[str, Any]:
+    """The `layer_shot` job: a shot drawn from pictures of the library, on the processor."""
+    from . import layer_shots
+    try:
+        asset = layer_shots.make_asset(store, job["project_id"], job["params"]["shot"], (job["params"].get("name") or "Layer shot")[:100], ["clip", "layers"],
+                                       on_progress=lambda f: progress(f, "drawing the shot"))
+    except layer_shots.LayerShotError as exc:
+        raise engine.EngineError(exc.code, exc.message) from None
+    return {"asset_id": asset["id"], "asset_ids": [asset["id"]], "duration_s": asset["duration_s"]}
+
+
 def create_app(data_dir: Path, static_dir: Optional[Path] = None, port: int = 8815, demo: bool = False,
                *, resume_pending: bool = True, start_workers: bool = True, url_prefix: str = '',
                voice_provider=None, voice_only: bool = False, external_voice_jobs: bool = False) -> FastAPI:
@@ -2262,6 +2302,7 @@ def create_app(data_dir: Path, static_dir: Optional[Path] = None, port: int = 88
         queue.register("retake", lambda job, p: engine.retake_job(store, backend, job, p))
         queue.register("clip_edit", lambda job, p: engine.clip_edit_job(store, backend, job, p))
         queue.register("graphic_render", lambda job, p: graphic_shots.render_job(store, job, p))
+        queue.register("layer_shot", lambda job, p: _layer_shot_job(store, job, p))
         queue.register("manim_render", lambda job, p: manim_mod.render_job(store, job, p, chat=_manim_chat()))
         queue.register("install_manim_engine", lambda job, p: manim_mod.install_job(store, job, p))
         queue.register("promo_render", lambda job, p: promo_mod.render_job(store, job, p, chat=_manim_chat()))
@@ -7115,6 +7156,62 @@ def create_app(data_dir: Path, static_dir: Optional[Path] = None, port: int = 88
         if body.action not in ("catalog", "get"):
             raise engine.EngineError("bad_action", "studio_director_catalog reads: action catalog or get")
         return agent("studio_director_catalog", body.production or "catalog", lambda: op_director(body))
+
+    # ------------------------------------------------------ sound effects and layer shots (no model)
+    def op_sound_effect(body: SoundEffectBody) -> dict[str, Any]:
+        from . import sound_kit
+        from .util import now_iso
+        lang = body.lang if body.lang in ("es", "en") else "es"
+        if not body.sound:
+            return sound_kit.catalog(lang)
+        if not body.project:
+            raise engine.EngineError("project_required", "say which project the sound goes to")
+        store.get_project(body.project)
+        data, sid, place = _sound_wav(body.sound, body.place, body.seconds, body.seed)
+        asset_id = new_id("a")
+        dest = store.path_for_asset_file(asset_id, ".wav")
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(data)
+        sound = sound_kit.KIT[sid]
+        return store.create_asset(
+            project_id=body.project, kind="audio", file_path=engine._rel(store, dest), mime="audio/wav",
+            duration_s=round((len(data) - 44) / 2 / sound_kit.SR, 3), source="generated", asset_id=asset_id, name=getattr(sound, lang), tags=["sound effect"],
+            recipe={"operation": "sound_effect", "sound": sid, "place": place, "seconds": body.seconds, "seed": body.seed, "created_at": now_iso()})
+
+    @app.get("/api/sound-kit")
+    def sound_kit_catalog(lang: str = "es"):
+        return op_sound_effect(SoundEffectBody(lang=lang))
+
+    @app.get("/api/sound-kit/{sound}")
+    def sound_kit_preview(sound: str, place: Optional[str] = None, seconds: Optional[float] = None, seed: int = 0):
+        data, _, _ = _sound_wav(sound, place, min(30.0, seconds) if seconds else None, max(0, seed))
+        return Response(data, media_type="audio/wav", headers={"Cache-Control": "max-age=3600"})
+
+    @app.post("/api/agent/studio_sound_effect")
+    def agent_sound_effect(body: SoundEffectBody):
+        return agent("studio_sound_effect", body.sound or "list", lambda: op_sound_effect(body))
+
+    def op_layer_shot(body: LayerShotBody) -> dict[str, Any]:
+        from . import layer_shots
+        store.get_project(body.project)
+        try:
+            shot = layer_shots.clean(body.shot)
+        except layer_shots.LayerShotError as exc:
+            raise engine.EngineError(exc.code, exc.message) from None
+        for asset_id in layer_shots.pictures(shot):
+            store.get_asset(asset_id)
+        job = queue.enqueue("layer_shot", "cpu", {"shot": body.shot, "name": body.name}, project_id=body.project)
+        if body.wait_s:
+            job = queue.wait_for(job["id"], body.wait_s)
+        return {"job": engine.job_view(job)}
+
+    @app.post("/api/layer-shots")
+    def layer_shot(body: LayerShotBody):
+        return op_layer_shot(body)
+
+    @app.post("/api/agent/studio_layer_shot")
+    def agent_layer_shot(body: LayerShotBody):
+        return agent("studio_layer_shot", body.name or body.project, lambda: op_layer_shot(body))
 
     def op_short_create(body: ShortCreateBody) -> dict[str, Any]:
         spec = dict(body.options or {})

@@ -47,6 +47,7 @@ XFADE_NATIVE = frozenset({"fade", "fadeblack", "fadewhite", "dissolve", "wipelef
 #   {"color_grade": "teal_orange"|"sodium_night"|"bleach_bypass",
 #    "grain": 0.0-1.0, "vignette": bool, "letterbox": bool,
 #    "glitch_on_downbeats": bool, "lyric_style": "default"|"horror"|"bold",
+#    "drawings": 4-24 (different pictures a second: 12 or 8 look shot by hand),
 #    "beat_fx": {"source": "kick"|"beats"|"downbeats", "zoom"/"flash"/"shake": 0-1}}
 #
 # Colour grades are single-pass `eq`/`colorbalance`/`curves` approximations,
@@ -66,7 +67,7 @@ COLOR_GRADE_PRESETS = {
                     "colorbalance=rs=0.1:bs=-0.22:rm=0.18:gm=0.03:bm=-0.22:rh=0.1:bh=-0.12,format=yuv420p",
     "bleach_bypass": "format=rgb24,curves=preset=strong_contrast,format=yuv420p,eq=saturation=0.35:contrast=1.18",
 }
-FINISHING_KEYS = {"color_grade", "grain", "vignette", "letterbox", "glitch_on_downbeats", "lyric_style", "beat_fx", "framing"}
+FINISHING_KEYS = {"color_grade", "grain", "vignette", "letterbox", "glitch_on_downbeats", "lyric_style", "beat_fx", "framing", "drawings"}
 # Beat effects ("beat_fx"): a punch-in zoom, a brightness flash and a camera
 # shake that fire on the song's hits ({"source": "kick"|"beats"|"downbeats",
 # "zoom"|"flash"|"shake": 0-1}). They are applied per clip, with only that
@@ -113,6 +114,11 @@ def validate_finishing(finishing: Optional[dict[str, Any]]) -> dict[str, Any]:
         out["letterbox"] = True
     if finishing.get("glitch_on_downbeats"):
         out["glitch_on_downbeats"] = True
+    drawings = finishing.get("drawings")
+    if drawings:
+        if isinstance(drawings, bool) or not isinstance(drawings, (int, float)) or not 4 <= drawings <= 24:
+            raise RenderError("drawings is how many pictures a second, from 4 to 24")
+        out["drawings"] = int(drawings)
     fx = finishing.get("beat_fx")
     if fx:
         if not isinstance(fx, dict):
@@ -203,12 +209,15 @@ def _escape_enable_arg(value: str) -> str:
 
 
 def build_finishing_vf(finishing: Optional[dict[str, Any]], width: int, height: int,
-                        glitch_points: Optional[list[tuple[float, float]]] = None) -> str:
+                        glitch_points: Optional[list[tuple[float, float]]] = None, fps: float = 0) -> str:
     """Builds the finishing portion of a `-vf` chain (no leading/trailing
     comma), applied to the whole joined cut before the lyric captions are
     burned on top. Pure and snapshot-testable: no I/O."""
     finishing = finishing or {}
     parts: list[str] = []
+    drawings = finishing.get("drawings")
+    if drawings:                                  # each picture is held, and the grain with it
+        parts.append(f"fps={drawings}")
     grade = finishing.get("color_grade")
     if grade:
         parts.append(COLOR_GRADE_PRESETS[grade])
@@ -233,6 +242,8 @@ def build_finishing_vf(finishing: Optional[dict[str, Any]], width: int, height: 
             # the gbrp round trip blacks out the right edge on ffmpeg 8 (see
             # COLOR_GRADE_PRESETS) on every frame, glitch window or not.
             parts.append(f"chromashift=crh=4:cbv=-4:enable='{enable}'")
+    if drawings and fps:
+        parts.append(f"fps={fps:g}")
     return ",".join(parts)
 
 
@@ -1259,7 +1270,7 @@ def render_timeline(
         for k, (i, _rel, dur, head, _tail) in enumerate(picked):
             if transitions[i].get("type") == "flash_white" and head < half_frame:
                 glitch_points.append((start_frames[k] / fps, dur))
-        finishing_vf = build_finishing_vf(finishing, width, height, glitch_points)
+        finishing_vf = build_finishing_vf(finishing, width, height, glitch_points, fps)
 
         def ffmpeg_progress(frac: float) -> None:
             report(0.65 + 0.35 * frac, "encoding with audio and lyrics")

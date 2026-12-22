@@ -783,6 +783,13 @@ class ShortRun(prod.Run):
         gen.sort(key=lambda k: -plan.get(k, {}).get("duration_s", 0))
         return gen[:n]
 
+    def animatic_sound(self) -> Optional[str]:
+        """What is heard under the animatic: the voice."""
+        return self.state["done"]["narration"]["asset_id"]
+
+    def timeline_fps(self) -> int:
+        return 30
+
     def stage_animatic(self) -> Optional[str]:
         settings = self.state.get("settings") or {}
         targets = self._clip_targets()
@@ -793,7 +800,7 @@ class ShortRun(prod.Run):
         tracks = self.build_tracks(aspect, use_clips=False, audio_duration=self.state["done"]["narration"]["duration_s"] + TAIL_S)
         from . import animatic as animatic_mod
 
-        cut = {"tracks": tracks, "fps": 30, "song_asset_id": self.state["done"]["narration"]["asset_id"]}
+        cut = {"tracks": tracks, "fps": self.timeline_fps(), "song_asset_id": self.animatic_sound()}
         asset = animatic_mod.render(self.store, {**self.state, "spec": {"timeline": {"finishing": self._finishing()}}}, cut,
                                     aspect, lambda frac, msg=None: self.tick(self.stage_fraction(frac), msg or "animatic"),
                                     getattr(self.progress, "cancelled", None))
@@ -930,7 +937,7 @@ class ShortRun(prod.Run):
             info = timelines.get(aspect)
             if info is None:
                 width, height = timeline_mod.ASPECTS[aspect]
-                built = self.store.create_timeline(self.project_id, name=f"Short - {title}"[:100], aspect=aspect, fps=30,
+                built = self.store.create_timeline(self.project_id, name=f"Short - {title}"[:100], aspect=aspect, fps=self.timeline_fps(),
                                                    width=width, height=height, audio_asset_id=mix["asset_id"],
                                                    tracks=self.build_tracks(aspect, audio_duration=mix.get("duration_s")),
                                                    finishing=video_mod.validate_finishing(self._finishing()))
@@ -999,7 +1006,7 @@ def write_report(store: Any, state: dict[str, Any]) -> Path:
              f"- Topic: {spec.get('topic') or '(script given)'}", f"- Language: {spec.get('language')}; script: {script.get('source', '-')}",
              ""]
     narration = done.get("narration") or {}
-    if narration:
+    if narration.get("asset_id"):
         lines += ["## Narration", "", f"- `{narration.get('asset_id')}` - {narration.get('duration_s')} s, "
                   f"voice engine(s) {', '.join(narration.get('engines') or [])}, word timing {narration.get('timing')}"
                   + (f" ({int(100 * narration['matched'])}% of the words heard)" if narration.get("matched") is not None else ""), ""]
@@ -1022,7 +1029,8 @@ def write_report(store: Any, state: dict[str, Any]) -> Path:
     music = done.get("music") or {}
     mix = done.get("mix") or {}
     lines += ["## Sound", "", f"- Music: {music.get('asset_id') or 'none'} ({music.get('mode') or 'none'})",
-              f"- Mix: `{mix.get('asset_id')}` (voice + ducked music, {soundtrack.TARGET_LUFS} LUFS)", ""]
+              f"- Mix: `{mix.get('asset_id')}` "
+              + (f"(voice + ducked music, {soundtrack.TARGET_LUFS} LUFS)" if narration.get("asset_id") else "(sounds, ambience and music; no voice)"), ""]
     timeline = done.get("timeline") or {}
     if timeline.get("timelines"):
         lines += ["## Renders", ""]
