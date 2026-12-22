@@ -1624,7 +1624,8 @@ def studio_director(action: str = "plan", idea: str = "", production: Optional[s
     director: {"picks": {"genre": "noir", "lens": "anamorphic", "light": "neon", "film": "500t",
     "look": "dream", "grade": "teal"}, "era": 1980, "move": "push-in" (default camera move),
     "effects": ["fog-roll"] (on every shot), "engine": "auto"|"ltx23"|"wan14b"|"wan", "takes": 1-4,
-    "end_frames": true (each clip ends on the next shot's still), "sfx": true, "cast": ["Nombre"]
+    "end_frames": true (each clip ends on the next shot's still), "sharp": true (Wan 14B clips in 720p, about three times slower),
+    "sfx": true, "cast": ["Nombre"]
     (@Nombre references from the project's cast)}.
     options: the narrated short's (voice, music {"mode": "compose", "tags": ...}, captions,
     timeline {"aspects": ["16:9"], "qualities": ["preview"]}); language and duration_s are top-level.

@@ -17,6 +17,7 @@ these differences:
 - every still is generated (the project's image engine, Qwen-Image when it is
   installed), `takes` per shot in one batch, and every shot is animated with
   the chosen video engine (LTX 2.3, Wan 2.2 14B or 5B, or the best installed);
+- `sharp` asks the big video model for 720p clips instead of 480p;
 - `end_frames` makes each clip end on the next shot's still (first/last frame
   model), so the cut becomes a continuous move;
 - `sfx` lays a synthesised whoosh on every cut under the voice;
@@ -660,7 +661,7 @@ def normalise_director(d: Any) -> dict[str, Any]:
     cast = [_clean(n, 60).lstrip("@") for n in d.get("cast") or [] if _clean(n, 60)][:8]
     silent = bool(d.get("wordless", False))
     out = {"picks": picks, "era": era, "move": move, "effects": list(dict.fromkeys(effects)), "engine": engine_id,
-           "takes": takes, "end_frames": bool(d.get("end_frames", False)), "sfx": bool(d.get("sfx", True)), "cast": cast,
+           "takes": takes, "end_frames": bool(d.get("end_frames", False)), "sharp": bool(d.get("sharp", False)), "sfx": bool(d.get("sfx", True)), "cast": cast,
            "idea": _clean(d.get("idea"), 1200), "wordless": silent}
     if silent:
         out.update(wordless.film_fields(d, lambda m: DirectorError("bad_director", m)))
@@ -732,7 +733,7 @@ def view(state: dict[str, Any]) -> dict[str, Any]:
     timelines = ((done.get("timeline") or {}).get("timelines") or {})
     return {"production": state["slug"], "name": state.get("name"), "status": state.get("status"), "stage": state.get("stage"),
             "title": (done.get("script") or {}).get("title"), "idea": d.get("idea"),
-            "direction": {k: d[k] for k in ("picks", "era", "move", "effects", "engine", "takes", "end_frames", "sfx", "cast", "wordless",
+            "direction": {k: d[k] for k in ("picks", "era", "move", "effects", "engine", "takes", "end_frames", "sharp", "sfx", "cast", "wordless",
                                             "drawings", "ambience", "title_card", "people") if k in d},
             "shots": shots, "renders": {aspect: info.get("renders") for aspect, info in timelines.items()},
             "message": state.get("message")}
@@ -797,7 +798,7 @@ def update_shots(data_dir: Path, slug: str, changes: Any, direction_patch: Optio
         touched: list[str] = []
         if direction_patch:
             merged = normalise_director({**{k: v for k, v in d.items() if k != "shots"}, **direction_patch, "shots": shots})
-            redo_all = any(merged[k] != d.get(k) for k in ("picks", "era", "effects", "engine", "end_frames", "takes"))
+            redo_all = any(merged[k] != d.get(k, False if k == "sharp" else None) for k in ("picks", "era", "effects", "engine", "end_frames", "sharp", "takes"))
             if merged["wordless"] != silent:
                 raise DirectorError("bad_changes", "a film is told with a narrator or without one from the start: make a new one")
             redo_voice = redo_voice or merged["sfx"] != d.get("sfx")
@@ -977,6 +978,11 @@ class DirectorRun(shorts.ShortRun):
             seg.update(when)
         self.log("timing", shots=len(timed), duration_s=total)
 
+    def sharp_size(self, still_id: str) -> dict[str, int]:
+        """The big video model at 720p, in the still's orientation."""
+        w, h = {832: (1280, 720), 480: (720, 1280)}.get(self.s2v_size(still_id)["width"], (960, 960))
+        return {"width": w, "height": h}
+
     def _plan(self) -> list[dict[str, Any]]:
         """One shot per narration line, keyed by the shot's id: from the
         line's start to the next one's (the first from 0, the last to the
@@ -1150,6 +1156,8 @@ class DirectorRun(shorts.ShortRun):
                 end = (stills.get(order[pos + 1]) or {}).get("asset_id")
             body = video_body(d.get("engine", "auto"), stills[key]["asset_id"], clip_prompt(shot, d["picks"], d.get("era")),
                               plan_by[key]["duration_s"] + 0.4, _shot_seed(self.spec, shot, pos, "clip_seed", 200_000), end)
+            if d.get("sharp") and body["template"] in ("auto_clip", "wan22_i2v_14b"):
+                body.update(self.sharp_size(stills[key]["asset_id"]))
             if end and body.get("end_asset_id"):
                 ends[key] = end
             else:

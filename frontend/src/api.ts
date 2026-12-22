@@ -1180,7 +1180,7 @@ export interface DirectorShot {
 }
 export interface DirectorDirection {
   picks: Record<string, string>; era: number | null; move: string; effects: string[]; engine: string; takes: number;
-  end_frames: boolean; sfx: boolean; cast: string[]; wordless?: boolean; drawings?: number; ambience?: string; title_card?: string; people?: FilmPerson[];
+  end_frames: boolean; sharp?: boolean; sfx: boolean; cast: string[]; wordless?: boolean; drawings?: number; ambience?: string; title_card?: string; people?: FilmPerson[];
 }
 export interface DirectorFilm {
   production: string; name: string; status: string; stage?: string | null; title?: string | null; idea?: string;

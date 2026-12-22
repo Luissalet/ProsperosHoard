@@ -230,3 +230,20 @@ def test_a_film_title_is_small_and_on_one_line():
         rows = np.flatnonzero((frame > 90).any(axis=1))
         return rows.max() - rows.min()
     assert ink({"size": .07}) < 45 < 100 < ink({})
+
+
+def test_clips_in_720p_follow_the_still(client, fake_comfy):
+    c, app, _ = client
+    for sharp, aspect, size in ((True, "16:9", (1280, 720)), (True, "9:16", (720, 1280)), (False, "16:9", (None, None))):
+        r = c.post("/api/agent/studio_director", json={"action": "create", "name": f"{sharp} {aspect}", "settings": {"animatic": False},
+                                                       "shots": [{"text": "Mira.", "visual": "a puppet", "action": "he looks", "seconds": 1, "motion": "video"}],
+                                                       "director": {"wordless": True, "sharp": sharp, "title_card": "none", "engine": "wan14b"},
+                                                       "options": {"timeline": {"aspects": [aspect], "qualities": ["preview"]}}}).json()
+        wait_job(c, r["job"]["id"])                     # the test engine lacks the big model: what matters is what it was asked for
+        slug = r["production"]["slug"]
+        project = _state(app.state.store, slug)["project_id"]
+        jobs = [j["params"] for j in app.state.store.list_jobs(project_id=project, limit=50)["items"]]
+        asked = [p for p in jobs if p.get("template") == "wan22_i2v_14b"]
+        assert asked and all((p.get("width"), p.get("height")) == size for p in asked), asked
+        film = c.post("/api/agent/studio_director", json={"action": "get", "production": slug}).json()["director"]
+        assert film["direction"]["sharp"] is sharp

@@ -2512,6 +2512,8 @@ def create_app(data_dir: Path, static_dir: Optional[Path] = None, port: int = 88
                         params["length"] = int(round(float(params.pop("seconds")) * 24)) + 1
                 body = body.model_copy(update={"driving_asset_id": None, "driving_start_s": None,
                                                "template_params": params or None})
+                if body.template == "wan22_ti2v" and body.width and body.height:      # it works in steps of 32
+                    body = body.model_copy(update={"width": body.width // 32 * 32, "height": body.height // 32 * 32})
         if body.template == "auto_sing":
             # lip sync: InfiniteTalk for long lines when installed, else S2V
             body = body.model_copy(update={"template": engine.sing_template(object_info or {}, float(body.audio_seconds or 0),

@@ -88,3 +88,7 @@ def test_auto_clip_preserves_duration_when_resolving_the_installed_model(client,
     assert result.status_code == 200, result.text
     job = app.state.store.get_job(result.json()["job"]["id"])
     assert job["params"][expected[0]] == expected[1]
+    sized = c.post(f"/api/projects/{project['id']}/generate", json={"prompt": "full turn", "template": "auto_clip", "reference_asset_id": asset["id"], "template_params": {"seconds": 3},
+                                                                    "width": 1280, "height": 720})
+    params = app.state.store.get_job(sized.json()["job"]["id"])["params"]
+    assert (params["width"], params["height"]) == (1280, 720 if template == "wan22_i2v_14b" else 704)
