@@ -22,10 +22,11 @@ function FamilyLink({ item, children, className = "btn btn-ghost btn-sm" }) {
   const open = async () => {
     setBusy(true);
     try {
-      const r = await fetch("/api/family/open", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ uri: item.uri, locator: item.locator || null, start: true }) });
+      const r = await fetch("/api/family/open", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ uri: item.uri, locator: item.locator || null, start: true, mode: window.hoardGestures?.openMode?.() }) });
       const found = await r.json();
       if (!found.ok && found.url) window.open(found.url, "_blank", "noopener");
       else if (!found.ok) throw new Error(t("sh_no_open"));
+      else if (!found.opened && found.url) window.hoardGestures?.arrive?.(found);      // A phone, or a computer that is not the Hub's, has no window to bring: the page goes there itself (hoardGestures.arrive).
     } catch (e) { fail(e); } finally { setBusy(false); }
   };
   return <button type="button" className={className} disabled={busy} onClick={open} title={item.uri}>{busy ? <Spinner /> : <Icon name="external" size={13} />}{children}</button>;
