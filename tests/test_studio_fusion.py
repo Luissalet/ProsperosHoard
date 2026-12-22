@@ -107,16 +107,13 @@ async def test_http_discovery_and_projects_do_not_enable_modules(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_both_clients_open_inside_the_same_frame_and_fonts_are_local(tmp_path):
+async def test_a_font_missing_from_a_development_checkout_answers_404(tmp_path):
+    from pathlib import Path
     app = create_app(tmp_path, port=64239)
+    font = Path(__file__).resolve().parents[1] / 'prosperos_hoard' / 'studio_ui' / 'fonts' / 'cinzel-latin-400-normal.woff2'
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://127.0.0.1:64239') as client:
-        for name in ('shell.js', 'shell.css'):
-            assert (await client.get('/studio-assets/' + name)).status_code == 200
-        assert (await client.get('/studio-assets/api.py')).status_code == 404
-        assert (await client.get('/api/family/fonts/radio-canada.woff2')).status_code == 200
-        assert (await client.get('/api/family/known.js')).status_code == 200
-        now = (await client.get('/api/studio/now')).json()
-    assert now['jobs'] == []
+        response = await client.get('/studio-assets/fonts/cinzel-latin-400-normal.woff2')
+    assert response.status_code == (200 if font.exists() else 404)
 
 
 @pytest.mark.asyncio

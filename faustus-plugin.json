@@ -19,7 +19,10 @@
         "route": "/generation/",
         "asset_base": "/generation/",
         "html_inserts": {
-          "head_start": {"bytes": 360, "sha256": "48db06358610bd73938c6e15a13c10a3d722ebf67039fe77f699464936b8cfee"}
+          "head_start": {
+            "bytes": 129,
+            "sha256": "936466cb219bdc18bc27bff1d9eced683df71598bf67816d5db5be7e93d0812d"
+          }
         }
       },
       {
@@ -28,8 +31,18 @@
         "route": "/editing/",
         "asset_base": "/editing/",
         "html_inserts": {
-          "head_start": {"bytes": 357, "sha256": "a9aa6d90cfe172fa25b6fcfe6485368b9fb86596dc5c14a4d9d795fa95e362a8"},
-          "body_end": {"bytes": 70, "sha256": "bd05f8d38ba436e39de92842fc117de4574df631848790d00925dbf2c9bfbabf"}
+          "head_start": {
+            "bytes": 126,
+            "sha256": "be90910b538928888e8f24d6485ac891d73fb85fd0ea534240fce59288cbdbff"
+          },
+          "body_start": {
+            "bytes": 229,
+            "sha256": "614c26832d40cfec83e2612397ae4606570df4863caeebb53a0a765605a04b86"
+          },
+          "body_end": {
+            "bytes": 70,
+            "sha256": "bd05f8d38ba436e39de92842fc117de4574df631848790d00925dbf2c9bfbabf"
+          }
         }
       }
     ],
