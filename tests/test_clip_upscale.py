@@ -58,6 +58,8 @@ def test_a_film_takes_its_generated_clips_to_1080p(client, fake_comfy):
     big, drawn = (app.state.store.get_asset(s["clip"]) for s in film["shots"])
     assert film["direction"]["upscale"] is True and big["recipe"]["operation"] == "clip_upscale" and min(big["width"], big["height"]) == 1080
     assert drawn["recipe"].get("operation") != "clip_upscale"
+    out = c.post("/api/agent/studio_director", json={"action": "edit", "production": r["production"]["slug"], "director": {"sharp": True}, "run": False}).json()
+    assert [bool(s["still"]) for s in out["director"]["shots"]] == [True, True] and not any(s["clip"] for s in out["director"]["shots"])
 
 
 def test_the_small_model_goes_first_and_a_missing_one_says_where_to_get_it(client, fake_comfy):

@@ -800,7 +800,9 @@ def update_shots(data_dir: Path, slug: str, changes: Any, direction_patch: Optio
         touched: list[str] = []
         if direction_patch:
             merged = normalise_director({**{k: v for k, v in d.items() if k != "shots"}, **direction_patch, "shots": shots})
-            redo_all = any(merged[k] != d.get(k, False if k == "sharp" else None) for k in ("picks", "era", "effects", "engine", "end_frames", "sharp", "takes"))
+            redo_all = any(merged[k] != d.get(k) for k in ("picks", "era", "effects", "engine", "end_frames", "takes"))
+            if merged["sharp"] != d.get("sharp", False):      # the same pictures, filmed again
+                clips.clear()
             if merged["wordless"] != silent:
                 raise DirectorError("bad_changes", "a film is told with a narrator or without one from the start: make a new one")
             redo_voice = redo_voice or merged["sfx"] != d.get("sfx")
