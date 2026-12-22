@@ -171,6 +171,17 @@ def _bell(r, s):
     return _modes(r, (f * .5, f, f * 1.19, f * 1.5, f * 2, f * 2.67, f * 3.9), (2.2, 1.7, 1.2, .9, .7, .4, .2), (.5, 1, .55, .45, .5, .3, .2), max(1.5, s), .002)
 
 
+def _horn(r, s):
+    """A ship's horn: two low reeds a third apart, with air in them."""
+    n = int(max(1.2, s) * SR)
+    t = np.arange(n) / SR
+    f = r.uniform(104, 118) * (1 - .05 * np.exp(-t / .09)) * (1 + .002 * np.sin(2 * np.pi * 4.3 * t))
+    phase = 2 * np.pi * np.cumsum(f) / SR
+    x = sum(np.tanh(2.2 * np.sin(phase * k)) * g for k, g in ((1, 1), (1.26, .7)))
+    x = _filter(x, "lowpass", 780) + .10 * _filter(r.normal(0, 1, n), "bandpass", (180, 1400))
+    return x * np.clip(t / .14, 0, 1) ** 1.5 * np.clip((n / SR - t) / .35, 0, 1) ** 1.5
+
+
 def _glass_clink(r, s):
     f = r.uniform(2050, 2400)
     return _modes(r, (f, f * 1.66, f * 2.37), (.16, .10, .05), (1, .6, .3), .7, .004)
@@ -385,6 +396,7 @@ KIT: dict[str, Sound] = {
     "keys": Sound("Llaves", "Keys", _keys, "llaves llavero keys keyring jingle", .7, db=-18),
     "coin": Sound("Moneda que cae", "Coin drop", _coin, "moneda monedas coin coins", db=-15),
     "bell": Sound("Campana", "Bell", _bell, "campana timbre campanilla bell doorbell chime", 2.5, db=-13),
+    "horn": Sound("Sirena de barco", "Ship's horn", _horn, "sirena barco bocina pita vapor puerto horn foghorn ship boat", 2.2, db=-12),
     "glass_clink": Sound("Tintineo de vaso", "Glass clink", _glass_clink, "tintineo brindis copa clink toast tip", db=-17),
     "glass_shiver": Sound("Vaso que tiembla", "Glass trembling", _glass_shiver, "tiembla vibra temblor shiver tremble rattle", 1.0, db=-22),
     "glass_break": Sound("Cristal roto", "Glass breaking", _glass_break, "rompe rompen romperse roto anicos cristal cristales vaso break breaks breaking broken shatter shatters smash glass", db=-8),
