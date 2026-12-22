@@ -351,6 +351,8 @@ export function DirectorShots({ state, onChanged, proposals: p }: { state: Produ
     }
   };
   const name = (id: string) => catalog?.presets.find((p) => p.id === id)?.name || id;
+  const motionName = (id: string) => catalog?.wordless.motions.find((m) => m.id === id)?.name || id;
+  const soundNames = (list: ShotSound[] | null) => (list || []).map((x) => `${catalog?.wordless.sounds.effects.find((e) => e.id === x.sound)?.name || x.sound} ${x.at.toFixed(1)} s`).join(", ") || "—";
   const framingName = (id: string) => catalog?.axes.find((a) => a.id === "framing")?.options.find((o) => o.id === id)?.name || id;
 
   return (
@@ -406,7 +408,7 @@ export function DirectorShots({ state, onChanged, proposals: p }: { state: Produ
                   {!!shot.sounds?.length && <span className="row wrap" style={{ gap: 4 }}>{shot.sounds.map((x, k) => (
                     <button key={k} className="btn sm ghost" title={es ? "Escuchar" : "Listen"} onClick={() => hear(x)}><Volume2 size={12} /> {catalog?.wordless.sounds.effects.find((e) => e.id === x.sound)?.name || x.sound} · {x.at.toFixed(1)} s</button>))}</span>}
                   {p.changes.filter((c) => c.path === `lines/${shot.id}` || (c.path.startsWith(`lines/${shot.id}/`) && !/\/(text|visual|action)$/.test(c.path))).map((c) => (
-                    <div key={c.id} className={`pp-diffrow ${c.op === "delete" ? "pp-gone" : "pp-new"}`} title={c.reason}><b>{c.op === "delete" ? (es ? "Sale" : "Goes out") : c.label}</b>{c.op !== "delete" && <BeforeAfter change={c} name={c.path.endsWith("/framing") ? framingName : c.path.endsWith("/move") ? name : undefined} />}<Decide p={p} change={c} /></div>
+                    <div key={c.id} className={`pp-diffrow ${c.op === "delete" ? "pp-gone" : "pp-new"}`} title={c.reason}><b>{c.op === "delete" ? (es ? "Sale" : "Goes out") : c.label}</b>{c.op !== "delete" && <BeforeAfter change={c} name={c.path.endsWith("/framing") ? framingName : c.path.endsWith("/move") ? name : c.path.endsWith("/sounds") ? soundNames : c.path.endsWith("/motion") ? motionName : undefined} />}<Decide p={p} change={c} /></div>
                   ))}
                 </>
               )}

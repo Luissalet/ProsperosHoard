@@ -29,7 +29,7 @@ MONTAGE_TABLES = ("projects", "history", "edit_receipts", "project_versions", "m
 #: production tools that only change what the production says
 SCRIPT = frozenset({"studio_production_script", "studio_director", "studio_production_shots", "studio_production"})
 SHOT_FIELDS = ("prompt", "motion_prompt", "clip", "lead", "section")
-FILM_FIELDS = ("text", "visual", "action", "framing", "move", "animate")
+FILM_FIELDS = ("text", "visual", "action", "framing", "move", "animate", "seconds", "sounds", "motion", "quiet", "still", "clip", "layers")
 
 
 def is_montage(ident: str) -> bool:
@@ -161,7 +161,8 @@ class Branch:
             if fam_proposals.rehearsing():      # an edited shot loses its picture until it is made again: that is not another change
                 with productions.as_saved():
                     was = (((productions.load_state(self.root, ident).get("done") or {}).get("visuals") or {}).get("items") or {})
-            return self._remember(ident, {"lines": [{"id": s["id"], **{k: s.get(k) for k in FILM_FIELDS},
+            fields = [k for k in FILM_FIELDS if k != "animate" or not director.is_wordless(state)]      # there `motion` says it
+            return self._remember(ident, {"lines": [{"id": s["id"], **{k: s.get(k) for k in fields},
                                                      "take": (items.get(s["id"]) or was.get(s["id"]) or {}).get("asset_id")} for s in shots]})
         if shorts.is_short(state):
             script = (state.get("done") or {}).get("script") or (state.get("spec") or {}).get("script") or {}
@@ -320,7 +321,7 @@ FIELDS = {"source": "corte", "text": "texto", "speed": "velocidad", "volume_db":
           "visual": "imagen", "action": "acción", "framing": "plano", "move": "cámara", "prompt": "imagen", "motion_prompt": "movimiento",
           "take": "toma", "clip": "animación", "name": "nombre", "title": "título", "description": "descripción", "captions": "subtítulos",
           "canvas": "formato", "markers": "marcadores", "style": "estilo", "crop": "recorte", "section": "sección", "lead": "protagonista",
-          "animate": "animación", "fade_in": "entrada", "fade_out": "salida"}
+          "animate": "animación", "seconds": "duración", "sounds": "sonidos", "motion": "animación", "quiet": "silencio", "still": "imagen", "layers": "capas", "fade_in": "entrada", "fade_out": "salida"}
 
 
 def describe(doc: dict[str, Any], path: str, media_name=lambda media: "") -> str:

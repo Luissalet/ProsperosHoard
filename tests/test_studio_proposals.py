@@ -123,3 +123,20 @@ def test_the_lines_of_a_script_wait_for_the_person(studio):
     assert [s["text"] for s in state["spec"]["script"]["segments"]] == ["El faro lleva un siglo encendido.", segments[1]["text"], segments[2]["text"]]
     assert "timeline" not in state["done"], "what was made from the old line is made again"
     assert client.get("/api/family/proposals", params={"uri": uri}).json()["proposals"][0]["counts"]["pending"] == 0
+
+
+def test_the_sounds_and_seconds_of_a_wordless_film_wait_for_the_person(studio):
+    from prosperos_hoard import director
+
+    client, call, host = studio
+    film = director.create(host.root, "Mudo", director={"wordless": True, "shots": [
+        {"text": "Golpes.", "visual": "a lamp", "seconds": 2, "sounds": [{"sound": "thud", "at": 1}]}, {"text": "Silencio.", "visual": "a bed", "seconds": 3}]})
+    path = host.root / "productions" / film["slug"] / "state.json"
+    got = call("studio_director", {"action": "edit", "production": film["slug"], "changes": [
+        {"id": "p1", "seconds": 1.5, "sounds": [{"sound": "thud", "at": .5, "place": "above"}, {"sound": "drop", "at": 1.2}]}, {"id": "p2", "motion": "still"}]}, mode="propose")
+    rows = client.get("/api/family/proposals/" + got["proposal"]["id"]).json()["changes"]
+    assert sorted((c["op"], c["path"]) for c in rows) == [("set", "lines/p1/seconds"), ("set", "lines/p1/sounds"), ("set", "lines/p2/motion")]
+    keep = [c["id"] for c in rows if c["path"] == "lines/p1/sounds"]
+    client.post(f"/api/family/proposals/{got['proposal']['id']}/decide", json={"keep": keep, "discard": [c["id"] for c in rows if c["id"] not in keep]})
+    shots = json.loads(path.read_text(encoding="utf-8"))["spec"]["director"]["shots"]
+    assert [(s["sound"], s["at"]) for s in shots[0]["sounds"]] == [("thud", .5), ("drop", 1.2)] and shots[0]["seconds"] == 2 and shots[1]["motion"] == "video"

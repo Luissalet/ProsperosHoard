@@ -427,7 +427,7 @@ def normalise_shots(shots: Any, default_move: str = "push-in", strict: bool = Tr
             "id": sid,
             "text": text,
             "visual": _clean(raw.get("visual") or raw.get("image") or raw.get("description") or text, 600),
-            "action": _clean(raw.get("action") or raw.get("motion") or "", 400),
+            "action": _clean(raw.get("action") or (None if silent else raw.get("motion")) or "", 400),
             "framing": snap_framing(raw.get("framing") or raw.get("shot") or raw.get("size"), i),
             "move": snap_move(raw.get("move") or raw.get("camera") or raw.get("movement"), default_move),
             "effects": [e for e in dict.fromkeys(str(x) for x in effects) if e in EFFECTS][:3],

@@ -62,6 +62,7 @@ def test_a_reply_becomes_a_shot_list_with_seconds_and_sounds():
     out = director.plan(lambda m, n, t: REPLY, "un vecino ruidoso", "es", 20, {"wordless": True})
     a, b, c = out["shots"]
     assert out["source"] == "llm" and out["ambience"] == "noche"
+    assert director.normalise_shots([{"visual": "x", "motion": "still"}], silent=True)[0]["action"] == ""
     assert [(x["sound"], x["at"], x["place"]) for x in a["sounds"]] == [("thud", .4, "above"), ("knock_wall", 1.1, "here")]  # what we have
     assert b["seconds"] == wordless.MAX_SHOT_S and c["sounds"][0]["sound"] == "switch" and a["motion"] == "video"
     broken = director.parse_shot_reply(REPLY[:REPLY.index(' {"text": "Apaga')], silent=True)
