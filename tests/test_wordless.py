@@ -185,6 +185,6 @@ def test_a_sound_and_a_layer_shot_from_the_tools(client):
     shot = {"width": 320, "height": 180, "duration": .5, "layers": [{"frames": [{"t": 0, "image": ids[0]}, {"t": .25, "image": ids[1]}]}], "shake": [{"at": .25}]}
     r = c.post("/api/agent/studio_layer_shot", json={"project": pid, "shot": shot, "name": "Golpe", "wait_s": 30}).json()
     assert r["job"]["state"] == "done", r
-    made = app.state.store.get_asset(r["job"]["outputs"]["asset_id"])
+    made = app.state.store.get_asset(r["job"]["asset_ids"][0])
     assert made["kind"] == "video" and made["duration_s"] == .5 and made["name"] == "Golpe" and made["recipe"]["input_asset_ids"] == ids
     assert c.post("/api/agent/studio_layer_shot", json={"project": pid, "shot": {"layers": []}}).status_code >= 400
