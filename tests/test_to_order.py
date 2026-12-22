@@ -89,6 +89,11 @@ def test_the_model_reads_the_text_when_there_is_one():
     assert re.search("escalones|farol|puerta", " ".join(to_order.moments(CHAPTER, 3)))
 
 
+def test_a_picture_without_a_title_is_kept_by_its_first_words():
+    assert to_order.first_words("un faro de noche\n\ncon la luna") == "Un faro de noche" and to_order.first_words("") == ""
+    assert to_order.first_words("palabra " * 20).endswith("palabra…") and len(to_order.first_words("palabra " * 20)) <= 61
+
+
 @pytest.mark.parametrize("said,seconds", [("un vídeo de 30 segundos", 30), ("2 minutos", 120), ("", 35)])
 def test_the_length_is_read_from_what_was_said(said, seconds):
     assert to_order.seconds_in(said) == seconds

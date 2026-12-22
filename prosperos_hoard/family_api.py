@@ -363,7 +363,7 @@ def install(app: FastAPI, ctx: Context, app_id: str = "prospero") -> None:
             title = to_order.title_of(body.text, body.title)
             project = project_of(body.project, title)
             params = {"project": project, "prompt": to_order.picture_prompt(body.text, title, body.direction, poster, ctx.studio.chat), "seed": body.seed,
-                      "aspect": "2:3" if poster else "3:2", "title": title if poster else "", "name": title or "Imagen"}
+                      "aspect": "2:3" if poster else "3:2", "title": title if poster else "", "name": title or to_order.first_words(body.text) or "Imagen"}
             job = ctx.enqueue(to_order.JOB, "cpu", params, project_id=project)
             return {"ok": True, "job": engine.job_view(job), "project_id": project, "poster": poster, "prompt": params["prompt"]}
         return ctx.agent("studio_text_picture", (body.title or body.text)[:80], run)

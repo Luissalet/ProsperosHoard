@@ -93,6 +93,13 @@ def character_request(store: Store, character_id: str, direction: str, chat: Opt
 
 # ---------------------------------------------------------------- a picture or a poster of a text
 
+def first_words(text: str) -> str:
+    """What a picture without a title is kept as: how its text begins."""
+    line = next((row.strip() for row in plain(text).splitlines() if row.strip()), "")
+    line = line if len(line) <= 60 else line[:60].rsplit(" ", 1)[0] + "…"
+    return line[:1].upper() + line[1:]
+
+
 def picture_prompt(text: str, title: str, direction: str, poster: bool, chat: Optional[Callable[..., str]] = None) -> str:
     kind = "film poster" if poster else "illustration"
     space = " Leave calm space in the lower third for a title that is added later." if poster else ""
