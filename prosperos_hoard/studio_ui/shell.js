@@ -117,7 +117,7 @@ function drawBar() {
       el("span", {}, state.crumb || t(here.id))),
     el("button", { class: "h-campo pr-find", "aria-label": t("search"), onclick: () => window.hoardGestures?.palette?.({}) }, icon(icons.find), el("span", {}, t("search")), el("kbd", { class: "h-tecl" }, "Ctrl K")),
     slots.bar,
-    el("button", { class: "h-btn h-btn-0", onclick: faustus }, "Faustus"),
+    el("button", { class: "h-btn h-btn-0", "data-hoard-hold": "", onclick: faustus }, "Faustus"),
     el("button", { class: "h-btn h-btn-0", lang: state.lang === "es" ? "en" : "es", onclick: () => prefer({ lang: state.lang === "es" ? "en" : "es" }) }, state.lang === "es" ? "EN" : "ES"),
     el("button", { class: "h-btn h-btn-0 h-btn-i", "aria-label": t(state.theme === "dark" ? "light" : "dark"), title: t(state.theme === "dark" ? "light" : "dark"), onclick: () => prefer({ theme: state.theme === "dark" ? "light" : "dark" }) }, icon(state.theme === "dark" ? icons.sun : icons.moon)),
   );
