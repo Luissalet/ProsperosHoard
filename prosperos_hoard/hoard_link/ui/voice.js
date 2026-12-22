@@ -18,20 +18,21 @@ const offline = import('./offline.js').then(() => window.hoardOffline).catch(() 
 // The worker of a page without a connection keeps what the modules import, and this one runs in the audio thread: import './voice-mic.js'
 const RATE = 16000; const PIECE = RATE * 0.4; const QUIET_MS = 950; const TAP_MS = 260; const KEEP_MIC_MS = 8000;
 const FAMILY = new URL('.', import.meta.url).pathname;
+// «sí,» ends in a letter that \b does not count as one.
 const TEXT = {
   es: {
     talk: 'Hablar', hold: 'Mantén pulsado y habla', listening: 'Escuchando', opening: 'Abriendo el micrófono', thinking: 'Entendiendo', doing: 'Haciendo', letGo: 'Suelta para verlo', letGoCancel: 'Suelta para cancelar',
     said: 'Lo que has dicho', cancel: 'Cancelar', close: 'Cerrar', doIt: 'Hacerlo', doAll: (n) => `Hacer las ${n}`, undo: 'Deshacer', undone: 'Deshecho', free: 'Manos libres', aloud: 'Responder en voz alta', or: 'o', again: 'Reintentar',
     denied: 'El navegador no deja usar el micrófono. Se cambia en el candado de la dirección', none: 'No hay ningún micrófono conectado', insecure: 'El micrófono solo funciona en la dirección segura (https) o en este equipo',
-    busy: 'Otro programa está usando el micrófono', off: 'No puedo escuchar ahora', yes: /^(?:s[ií]|vale|hazlo|adelante|venga|ok(?:ay)?|claro|de acuerdo|perfecto|conf[ií]rmalo|eso es)\b/i, no: /^(?:no|cancela|d[ée]jalo|para|olv[ií]dalo|nada)\b/i,
-    stop: /^(?:termina(?:r)?|para de escuchar|deja de escuchar|adi[óo]s|cierra)\b/i, dropped: 'Cancelado', alone: 'Sin conexión: se guarda', kept: 'Guardado. Se mira al volver la conexión', saying: 'Respondiendo', ended: 'Fin de manos libres',
+    busy: 'Otro programa está usando el micrófono', off: 'No puedo escuchar ahora', yes: /^(?:s[ií]|vale|hazlo|adelante|venga|ok(?:ay)?|claro|de acuerdo|perfecto|conf[ií]rmalo|eso es)(?![\p{L}\p{N}])/iu, no: /^(?:no|cancela|d[ée]jalo|para|olv[ií]dalo|nada)(?![\p{L}\p{N}])/iu,
+    stop: /^(?:termina(?:r)?|para de escuchar|deja de escuchar|adi[óo]s|cierra)(?![\p{L}\p{N}])/iu, dropped: 'Cancelado', alone: 'Sin conexión: se guarda', kept: 'Guardado. Se mira al volver la conexión', saying: 'Respondiendo', ended: 'Fin de manos libres',
   },
   en: {
     talk: 'Talk', hold: 'Hold and talk', listening: 'Listening', opening: 'Opening the microphone', thinking: 'Understanding', doing: 'Doing it', letGo: 'Let go to see it', letGoCancel: 'Let go to cancel',
     said: 'What you said', cancel: 'Cancel', close: 'Close', doIt: 'Do it', doAll: (n) => `Do all ${n}`, undo: 'Undo', undone: 'Undone', free: 'Hands free', aloud: 'Answer aloud', or: 'or', again: 'Try again',
     denied: 'The browser does not allow the microphone. Change it at the padlock of the address', none: 'No microphone is connected', insecure: 'The microphone only works at the secure address (https) or on this computer',
-    busy: 'Another program is using the microphone', off: 'I cannot listen now', yes: /^(?:yes|yeah|yep|do it|go ahead|ok(?:ay)?|sure|fine|please do|confirm)\b/i, no: /^(?:no|cancel|leave it|stop|forget it|nothing)\b/i,
-    stop: /^(?:stop listening|that is all|that's all|goodbye|close)\b/i, dropped: 'Cancelled', alone: 'No connection: it is being kept', kept: 'Kept. It will be looked at when the connection is back', saying: 'Answering', ended: 'Hands free is over',
+    busy: 'Another program is using the microphone', off: 'I cannot listen now', yes: /^(?:yes|yeah|yep|do it|go ahead|ok(?:ay)?|sure|fine|please do|confirm)(?![\p{L}\p{N}])/iu, no: /^(?:no|cancel|leave it|stop|forget it|nothing)(?![\p{L}\p{N}])/iu,
+    stop: /^(?:stop listening|that is all|that's all|goodbye|close)(?![\p{L}\p{N}])/iu, dropped: 'Cancelled', alone: 'No connection: it is being kept', kept: 'Kept. It will be looked at when the connection is back', saying: 'Answering', ended: 'Hands free is over',
   },
 };
 const t = (key, ...args) => { const v = TEXT[lang()][key]; return typeof v === 'function' ? v(...args) : v; };
@@ -120,6 +121,7 @@ class Turn {
     // Speech is what stands out from the room: the floor follows the quiet slowly.
     this.floor = level < this.floor ? level * 0.3 + this.floor * 0.7 : Math.min(0.03, this.floor * 1.004); const speaking = level > Math.max(0.008, this.floor * 3.2);
     if (speaking) { this.loud += 20; this.quiet = 0; } else this.quiet += 20;
+    if (this.ending && this.quiet >= 160) { this.finish(true); return; }
     if (this.total - this.sent >= PIECE) this.pump();
   }
   take() {
@@ -156,9 +158,14 @@ class Turn {
       if (got.ok && got.data?.plan) { this.onText?.(got.data.text, true); this.resolve(got.data); } else if (got.ok) this.resolve({ kept: true, text: '' }); else throw new Error(both(got.data?.error) || t('off'));
     } catch (error) { this.reject(error); }
   }
-  finish() { if (this.over || this.dead) return this.done; this.over = true; this.stopped = performance.now(); closeMic(); this.pump(); return this.done; }
+  /** People let go with the last syllable still in the air: it listens until it is quiet, a third of a second at most. */
+  finish(now = false) {
+    if (this.over || this.dead) return this.done; this.stopped ||= performance.now();
+    if (!now && this.total && this.quiet < 160) { this.ending ||= setTimeout(() => this.finish(true), 340); return this.done; }
+    clearTimeout(this.ending); this.over = true; closeMic(); this.pump(); return this.done;
+  }
   fail(error) { if (this.dead) return; this.dead = true; this.settled = true; closeMic(); this.reject(error); }
-  cancel() { if (this.dead || this.settled) return; const id = this.id; this.dead = true; this.settled = true; closeMic(); if (id) hub(`/turn/${id}/cancel`, {}).catch(() => {}); this.reject(Object.assign(new Error('cancelled'), { name: 'AbortError' })); }
+  cancel() { clearTimeout(this.ending); if (this.dead || this.settled) return; const id = this.id; this.dead = true; this.settled = true; closeMic(); if (id) hub(`/turn/${id}/cancel`, {}).catch(() => {}); this.reject(Object.assign(new Error('cancelled'), { name: 'AbortError' })); }
 }
 
 /** No answer at all, or an app that could not reach the Hub. */
@@ -274,10 +281,12 @@ export function talk({ hold = true, things = null, free = false, text = '' } = {
   function release() { if (!turn || turn.over || turn.dead) return; if (leaving) { box.close(); return; } show('thinking', t('thinking')); turn.finish(); }
   function wrong(error) { show('error', ''); list.replaceChildren(el('div.paso', { 'data-mal': '' }, icon('x'), el('div', null, el('b', null, (error && error.message) || t('off'))))); if (free) endFree(true); }
 
+  /** A yes or a no is a word or two: «vale lo del seguro y la portada no» is another order. */
+  const short = (key, text) => t(key).test(text) && text.trim().split(/\s+/).length <= (key === 'stop' ? 4 : 3);
   async function heard(got, text) {
-    if (free && t('stop').test(text)) { endFree(); return; }
-    if (free && pending && t('yes').test(text)) { plan = pending; pending = null; await run(); return; }
-    if (free && pending && t('no').test(text)) { pending = null; show('idle', t('dropped')); listen({ hold: false }); return; }
+    if (free && short('stop', text)) { endFree(); return; }
+    if (free && pending && short('yes', text)) { plan = pending; pending = null; await run(); return; }
+    if (free && pending && short('no', text)) { pending = null; show('idle', t('dropped')); listen({ hold: false }); return; }
     pending = null; plan = got; draw(); show('plan'); const steps = plan.steps;
     if (!plan.confirm) {
       const page = steps.filter((s) => s.ok && ['open', 'look', 'row', 'ask'].includes(s.do)); const here = steps.filter((s) => ['answer', 'missing'].includes(s.do) || !s.ok);
@@ -313,14 +322,14 @@ export function talk({ hold = true, things = null, free = false, text = '' } = {
     if (changes.length) { show('doing', t('doing')); try { done = await hub('/do', { plan: mine.id, steps: changes.map((s) => s.n), choose: chosen }); } catch (error) { wrong(error); return; } }
     if (!stay && !free) box.close();
     if (done) {
-      for (const r of done.results) { if (r.job) kit.follow(r.job, r.title || ''); if (r.ask) askFaustus(context.selected, r.ask); }
+      for (const r of done.results) { if (r.job) kit.follow(r.job, r.title || ''); if (r.ask) toFaustus(context.selected, r.ask); }
       const said = both(done.said); if (said) toast(said, { bad: !done.ok, ms: 9000, actions: done.undo ? [{ title: t('undo'), run: () => hub('/undo', { plan: mine.id }).then((r) => { toast(both(r.said) || t('undone')); told(); }, (error) => toast(error.message, { bad: true })) }] : [] });
       told(); if (free) { show('idle', said); await speak(said).catch(() => {}); if (open === api) listen({ hold: false }); }
     }
     for (const s of page) {
       const pick = chosen[s.n]; const thing = pick === undefined ? s.with : s.others[pick];
       if (s.do === 'row') rows.find((r) => r.id === (s.row || thing?.id || s.id))?.run?.();
-      else if (s.do === 'ask') askFaustus((s.things || context.selected), s.text || mine.text);
+      else if (s.do === 'ask') toFaustus((s.things || context.selected), s.text || mine.text);
       else if (s.do === 'look' && thing?.uri) preview({ uri: thing.uri, title: thing.title, type: thing.type });
       else if (thing?.uri) openThing(thing); else if (thing?.app || s.app) kit.openApp(thing?.app || s.app); else if (s.url || thing?.url) window.open(kit.hub() + (s.url || thing.url), '_blank', 'noopener');
     }
@@ -342,6 +351,8 @@ export function talk({ hold = true, things = null, free = false, text = '' } = {
   const api = { listen, release, get holding() { return holding; }, cancel: () => box.close(), leaving: (v) => { leaving = v; if (state === 'listening') says.textContent = t(v ? 'letGoCancel' : 'letGo'); }, read, get state() { return state; }, get plan() { return plan; }, last: null };
   open = api; if (text) { words.value = text; read(text); } else if (free) startFree(); else listen({ hold }); return api;
 }
+/** A page that has its own way to Faustus says so with `hoardGestures.ask`. */
+const toFaustus = (things, text) => (window.hoardGestures?.ask || askFaustus)(things, text);
 /** The window that is open, if there is one. */
 export const talking = () => open;
 /** Hands free: in the car or cooking. Talk, hear the answer, say yes or no. */

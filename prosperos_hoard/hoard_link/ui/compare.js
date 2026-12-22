@@ -821,6 +821,44 @@ function mergeGallery(x, y, plan, keep) {
   return { ...y, images: out.map((o) => o.v), total: out.length };
 }
 
+// ------------------------------------------------------------------------------------------------------------ documents with their pages
+
+/** Two documents read page by page (`sheets`, from hoard_link/hub/compare_pages.py): their text compared as a text, and each change with its boxes on
+ *  the page; the pictures by their content; which page is which. Where the lines happened to break is not a change. */
+function compareDocument(x, y) {
+  const [P, Q] = [x.sheets, y.sheets]; if (!P || !Q || x.lost || y.lost) return { changes: [], clauses: [], plan: {}, measures: {}, unknown: x.src !== y.src || Boolean(x.lost || y.lost) };
+  const r = compareText(P.text, Q.text); const { plan } = r; plan.flow = plan.flow.filter((f) => !f.brk); const changes = r.changes.filter((c) => c.how !== 'split' && c.how !== 'joined');
+  const starts = [plan.A, plan.B].map((units, k) => { let at = plan.head[k].length; return units.map((u) => { const s = at; at += u.t.length + u.tail.length; return s; }); });
+  const from = (W, at) => { let [lo, hi] = [0, W.length]; while (lo < hi) { const m = (lo + hi) >> 1; if (W[m][1] > at) hi = m; else lo = m + 1; } return lo; };
+  const boxes = (sheet, spans) => { const out = []; for (const [a, b] of spans) { let last = null; for (let k = from(sheet.words, a); k < sheet.words.length && sheet.words[k][0] < b; k += 1) { const [s, e, p, l, y0, r, y1] = sheet.words[k]; const wide = (r - l) / Math.max(1, e - s); const x0 = l + Math.max(0, a - s) * wide; const x1 = r - Math.max(0, e - b) * wide; if (last && last[0] === p && Math.abs(y0 - last[2]) < 0.004 && x0 > last[1] && x0 - last[3] < 0.04) { last[3] = Math.max(last[3], x1); last[4] = Math.max(last[4], y1); } else { last = [p, x0, y0, x1, y1]; out.push(last); } } } return out; };
+  const page = (sheet, at) => { const w = sheet.words[Math.min(sheet.words.length - 1, from(sheet.words, at))]; return w ? w[2] : 0; }; const named = (n) => [`Página ${n + 1}`, `Page ${n + 1}`];
+  for (const c of changes) {
+    const whole = [c.ga, c.gb].map((g, k) => { if (!g) return null; const units = k ? plan.B : plan.A; return [starts[k][g[0]], starts[k][g[1]] + units[g[1]].t.length]; }); const spans = [[], []];
+    [0, 1].forEach((k) => { if (!whole[k]) return; if (!c.parts || c.how === 'rewritten') { spans[k].push(whole[k]); return; } let at = whole[k][0]; for (const [op, s] of c.parts) { if (op === (k ? '-' : '+')) continue; if (op !== '=') spans[k].push([at, at + s.length]); at += s.length; } });
+    c.boxes = [whole[0] ? boxes(P, spans[0]) : [], whole[1] ? boxes(Q, spans[1]) : []]; c.pages = [whole[0] ? page(P, whole[0][0]) + 1 : 0, whole[1] ? page(Q, whole[1][0]) + 1 : 0];
+    const [es, en] = named((c.pages[1] || c.pages[0]) - 1); c.label = c.op === 'move' && c.pages[0] !== c.pages[1] ? say(`${es}, antes en la ${c.pages[0]}`, `${en}, before on ${c.pages[0]}`) : say(es, en);
+  }
+  // which page is which: the ones that share the most sentences, in order
+  const [n, m] = [P.pages.length, Q.pages.length]; const share = new Map(); for (const f of plan.flow) if (f.same || (f.ga && f.gb && f.side === 'whole')) { const a = page(P, starts[0][f.ga[0]]); const b = page(Q, starts[1][f.gb[0]]); share.set(a * m + b, (share.get(a * m + b) || 0) + (f.gb[1] - f.gb[0] + 1)); }
+  const T = new Float64Array((n + 1) * (m + 1)); for (let i = n - 1; i >= 0; i -= 1) for (let j = m - 1; j >= 0; j -= 1) { const s = (share.get(i * m + j) || 0) + (i === j ? 0.01 : 0); T[i * (m + 1) + j] = Math.max(T[(i + 1) * (m + 1) + j], T[i * (m + 1) + j + 1], s > 0 ? T[(i + 1) * (m + 1) + j + 1] + s : 0); }
+  const sheets = []; let i = 0; let j = 0; while (i < n || j < m) { const s = i < n && j < m ? (share.get(i * m + j) || 0) + (i === j ? 0.01 : 0) : 0; const here = T[i * (m + 1) + j]; if (s > 0 && Math.abs(here - T[(i + 1) * (m + 1) + j + 1] - s) < 1e-9) { sheets.push([i, j]); i += 1; j += 1; } else if (j >= m || (i < n && T[(i + 1) * (m + 1) + j] >= here - 1e-9)) { sheets.push([i, -1]); i += 1; } else { sheets.push([-1, j]); j += 1; } }
+  const mate = new Map(sheets.filter((s) => s[0] >= 0 && s[1] >= 0).map((s) => [s[1], s[0]]));
+  // pictures by what they hold: one in the place of another is a change
+  const left = P.pictures.slice(); const fresh = []; for (const q of Q.pictures) { const k = left.findIndex((p) => p[1] === q[1]); if (k >= 0) left.splice(k, 1); else fresh.push(q); }
+  const over = (p, q) => { const w = Math.min(p[4], q[4]) - Math.max(p[2], q[2]); const h = Math.min(p[5], q[5]) - Math.max(p[3], q[3]); if (w <= 0 || h <= 0) return 0; const s = w * h; return s / ((p[4] - p[2]) * (p[5] - p[3]) + (q[4] - q[2]) * (q[5] - q[3]) - s); }; const spot = (p) => [p[0], ...p.slice(2)]; const pics = [];
+  for (const q of fresh) { const k = left.findIndex((p) => mate.get(q[0]) === p[0] && over(p, q) > 0.4); const p = k >= 0 ? left.splice(k, 1)[0] : null; pics.push({ op: p ? 'change' : 'add', how: 'picture', path: `pages/${q[0] + 1}`, label: say(`Imagen de la página ${q[0] + 1}`, `Picture on page ${q[0] + 1}`), before: null, after: null, pages: [p ? p[0] + 1 : 0, q[0] + 1], boxes: [p ? [spot(p)] : [], [spot(q)]] }); }
+  for (const p of left) pics.push({ op: 'remove', how: 'picture', path: `pages/${p[0] + 1}`, label: say(`Imagen de la página ${p[0] + 1}`, `Picture on page ${p[0] + 1}`), before: null, after: null, pages: [p[0] + 1, 0], boxes: [[spot(p)], []] }); changes.push(...pics);
+  const clauses = r.clauses.filter((c) => !/párrafo|título/.test(c.es)); const of = (list, op, how) => list.filter((c) => c.op === op && c.how === how); const add = (weight, es, en) => clauses.push({ weight, es, en }); const at = (c, k) => c.pages[k];
+  const tell = (weight, list, k, one, many) => { if (list.length === 1) add(weight, one[0].replace('#', at(list[0], k)), one[1].replace('#', at(list[0], k))); else if (list.length) add(weight, many[0].replace('#', list.length), many[1].replace('#', list.length)); };
+  tell(7, of(changes, 'remove', 'paragraph'), 0, ['fuera un párrafo de la página #', 'a paragraph of page # is out'], ['fuera # párrafos', '# paragraphs are out']); tell(6, of(changes, 'add', 'paragraph'), 1, ['un párrafo nuevo en la página #', 'a new paragraph on page #'], ['# párrafos nuevos', '# new paragraphs']); tell(5, of(changes, 'move', 'paragraph'), 1, ['un párrafo cambia de sitio', 'a paragraph moves'], ['# párrafos cambian de sitio', '# paragraphs move']);
+  tell(6.5, of(pics, 'change', 'picture'), 1, ['otra imagen en la página #', 'another picture on page #'], ['# imágenes distintas', '# different pictures']); tell(6.4, of(pics, 'add', 'picture'), 1, ['una imagen nueva en la página #', 'a new picture on page #'], ['# imágenes nuevas', '# new pictures']); tell(6.3, of(pics, 'remove', 'picture'), 0, ['fuera la imagen de la página #', 'the picture of page # is out'], ['fuera # imágenes', '# pictures are out']);
+  if (n !== m) { const d = Math.abs(n - m); add(4.5, `${d} ${d === 1 ? 'página' : 'páginas'} ${m > n ? 'más' : 'menos'}`, `${d} ${d === 1 ? 'page' : 'pages'} ${m > n ? 'more' : 'fewer'}`); }
+  if (!changes.length) { let off = P.words.length === Q.words.length ? 0 : Infinity; if (!off) P.words.forEach((w, k) => { const v = Q.words[k]; if (w[2] !== v[2] || Math.abs(w[3] - v[3]) > 0.006 || Math.abs(w[4] - v[4]) > 0.006) off += 1; }); if (n !== m || off > Math.max(3, P.words.length * 0.02)) { changes.push({ op: 'change', how: 'layout', path: 'layout', label: say('Maquetación', 'Layout'), before: n, after: m, pages: [1, 1], boxes: [[], []] }); add(9, 'el mismo texto con otra maquetación', 'the same text laid out in another way'); } }
+  // where something went from inside a sentence that stays: the point, on the page of now
+  const after = (c) => { if (!c.gb || !c.parts) return null; let at = starts[1][c.gb[0]]; for (const [op, s] of c.parts) { if (op === '-') { const w = Q.words[Math.min(Q.words.length - 1, from(Q.words, at))]; return w ? [w[2], w[3], w[4], w[3], w[6]] : null; } at += s.length; } return null; };
+  return { changes, clauses, plan: { ...plan, sheets, after }, measures: { pages: [n, m], words: r.measures.words } };
+}
+
 // ------------------------------------------------------------------------------------------------------------ solids
 
 const AXES = [['width', 'Ancho', 'Width', ['más ancha', 'más estrecha'], ['wider', 'narrower']], ['depth', 'Fondo', 'Depth', ['más de fondo', 'menos de fondo'], ['deeper', 'shallower']], ['height', 'Alto', 'Height', ['más alta', 'más baja'], ['taller', 'shorter']]];
@@ -900,7 +938,8 @@ function compareBlocks(x, y, deck = false) {
       if (heavy && Math.abs(heavy.delta) >= 0.1) { const u = /\d\s*kg\b/.test(both(heavy.after)) ? 'kg' : 'g'; clauses.push({ weight: 12, es: `${num(Math.abs(heavy.delta), 'es', 1)} ${u} ${heavy.delta > 0 ? 'más' : 'menos'}`, en: `${num(Math.abs(heavy.delta), 'en', 1)} ${u} ${heavy.delta > 0 ? 'more' : 'less'}` }); }
       return { kind, changes, clauses, plan: {}, measures: {} };
     }
-    case 'audio': case 'video': case 'document': if (y.against) return { kind, ...y.against };                        // measured apart: compare-sound.js, compare-pages.js, compare-film.js
+    case 'document': return { kind, ...compareDocument(x, y) };
+    case 'audio': case 'video': if (y.against) return { kind, ...y.against };                        // measured apart: compare-sound.js, compare-film.js
     // falls through
     default: return { kind, changes: [], clauses: [], plan: {}, measures: {}, unknown: stable({ ...x, src: 0 }) !== stable({ ...y, src: 0 }) || x.src !== y.src };
   }
@@ -941,7 +980,7 @@ export function compare(a, b, { names = {} } = {}) {
 }
 const isBlankChange = (x, y) => x.some((b, i) => y[i] && (b.text ?? '') !== (y[i].text ?? ''));
 
-const HIDDEN = new Set(['ga', 'gb', 'rows', 'kept', 'items', 'keys', 'edited', 'size']);
+const HIDDEN = new Set(['ga', 'gb', 'rows', 'kept', 'items', 'keys', 'edited', 'size', 'boxes']);
 /** The result as JSON for another program: without the plans the page draws with. `limit` keeps the first changes (counts stay whole). */
 export function plain(result, { limit = 0 } = {}) {
   const list = limit > 0 ? result.changes.slice(0, limit) : result.changes;
@@ -970,6 +1009,14 @@ export function merge(a, b, keep = 'all', result = null) {
   const title = r.changes.find((c) => c.how === 'title'); return { ...Y, title: title && !ids.has(title.id) ? X.title : Y.title, blocks };
 }
 
+/** What a change is, beside its place: «Plano 2: 1,4 s menos». Of what is read in its place, nothing ({es: '', en: ''}). */
+export function whatIs(c) {
+  const more = c.delta > 0; const n = (l) => num(Math.abs(c.delta || 0), l, 1); if (c.op === 'add') return say('se añade', 'added'); if (c.op === 'remove') return say('se quita', 'out'); if (c.op === 'move') return c.pair ? say(`antes, ${c.before}`, `before, ${c.before}`) : say('cambia de sitio', 'moves');
+  switch (c.how) {
+    case 'pause': return say(`la pausa dura ${n('es')} s ${more ? 'más' : 'menos'}`, `the pause lasts ${n('en')} s ${more ? 'more' : 'less'}`); case 'length': return say(`${n('es')} s ${more ? 'más' : 'menos'}`, `${n('en')} s ${more ? 'more' : 'less'}`); case 'level': return say(`${n('es')} dB ${more ? 'más' : 'menos'}`, `${n('en')} dB ${more ? 'more' : 'less'}`);
+    case 'stretch': return say('suena distinto', 'sounds different'); case 'tone': return c.after || say('', ''); case 'picture': return c.pages ? say('es otra', 'another one') : say('cambia la imagen', 'the picture changes'); default: return say('', '');
+  }
+}
 /** Long stretches that did not change, cut at a word: `side` -1 keeps the end, 1 the beginning, 0 both. */
 function around(text, side, room) {
   const chars = [...text]; if (chars.length <= room * (side ? 1 : 2) + 12) return text;
@@ -993,7 +1040,7 @@ export function glance(a, b, { result = null, most = 6, chars = 420, room = 60, 
   }
   const real = r.changes.filter((c) => !c.minor); const list = real.length ? real : r.changes;
   const show = (v, called = '') => each((l) => cut(isObject(v) ? Object.entries(v).filter(([k, x]) => x !== null && x !== '' && !isObject(x) && !Array.isArray(x) && k !== 'id' && String(x) !== called).map(([, x]) => showValue(x, l)).join(', ') || called : showValue(v, l), 160));
-  out.lines = list.slice(0, most).map((c) => ({ id: c.id, label: c.label, parts: c.op === 'move' ? [['>', say('cambia de sitio', 'moves')]] : c.formula ? c.formula.map((f, k) => [k ? '+' : '-', f || show([c.before, c.after][k])])
+  out.lines = list.slice(0, most).map((c) => ({ id: c.id, label: c.label, parts: c.op === 'move' || ((c.at || c.pair || c.how === 'level' || (c.pages && c.how === 'picture')) && !c.parts) ? [['>', whatIs(c)]] : c.formula ? c.formula.map((f, k) => [k ? '+' : '-', f || show([c.before, c.after][k])])
     : c.parts ? c.parts.map(([k, t]) => [k, around(t, 0, k === '=' ? room : 160)]) : [...(c.before !== null && c.before !== undefined ? [['-', show(c.before, both(c.label))]] : []), ...(c.after !== null && c.after !== undefined ? [['+', show(c.after, both(c.label))]] : [])] }));
   out.more = r.changes.length - out.lines.length; return out;
 }

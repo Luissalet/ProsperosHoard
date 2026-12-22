@@ -26,6 +26,7 @@ import traceback
 import uuid
 from pathlib import Path
 from typing import Any, Mapping, Optional, Union
+from urllib.parse import parse_qs, urlencode
 
 from . import family as _family
 
@@ -103,6 +104,9 @@ def commit_of(folder: Union[str, "os.PathLike[str]"]) -> str:
     except (OSError, IndexError, ValueError):
         pass
     return ""
+
+
+_UNKNOWN = {"error": "Not found.", "code": "not_found"}
 
 
 class Site:
@@ -224,6 +228,36 @@ class Site:
                 self._timer.daemon = True
                 self._timer.start()
 
+    # -- the routes ----------------------------------------------------------------
+    def get(self, what: str, screen: str = "") -> tuple[int, dict[str, Any]]:
+        if what == "version":
+            return 200, self.version()
+        if what != "here":
+            return 404, dict(_UNKNOWN)
+        query = urlencode({"app": self.who(), "commit": self.commit, "screen": screen[:300]})
+        status, answer = self.ask("GET", "/here?" + query, None, 5.0)
+        if status and isinstance(answer, dict):
+            self.flush_outbox()
+        return 200, answer if isinstance(answer, dict) and status == 200 else {"ok": False, "fixed": [], "watching": []}
+
+    def post(self, what: str, raw: bytes) -> tuple[int, dict[str, Any]]:
+        if what not in ("report", "seen", "told", "still", "forget"):
+            return 404, dict(_UNKNOWN)
+        if len(raw) > MAX_REPORT:
+            return 413, {"ok": False, "code": "too_large", "error": "The report is too large."}
+        try:
+            body = json.loads(raw.decode("utf-8"))
+        except ValueError:
+            body = None
+        if not isinstance(body, dict):
+            return 400, {"ok": False, "code": "invalid_json", "error": "Invalid JSON."}
+        if what == "report":
+            body.setdefault("id", "f_" + uuid.uuid4().hex[:12])       # the same one if it has to wait and be sent again
+        answer = self.deliver("/" + what, body, 25.0 if what == "report" else 8.0)
+        if answer is None:
+            return 202, {"ok": True, "waiting": True, "id": body.get("id")}
+        return int(answer.get("status") or 400) if answer.get("ok") is False else 200, answer
+
     def _flush(self) -> None:
         with self._lock:
             events, self._pending, self._timer = list(self._pending.values()), {}, None
@@ -328,10 +362,26 @@ def enabled() -> bool:
     return os.environ.get("HOARD_FAULTS", "1").strip().lower() not in ("0", "false", "no", "off")
 
 
+def site_of(app_id: str, folder: Union[str, "os.PathLike[str]"]) -> Optional[Site]:
+    """The faults of an app whose server is not Starlette; ``folder`` is at or below its ``faustus-plugin.json``."""
+    if not enabled():
+        return None
+    from .fam_gestures import find_manifest, manifest_folder
+    return Site(app_id, manifest_folder(folder), find_manifest(folder) or {})
+
+
+def serve(site: Optional[Site], method: str, path: str, query: str = "", raw: bytes = b"") -> Optional[tuple[int, dict[str, Any]]]:
+    """Its routes, for that server: ``(status, body)``, or None when ``path`` is not one of them. The body of a POST has at
+    most :data:`MAX_REPORT` bytes, and only the app's own page may ask."""
+    if site is None or not path.startswith(ROUTE + "/"):
+        return None
+    what = path[len(ROUTE) + 1:]
+    return site.post(what, raw) if method == "POST" else site.get(what, parse_qs(query).get("screen", [""])[0])
+
+
 def install_fastapi(app: Any, *, app_id: str = "", folder: Union[str, "os.PathLike[str]", None] = None, manifest: Optional[Mapping[str, Any]] = None) -> Optional[Site]:
     """The routes and the errors of ``app`` (FastAPI or Starlette). ``folder`` is where its ``faustus-plugin.json`` is."""
     import asyncio
-    from urllib.parse import urlencode
 
     from starlette.responses import JSONResponse
 
@@ -339,41 +389,19 @@ def install_fastapi(app: Any, *, app_id: str = "", folder: Union[str, "os.PathLi
         return getattr(app.state, "hoard_faults", None)
     site = Site(app_id, Path(folder or ".").resolve(), manifest or {})
     fresh = {"Cache-Control": "no-store"}
-    unknown = {"error": "Not found.", "code": "not_found"}
 
     async def read(request: Any) -> Any:
-        what = request.path_params["what"]
-        if what == "version":
-            return JSONResponse(site.version(), headers=fresh)
-        if what != "here":
-            return JSONResponse(unknown, status_code=404)
-        query = urlencode({"app": site.who(), "commit": site.commit, "screen": request.query_params.get("screen", "")[:300]})
-        status, answer = await asyncio.to_thread(site.ask, "GET", "/here?" + query, None, 5.0)
-        if status and isinstance(answer, dict):
-            await asyncio.to_thread(site.flush_outbox)
-        return JSONResponse(answer if isinstance(answer, dict) and status == 200 else {"ok": False, "fixed": [], "watching": []}, headers=fresh)
+        status, body = await asyncio.to_thread(site.get, request.path_params["what"], request.query_params.get("screen", ""))
+        return JSONResponse(body, status_code=status, headers=fresh)
 
     async def write(request: Any) -> Any:
-        what = request.path_params["what"]
-        if what not in ("report", "seen", "told", "still", "forget"):
-            return JSONResponse(unknown, status_code=404)
         raw = bytearray()
         async for piece in request.stream():
             raw.extend(piece)
             if len(raw) > MAX_REPORT:
-                return JSONResponse({"ok": False, "code": "too_large", "error": "The report is too large."}, status_code=413)
-        try:
-            body = json.loads(raw.decode("utf-8"))
-        except ValueError:
-            body = None
-        if not isinstance(body, dict):
-            return JSONResponse({"ok": False, "code": "invalid_json", "error": "Invalid JSON."}, status_code=400)
-        if what == "report":
-            body.setdefault("id", "f_" + uuid.uuid4().hex[:12])       # the same one if it has to wait and be sent again
-        answer = await asyncio.to_thread(site.deliver, "/" + what, body, 25.0 if what == "report" else 8.0)
-        if answer is None:
-            return JSONResponse({"ok": True, "waiting": True, "id": body.get("id")}, status_code=202, headers=fresh)
-        return JSONResponse(answer, status_code=int(answer.get("status") or 400) if answer.get("ok") is False else 200, headers=fresh)
+                break
+        status, body = await asyncio.to_thread(site.post, request.path_params["what"], bytes(raw))
+        return JSONResponse(body, status_code=status, headers=fresh)
 
     routes = getattr(app.router, "routes", None)
     before = len(routes) if isinstance(routes, list) else 0
@@ -394,4 +422,4 @@ def install_fastapi(app: Any, *, app_id: str = "", folder: Union[str, "os.PathLi
     return site
 
 
-__all__ = ["ROUTE", "WATCH_PATH", "SCRIPT_PATH", "FAULTS_PUBLIC_PATHS", "Site", "install_fastapi", "inject_watch", "commit_of", "frames"]
+__all__ = ["ROUTE", "WATCH_PATH", "SCRIPT_PATH", "FAULTS_PUBLIC_PATHS", "Site", "site_of", "serve", "MAX_REPORT", "install_fastapi", "inject_watch", "commit_of", "frames"]

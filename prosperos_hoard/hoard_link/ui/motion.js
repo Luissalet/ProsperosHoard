@@ -123,7 +123,7 @@ export function leave(row, how = 'gone', { to = null, below = null, remove = () 
   flip(rest, () => { remove(); for (const n of rest()) for (const a of ours(n, 'hoard-flip')) a.cancel(); place = flight && where(); target = boxOf(place); }, { cross: false });
   let held = null; if (flight) { if (target) land(flight, target, place, (h) => { held = h; }); else flight.end(); }
   const g = ghost.node; const shutting = g.animate(by ? { clipPath: ['inset(0)', by] } : { opacity: [1, 0] }, { duration: by ? MOVE : LIGHT, easing: by ? CURVE : 'linear', fill: 'forwards' });
-  if (how === 'keep') g.animate({ filter: ['brightness(1.5)', 'none'] }, { duration: CLOSE, easing: 'linear' });
+  if (how === 'keep') { const lit = getComputedStyle(place || doc.body).getPropertyValue('--hoard-acento').trim() || '#ecb84f'; g.animate({ backgroundColor: [`color-mix(in srgb,${lit} 26%,transparent)`, 'transparent'] }, { duration: MOVE, easing: 'linear' }); }      // the same light as when it lands
   if (how === 'discard') g.animate({ translate: ['0px 0px', '-24px 0px'], opacity: [1, 0] }, { duration: 130, easing: 'cubic-bezier(.3,0,.8,.5)', fill: 'forwards' });
   shutting.onfinish = shutting.oncancel = ghost.end; setTimeout(ghost.end, MOVE + 160);
   return () => { ghost.end(); flight?.end(); held?.remove(); };      // it could not be: nothing of it is left in sight
@@ -225,7 +225,7 @@ export function patch(node, html) {
   const alike = (a, b) => a.nodeType === b.nodeType && a.nodeName === b.nodeName && name(a) === name(b);
   const same = (a, b) => {
     if (a.nodeType !== 1) { if (a.data !== b.data) a.data = b.data; return; }
-    for (const { name: k } of [...a.attributes]) if (!b.hasAttribute(k) && !(k === 'aria-busy' && working.n?.get(a))) a.removeAttribute(k);
+    for (const { name: k } of [...a.attributes]) if (!b.hasAttribute(k) && !(k === 'aria-busy' && working.n?.get(a)) && !(k === 'hidden' && a.shadowRoot)) a.removeAttribute(k);      // what draws itself knows when it has nothing to say
     for (const { name: k, value } of b.attributes) if (a.getAttribute(k) !== value) a.setAttribute(k, value);
     if (a.nodeName === 'INPUT' && a !== doc.activeElement && a.type !== 'checkbox' && a.value !== (b.getAttribute('value') || '')) a.value = b.getAttribute('value') || '';
     children(a, b);

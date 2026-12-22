@@ -71,7 +71,7 @@ export function alignSounds(a, b) {
   lo[0] = 0; hi[n] = m; for (let i = 1; i <= n; i += 1) hi[i] = Math.max(hi[i], hi[i - 1]); for (let i = n - 1; i >= 0; i -= 1) lo[i] = Math.min(lo[i], lo[i + 1]); return walk(a, b, lo, hi);
 }
 
-const span = (r, l) => (r[1] - r[0] < 1 ? (l === 'es' ? `en ${clock(r[0], true)}` : `at ${clock(r[0], true)}`) : l === 'es' ? `de ${clock(r[0])} a ${clock(r[1])}` : `from ${clock(r[0])} to ${clock(r[1])}`);
+const span = (r, l) => (r[1] - r[0] < 1 ? (l === 'es' ? `en ${clock(r[0], true).replace('.', ',')}` : `at ${clock(r[0], true)}`) : l === 'es' ? `de ${clock(r[0])} a ${clock(r[1])}` : `from ${clock(r[0])} to ${clock(r[1])}`);
 /** Two sounds already heard ({hear}) as the changes between them. */
 export function compareSounds(a, b) {
   const { path, gone, come, gain } = alignSounds(a, b); const hop = a.hop; const S = (f) => Math.round(f * hop * 100) / 100; const silent = (s, from, to) => { let q = 0; for (let k = from; k < to; k += 1) if (s.loud[k] <= s.quiet) q += 1; return q >= (to - from) * 0.8; };

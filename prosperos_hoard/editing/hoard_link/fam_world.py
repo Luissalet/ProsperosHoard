@@ -162,6 +162,10 @@ def sentence(change: dict[str, Any]) -> dict[str, str]:
     trait, before, now, since = change["trait"], change.get("before"), change.get("now"), change.get("since")
     later = bool(since and since.get("order", 0) > 0)
     the, plural = _the(trait), _the(trait).startswith(("Los ", "Las "))
+    since_es = f"{', desde el' if later and since['label']['es'].lower().startswith('cap') else ', en'} {_in(since['label'], 'es')}" if later else ""
+    since_en = f", since {_in(since['label'], 'en')}" if later else ""
+    if the.startswith("«") and before is None and now and len(now) <= 90:      # «Estado» says little without what it is
+        return {"es": f"{trait}: {_flat(now)}{since_es}", "en": f"{trait}: {_flat(now)}{since_en}"}
     if before is None and now is not None:
         if later:
             return {"es": f"{the} {'son posteriores' if plural else 'es posterior'} ({_in(since['label'], 'es')})", "en": f"{trait} comes later ({_in(since['label'], 'en')})"}

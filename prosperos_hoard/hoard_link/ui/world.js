@@ -6,7 +6,7 @@
 //                                                                           for any other thing, what it was made from
 //   <hoard-made uri="hoard://ledger/report/3"></hoard-made>                what came out of a thing
 //   <hoard-world uri="hoard://writer/character/7"></hoard-world>           everything the apps have made of a character
-//   const who = await hoardWorld.pick({ type: 'character', reads: ['look', 'clothes', 'age'] });
+//   const who = await hoardWorld.pick({ type: 'character', reads: ['look', 'clothes', 'age'] });       type: 'character,place,item' lets the person say which
 //
 // Nothing is drawn when there is nothing to say, or the Hub does not answer. <hoard-related> puts the first two in the margin
 // of a thing by itself, only when there is something: an app writes them only to have them somewhere else.
@@ -17,8 +17,8 @@ const WORDS = {
   latest: ['Lo último que se sabe', 'The latest there is'], moment: ['Momento', 'Moment'], redo: ['Rehacer', 'Make again'], fine: ['Vale así', 'It is fine'], more: ['y {n} más', 'and {n} more'],
   until: ['Vale hasta el {x}', 'Right until {x}'], offerHere: ['Hay una versión nueva', 'There is a new version'], keepNew: ['Conservar la nueva', 'Keep the new one'], keepOld: ['Quedarse la de antes', 'Keep the old one'],
   isOffer: ['Versión nueva, por decidir', 'New version, to decide'], redoing: ['Rehaciendo', 'Making it again'], redone: ['Hay una versión nueva al lado de la anterior', 'There is a new version beside the old one'],
-  choose: ['Elegir', 'Choose'], search: ['Buscar personaje, lugar u objeto', 'Find a character, a place or an object'], empty: ['Ningún personaje con ese nombre', 'No character with that name'],
-  none: ['Aún no hay personajes. Se crean en Writer', 'There are no characters yet. Writer has them'], openWriter: ['Abrir Writer', 'Open Writer'], pick: ['Elegir del mundo', 'Choose from the world'], undo: ['Deshacer', 'Undo'],
+  choose: ['Elegir', 'Choose'], search: ['Buscar personaje, lugar u objeto', 'Find a character, a place or an object'], empty: ['Nada con ese nombre', 'Nothing with that name'],
+  none: ['Aún no hay {x}. Se crean en Writer', 'There are no {x} yet. Writer has them'], character: ['Personajes', 'Characters'], place: ['Lugares', 'Places'], item: ['Objetos', 'Objects'], kind: ['Clase', 'Kind'], openWriter: ['Abrir Writer', 'Open Writer'], pick: ['Elegir del mundo', 'Choose from the world'], undo: ['Deshacer', 'Undo'],
   replaced: ['Se conservó otra más nueva', 'A newer one was kept'], make: ['Hacer', 'Make'], upToDate: ['Al día', 'Up to date'], redoAll: ['Rehacer lo que se ha quedado atrás', 'Make again what was left behind'],
   nothing: ['Ninguna app ha hecho nada con esto todavía', 'No app has made anything of it yet'], start: ['Al principio', 'At the start'], accepted: ['Se da por bueno', 'Taken as right'], madeFrom: ['Viene de', 'Comes from'], cameOut: ['De aquí salió', 'Made from this'], behind: ['Se ha quedado atrás', 'Left behind'], less: ['Menos', 'Less'], keptNew: ['Te quedas con la nueva', 'The new one stays'], keptOld: ['Te quedas con la de antes', 'The old one stays'], open: ['Abrir', 'Open'], gone: ['Ya no está en su app', 'No longer in its app'],
   others: ['En otras apps', 'In other apps'],
@@ -44,9 +44,11 @@ look.replaceSync(`
 .lista .perfil{overflow:auto;padding:14px 16px;display:grid;gap:12px;align-content:start}.lista dl{margin:0;display:grid;grid-template-columns:110px minmax(0,1fr);gap:4px 12px}.lista dt{color:var(--hoard-tinta-3)}.lista dd{margin:0}
 .lista dd.otro{color:var(--hoard-acento-tinta)}
 .elegir{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(760px,calc(100vw - 24px));height:min(560px,calc(100vh - 48px));display:flex;flex-direction:column;overflow:hidden}
-.elegir .arriba{display:flex;gap:8px;padding:10px;border-bottom:1px solid var(--hoard-linea)}.elegir .arriba input{flex:1}.elegir .abajo{display:flex;justify-content:flex-end;gap:8px;padding:10px;border-top:1px solid var(--hoard-linea)}
+.elegir .arriba{display:flex;flex-wrap:wrap;gap:8px;padding:10px;border-bottom:1px solid var(--hoard-linea)}.elegir .arriba input{flex:1 1 180px;min-width:0}.elegir .abajo{display:flex;justify-content:flex-end;gap:8px;padding:10px;border-top:1px solid var(--hoard-linea)}
 .obra{display:grid;grid-template-columns:72px minmax(0,1fr) auto;gap:12px;align-items:start;padding:10px 0;border-top:1px solid var(--hoard-linea-suave)}.obra:first-child{border-top:0}
 .obra hoard-preview{width:72px;border-radius:2px;overflow:hidden}.obra .actos{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+.obras{container-type:inline-size;min-width:0}
+@container (max-width:440px){.obra{grid-template-columns:56px minmax(0,1fr)}.obra hoard-preview{width:56px}.obra .actos{grid-column:2;justify-content:flex-start}}
 @media(max-width:640px){.lista{grid-template-columns:1fr;grid-template-rows:45% 1fr}.lista .gente{border-right:0;border-bottom:1px solid var(--hoard-linea)}.obra{grid-template-columns:56px minmax(0,1fr)}.obra hoard-preview{width:56px}.obra .actos{grid-column:2;justify-content:flex-start}.w .h-btn{min-height:40px}}
 `);
 const dressed = (host) => { const box = shade(host); host.shadowRoot.adoptedStyleSheets = [...host.shadowRoot.adoptedStyleSheets, look]; return box; };
@@ -161,7 +163,7 @@ class World extends Element {
     }
     const missing = data.can_make.filter((c) => !c.have);
     if (this.hasAttribute('only-made') && !parts.length) return [];
-    return [el('div.w', null, this.hasAttribute('heading') ? el('b', null, t('others')) : null, parts.length ? el('div', null, parts) : el('div.t2', null, t('nothing')),
+    return [el('div.w', null, this.hasAttribute('heading') ? el('b', null, t('others')) : null, parts.length ? el('div.obras', null, parts) : el('div.t2', null, t('nothing')),
       data.behind > 1 ? el('div', null, button(t('redoAll'), () => post('redo', { source: data.thing.uri }).then((r) => { toast(`${t('redoing')}: ${r.started.length}`, { iconName: 'go' }); setTimeout(done, 3000); }, said))) : null,
       missing.length ? el('div.fila', null, missing.slice(0, 6).map((c) => button(`${appName(c.app)}: ${lower(both(c.label))}`, () => kit.convert([{ uri: data.thing.uri, title: data.thing.title }], { route: c.route }).then(done, () => {}), { ic: c.type }))) : null)];
   }
@@ -176,6 +178,8 @@ export const promptOf = (traits, reads) => valuesAt(traits || {}, reads).map(([,
 
 /** Let the person choose somebody of the world and the moment of the story; null when the window is closed. */
 export async function pick({ type = 'character', reads = null, title = null, project = '' } = {}) {
+  const kinds = [].concat(type).flatMap((one) => one.split(',')).filter(Boolean); let kind = kinds[0];
+  const wanted = () => (!reads || Array.isArray(reads) ? reads : reads[kind] || null);
   await Promise.all([ready, styled]); loadNames();
   return new Promise((resolve) => {
     let chosen = null; let result = null; let timer = 0;
@@ -185,23 +189,26 @@ export async function pick({ type = 'character', reads = null, title = null, pro
     const people = el('div.gente', { role: 'listbox', 'aria-label': title || t('pick') }); const card = el('div.perfil.w');
     const go = el('button.h-btn.h-btn-1', { type: 'button', disabled: true, onclick: () => take() }, t('choose'));
     const find = el('input.h-campo', { type: 'search', placeholder: t('search'), 'aria-label': t('search'), oninput: () => { clearTimeout(timer); timer = setTimeout(list, 160); } });
+    const which = kinds.length > 1 ? el('div.h-seg', { role: 'group', 'aria-label': t('kind') }, kinds.map((one) => el('button', { type: 'button', 'aria-pressed': String(one === kind), onclick: (e) => {
+      kind = one; [...which.children].forEach((n) => n.setAttribute('aria-pressed', String(n === e.currentTarget))); chosen = null; go.disabled = true; card.replaceChildren(); list();
+    } }, t(one)))) : null;
     const take = async () => {
       if (!chosen) return; go.disabled = true;
       const moment = card.querySelector('select')?.value || ''; const uri = chosen.uri + (moment ? '#at:' + moment : ''); let data = null;
       const stage = chosen.stages.find((s) => s.at === moment);
-      try { data = await ask(`/api/things/material?uri=${q(uri)}&type=${chosen.type}/json,data/json`); } catch (error) {
+      try { data = await ask(`/api/things/material?uri=${q(uri)}&type=${['character', 'place'].includes(chosen.type) ? `${chosen.type}/json,` : ''}data/json`); } catch (error) {
         // their app is closed: what the Hub remembers of them is the same card, without the picture
         const values = moment ? await ask('/api/world?uri=' + q(chosen.uri)).then((got) => got.thing.stages.find((s) => s.at === moment)?.values, () => null) : chosen.values;
         if (!values) { said(error); go.disabled = false; return; }
         data = { json: { name: chosen.title, uri: chosen.uri, project: chosen.project?.title, at: stage ? { id: stage.at, label: stage.label, order: stage.order } : null, traits: Object.fromEntries(Object.entries(values).map(([part, said_]) => [part, { values: said_ }])) } };
       }
       const json = data.json || {};
-      result = { uri, name: chosen.title, at: json.at || (stage && { id: stage.at, label: stage.label, order: stage.order }) || null, card: json, prompt: promptOf(json.traits || chosen.values, reads), thing: chosen };
+      result = { uri, name: chosen.title, at: json.at || (stage && { id: stage.at, label: stage.label, order: stage.order }) || null, kind, card: json, prompt: promptOf(json.traits || chosen.values, wanted()), thing: chosen };
       box.close();
     };
     const show = async (thing) => {
       chosen = thing; go.disabled = false; [...people.children].forEach((n) => n.setAttribute('aria-selected', String(n.dataset.uri === thing.uri)));
-      const facts = el('dl'); const paint = (values, first) => facts.replaceChildren(...valuesAt(values, reads).flatMap(([p, k, v]) => [el('dt', null, k), el('dd' + (first && first[p]?.values?.[k] !== v && first[p]?.[k] !== v ? '.otro' : ''), null, v)]));
+      const facts = el('dl'); const paint = (values, first) => facts.replaceChildren(...valuesAt(values, wanted()).flatMap(([p, k, v]) => [el('dt', null, k), el('dd' + (first && first[p]?.values?.[k] !== v && first[p]?.[k] !== v ? '.otro' : ''), null, v)]));
       paint(thing.values);
       const moments = thing.stages.length > 1 ? el('label.fila', null, el('span.t3', null, t('moment')), el('select.h-sel', { onchange: async (e) => {
         const wanted = e.target.value; if (!wanted) { paint(thing.values); return; }
@@ -210,14 +217,15 @@ export async function pick({ type = 'character', reads = null, title = null, pro
       card.replaceChildren(el('div', null, el('b', null, thing.title), thing.project ? el('div.t2', null, thing.project.title) : null), thing.summary ? el('div.t2', null, thing.summary) : '', moments || '', facts);
     };
     async function list() {
-      let rows = [];
-      try { rows = (await ask(`/api/world/things?type=${q(type)}&q=${q(find.value.trim())}&project=${q(project)}&limit=200`)).things; } catch (error) { people.replaceChildren(el('div.h-vacio', null, el('b', null, error.message))); return; }
+      let rows = []; const asked = kind;
+      try { rows = (await ask(`/api/world/things?type=${q(kind)}&q=${q(find.value.trim())}&project=${q(project)}&limit=200`)).things; } catch (error) { people.replaceChildren(el('div.h-vacio', null, el('b', null, error.message))); return; }
+      if (asked !== kind) return;
       people.replaceChildren(...(rows.length ? rows.map((r) => el('button.h-fila', { type: 'button', role: 'option', 'data-uri': r.uri, 'aria-selected': 'false', onclick: () => show(r), ondblclick: take }, small(r.uri), el('span.h-crece', null, r.title), el('small', null, r.project?.title || '')))
-        : [el('div.h-vacio', null, el('b', null, find.value.trim() ? t('empty') : t('none')))]));
+        : [el('div.h-vacio', null, el('b', null, find.value.trim() ? t('empty') : t('none', { x: t(kind).toLowerCase() })))]));
       if (rows.length && !rows.some((r) => r.uri === chosen?.uri)) show(rows[0]);
     }
     panel.classList.add('elegir');
-    panel.replaceChildren(el('div.arriba', null, find, el('button.h-btn.h-btn-0.h-btn-i', { type: 'button', 'aria-label': 'Esc', onclick: () => box.close() }, icon('x'))), el('div.lista', null, people, card), el('div.abajo', null, go));
+    panel.replaceChildren(el('div.arriba', null, which, find, el('button.h-btn.h-btn-0.h-btn-i', { type: 'button', 'aria-label': 'Esc', onclick: () => box.close() }, icon('x'))), el('div.lista', null, people, card), el('div.abajo', null, go));
     panel.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.target.closest('button')) { e.preventDefault(); take(); }
       if (e.target === find && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); const rows = [...people.querySelectorAll('.h-fila')]; const next = rows[rows.findIndex((n) => n.getAttribute('aria-selected') === 'true') + (e.key === 'ArrowDown' ? 1 : -1)]; next?.click(); next?.scrollIntoView({ block: 'nearest' }); }

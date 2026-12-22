@@ -6,22 +6,22 @@
 // Adding a kind of thing: loaders[kind] reads its file into the block (pixels, points, samples), compare.js or a reader
 // says what changed, and painters[kind] draws it: {views: [[id, word]], paint(ctx) → {go(change), key(event), stop()}}.
 
-import { asView, both, compare, merge, num, plain, showValue, words } from './compare.js';
+import { asView, both, compare, merge, num, plain, showValue, whatIs, words } from './compare.js';
 import { kit, paint, parse, previewOf, styled } from './gestures.js';
 
 const { el, icon, lang, reduced, shade, windowed } = kit;
 
 const TEXT = {
-  es: { before: 'Antes', after: 'Después', together: 'Juntos', sides: 'Lado a lado', curtain: 'Cortina', blink: 'Parpadeo', difference: 'Diferencia', distance: 'Distancia', of: (a, b) => `${a} de ${b}`, next: 'Siguiente cambio', previous: 'Cambio anterior',
+  es: { before: 'Antes', after: 'Después', together: 'Juntos', sides: 'Lado a lado', page: 'Una página', one: 'Uno a uno', text: 'Solo el texto', curtain: 'Cortina', blink: 'Parpadeo', difference: 'Diferencia', distance: 'Distancia', of: (a, b) => `${a} de ${b}`, next: 'Siguiente cambio', previous: 'Cambio anterior',
     all: 'Ver todo', only: 'Solo los cambios', loading: 'Comparando', down: 'pasa más abajo', up: 'pasa más arriba', above: 'estaba más arriba', below: 'estaba más abajo', was: (n) => `estaba en la fila ${n}`, field: 'Dato', keep: 'Conservar', discard: 'Descartar',
     keepAll: 'Conservar todo', discardAll: 'Descartar todo', apply: 'Conservar lo elegido', staying: (a, b) => `Se conservan ${a} de ${b}`, lost: 'Esa versión ya no está guardada', gone: 'Ya no existe', failed: 'No se pudo abrir', empty: 'vacío', change: 'Cambio', compare: 'Comparar',
     close: 'Cerrar', split: 'Aquí se parte', joined: 'Aquí se unía', dont: 'No sé comparar esto por dentro. Estas son las dos.', partial: 'Solo está comparado el principio.', none: 'No había nada', now: 'Ya no está', unkept: 'El fichero de entonces no se guardó',
-    same: { paragraph: (n) => (n === 1 ? '1 párrafo igual' : `${n} párrafos iguales`), row: (n) => (n === 1 ? '1 fila igual' : `${n} filas iguales`), line: (n) => (n === 1 ? '1 línea igual' : `${n} líneas iguales`) } },
-  en: { before: 'Before', after: 'After', together: 'Together', sides: 'Side by side', curtain: 'Curtain', blink: 'Blink', difference: 'Difference', distance: 'Distance', of: (a, b) => `${a} of ${b}`, next: 'Next change', previous: 'Previous change',
+    same: { paragraph: (n) => (n === 1 ? '1 párrafo igual' : `${n} párrafos iguales`), row: (n) => (n === 1 ? '1 fila igual' : `${n} filas iguales`), line: (n) => (n === 1 ? '1 línea igual' : `${n} líneas iguales`), page: (n) => (n === 1 ? '1 página igual' : `${n} páginas iguales`) } },
+  en: { before: 'Before', after: 'After', together: 'Together', sides: 'Side by side', page: 'One page', one: 'One by one', text: 'Text only', curtain: 'Curtain', blink: 'Blink', difference: 'Difference', distance: 'Distance', of: (a, b) => `${a} of ${b}`, next: 'Next change', previous: 'Previous change',
     all: 'Show all', only: 'Changes only', loading: 'Comparing', down: 'moves further down', up: 'moves further up', above: 'was further up', below: 'was further down', was: (n) => `was in row ${n}`, field: 'Field', keep: 'Keep', discard: 'Discard',
     keepAll: 'Keep all', discardAll: 'Discard all', apply: 'Keep what I chose', staying: (a, b) => `Keeping ${a} of ${b}`, lost: 'That version is no longer kept', gone: 'It no longer exists', failed: 'It could not be opened', empty: 'empty', change: 'Change', compare: 'Compare',
     close: 'Close', split: 'Split here', joined: 'Joined here', dont: 'I cannot compare the inside of this. These are the two.', partial: 'Only the beginning is compared.', none: 'There was nothing', now: 'It is not there any more', unkept: 'Its file from back then was not kept',
-    same: { paragraph: (n) => (n === 1 ? '1 paragraph the same' : `${n} paragraphs the same`), row: (n) => (n === 1 ? '1 row the same' : `${n} rows the same`), line: (n) => (n === 1 ? '1 line the same' : `${n} lines the same`) } },
+    same: { paragraph: (n) => (n === 1 ? '1 paragraph the same' : `${n} paragraphs the same`), row: (n) => (n === 1 ? '1 row the same' : `${n} rows the same`), line: (n) => (n === 1 ? '1 line the same' : `${n} lines the same`), page: (n) => (n === 1 ? '1 page the same' : `${n} pages the same`) } },
 };
 const PART = { text: ['Texto', 'Text'], code: ['Código', 'Code'], table: ['Tabla', 'Table'], image: ['Imagen', 'Picture'], gallery: ['Imágenes', 'Pictures'], audio: ['Audio', 'Audio'], video: ['Vídeo', 'Video'], mesh: ['Pieza', 'Model'], document: ['Documento', 'Document'],
   facts: ['Datos', 'Facts'], colors: ['Colores', 'Colours'], json: ['Datos', 'Data'] };
@@ -112,11 +112,11 @@ export const loaders = {
 /** kind → async (x, y) => y with what comes of measuring one against the other (`against`), when both were read. */
 export const pairers = {};
 /** Kinds whose reading and painting live in their own file, loaded the first time one is compared. */
-const APART = { mesh: 'compare-solid.js', gallery: 'compare-slides.js', audio: 'compare-wave.js' };
+const APART = { mesh: 'compare-solid.js', gallery: 'compare-slides.js', audio: 'compare-wave.js', document: 'compare-pages.js', video: 'compare-film.js' };
 async function withFiles(X, Y) {
   const kinds = new Set((X.blocks || []).map((b) => b.as).filter((as) => (Y.blocks || []).some((b) => b.as === as || (GROUP.has(as) && GROUP.has(b.as)))));
   if ([...X.blocks || [], ...Y.blocks || []].some((b) => b.as === 'gallery') && kinds.has('image')) kinds.add('gallery'); if (kinds.has('gallery')) kinds.add('image');
-  await Promise.all([...kinds].filter((as) => APART[as] && !painters[as]).map((as) => import(new URL(APART[as], import.meta.url).href).then((m) => m.install?.({ loaders, pairers, painters, sheets }), () => {})));
+  await Promise.all([...kinds].filter((as) => APART[as] && !painters[as]).map((as) => import(new URL(APART[as], import.meta.url).href).then((m) => m.install?.({ loaders, pairers, painters, sheets, foldRuns }), () => {})));
   const [P, Q] = await Promise.all([X, Y].map(async (view) => ({ ...view, blocks: await Promise.all((view.blocks || []).map((b) => (loaders[b.as] && kinds.has(b.as) ? loaders[b.as](b).catch(() => b) : b))) })));
   for (const as of kinds) if (pairers[as]) { const mine = P.blocks.filter((b) => b.as === as); let n = 0; for (let j = 0; j < Q.blocks.length; j += 1) if (Q.blocks[j].as === as && mine[n]) { const x = mine[n]; n += 1; Q.blocks[j] = await pairers[as](x, Q.blocks[j]).catch(() => Q.blocks[j]); } }
   return [P, Q];
@@ -355,9 +355,9 @@ export class CompareView {
 
   draw() {
     const { result } = this; const part = result.parts[this.part]; const l = lang(); this.inside?.stop?.(); this.inside = null; const painter = (part && part.a >= 0 && part.b >= 0 && !part.unknown && painters[part.as]) || pair;
-    const views = painter.views; const wanted = this.view || this.host.getAttribute('view') || ''; const view = (views.find((v) => v[0] === wanted) || views[0] || [''])[0];
+    const views = this.small && painter.small ? painter.views.filter((v) => painter.small.includes(v[0])) : painter.views; const wanted = this.view || this.host.getAttribute('view') || ''; const view = (views.find((v) => v[0] === wanted) || views[0] || [''])[0];
     const seg = (items, on, pick) => el('div.h-seg', { role: 'group' }, items.map(([id, text]) => el('button', { type: 'button', 'aria-pressed': String(id === on), onclick: () => pick(id) }, text))); const again = () => { const { at } = this; this.draw(); this.at = at; this.point(true); this.feet(); };
-    this.bar.hidden = this.bare; const long = part && !part.same && painter !== pair && ['text', 'code', 'table'].includes(part.as);
+    this.bar.hidden = this.bare; const long = part && !part.same && painter !== pair && ['text', 'code', 'table', 'document'].includes(part.as);
     this.bar.replaceChildren(...[el('div.res', { role: 'status' }, both(result.summary, l)), result.parts.length > 1 ? seg(result.parts.map((p, i) => [i, PART[p.as][l === 'es' ? 0 : 1]]), this.part, (i) => { this.part = i; this.at = -1; this.draw(); }) : null,
       views.length > 1 ? seg(views.map(([id, name]) => [id, t(name)]), view, (id) => { this.view = id; again(); }) : null, long ? el('button.h-btn.h-btn-0', { type: 'button', onclick: () => { this.all = !this.all; again(); } }, this.all ? t('only') : t('all')) : null].filter(Boolean));
     this.body.replaceChildren(); if (!part) { this.body.append(el('div.vacio', null, both(result.summary, l))); this.feet(); return; }
@@ -371,10 +371,10 @@ export class CompareView {
 
   /** The bar at the foot: which change is in front, the way to the others, and what stays. */
   feet() {
-    const list = this.result.changes; this.foot.hidden = !list.length || (this.bare && !this.choosing); if (!list.length) return; const c = list[this.at]; const l = lang(); const on = c && !this.off.has(c.id);
+    const list = this.result.changes; this.foot.hidden = !list.length || (this.bare && !this.choosing); if (!list.length) return; const c = list[this.at]; const l = lang(); const told = c ? [both(c.label, l), both(whatIs(c), l)].filter(Boolean).join(': ') : ''; const on = c && !this.off.has(c.id);
     const step = (dir, label, ic) => el('button.h-btn.h-btn-0.h-btn-i', { type: 'button', 'aria-label': label, title: `${label} (${dir > 0 ? 'J' : 'K'})`, onclick: () => this.step(dir) }, icon(ic));
     const act = (word, key, run, pressed) => el('button.h-btn.h-btn-s' + (c ? '' : '.h-btn-0'), { type: 'button', ...(c ? { 'aria-pressed': String(pressed) } : {}), onclick: run }, word, key && !this.small ? el('kbd.h-tecl', null, key) : null);
-    this.foot.replaceChildren(...[step(-1, t('previous'), 'previous'), el('span.cuantos', null, c ? t('of', this.at + 1, list.length) : String(list.length)), step(1, t('next'), 'next'), el('span.que', { 'aria-live': 'polite', title: c ? both(c.label, l) : null }, c ? both(c.label, l) : this.choosing ? t('staying', list.length - this.off.size, list.length) : ''),
+    this.foot.replaceChildren(...[step(-1, t('previous'), 'previous'), el('span.cuantos', null, c ? t('of', this.at + 1, list.length) : String(list.length)), step(1, t('next'), 'next'), el('span.que', { 'aria-live': 'polite', title: c ? told : null }, c ? told : this.choosing ? t('staying', list.length - this.off.size, list.length) : ''),
       ...(!this.choosing ? [] : c ? [act(t('keep'), 'A', () => this.keep([c.id]), on), act(t('discard'), 'X', () => this.discard([c.id]), !on)] : [act(t('keepAll'), '', () => this.keep('all')), act(t('discardAll'), '', () => this.discard('all'))])]);
   }
 
