@@ -33,6 +33,15 @@ body.pr > .pr-foot { grid-area: e; display: flex; align-items: center; gap: 14px
 .pr-status:hover { background: var(--hoard-pasar); color: var(--hoard-tinta); }
 .pr-status .h-prog { width: 72px; }
 .pr-status span { max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* the machine, in one line of the bar; its detail opens upwards */
+.pr-foot .vitals-pill { height: 22px; padding: 0 6px; gap: 14px; border: 0; border-radius: var(--hoard-r1); background: none; color: inherit; font: inherit; line-height: 22px; white-space: nowrap; }
+.pr-foot .vitals-pill:hover { background: var(--hoard-pasar); color: var(--hoard-tinta); }
+.pr-foot .vitals-pill .mono { font: inherit; font-variant-numeric: tabular-nums; }
+.pr-foot .vitals-gpus { display: flex; gap: 12px; }
+.pr-foot .vitals-gpu { display: flex; align-items: center; gap: 6px; }
+.pr-foot .vitals-gpu strong { font-weight: 500; }
+.pr-foot .vitals .tank { width: 36px; height: 4px; border-radius: 1px; }
+.pr-foot .vitals-pop { top: auto; bottom: calc(100% + 6px); padding: 12px 16px 14px; border: 0; border-radius: var(--hoard-r3); background: var(--hoard-alza); color: var(--hoard-tinta); box-shadow: var(--hoard-s3); }
 .pr-jobs { position: absolute; left: -6px; bottom: 26px; width: 340px; max-height: 60vh; overflow: auto; padding: 6px; border-radius: var(--hoard-r3); font-size: var(--hoard-f2); z-index: 60; }
 .pr-jobs[hidden] { display: none; }
 .pr-job { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; padding: 4px 4px 8px 8px; }
