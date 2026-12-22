@@ -189,3 +189,32 @@ def test_a_sound_and_a_layer_shot_from_the_tools(client):
     made = app.state.store.get_asset(r["job"]["asset_ids"][0])
     assert made["kind"] == "video" and made["duration_s"] == .5 and made["name"] == "Golpe" and made["recipe"]["input_asset_ids"] == ids
     assert c.post("/api/agent/studio_layer_shot", json={"project": pid, "shot": {"layers": []}}).status_code >= 400
+
+
+def test_the_place_and_the_characters_are_drawn_first_and_every_shot_from_them(client, fake_comfy):
+    c, app, _ = client
+    reply = json.dumps({"title": "El farero", "ambience": "sea", "people": [
+        {"name": "Tomás", "kind": "character", "look": "an old lighthouse keeper of clay, yellow raincoat"}, {"name": "La linterna", "kind": "place", "look": "the lamp room of a lighthouse"},
+        {"name": "Nadie", "kind": "ghost", "look": "x"}], "shots": [
+        {"text": "Limpia la lente.", "visual": "he wipes the lens", "seconds": 1, "sounds": [], "cast": ["Tomás", "La linterna"], "framing": "medium", "move": "static"},
+        {"text": "El mar.", "visual": "black sea at night", "seconds": 1, "sounds": ["wave"], "cast": [], "framing": "wide", "move": "static"}]})
+    app.state.short_hooks = {"chat": lambda m, n, t: reply}
+    plan = c.post("/api/agent/studio_director", json={"action": "plan", "idea": "un farero", "director": {"wordless": True}}).json()
+    assert [(p["name"], p["kind"]) for p in plan["people"]] == [("Tomás", "character"), ("La linterna", "location")] and plan["shots"][0]["cast"] == ["Tomás", "La linterna"]
+    for s in plan["shots"]:
+        s["motion"] = "still"
+    r = c.post("/api/agent/studio_director", json={"action": "create", "name": plan["title"], "shots": plan["shots"], "settings": {"animatic": False},
+                                                   "director": {"wordless": True, "people": plan["people"], "ambience": plan["ambience"], "title_card": "none"},
+                                                   "options": {"timeline": {"aspects": ["16:9"], "qualities": ["preview"]}}}).json()
+    assert wait_job(c, r["job"]["id"])["state"] == "done"
+    slug = r["production"]["slug"]
+    project = _state(app.state.store, slug)["project_id"]
+    cast = {x["name"]: x for x in app.state.store.list_characters(project)}
+    assert set(cast) == {"Tomás", "La linterna"} and cast["La linterna"]["element"] == "location" and all(x["canonical_asset_id"] for x in cast.values())
+    film = c.post("/api/agent/studio_director", json={"action": "get", "production": slug}).json()["director"]
+    first, second = (app.state.store.get_asset(s["still"])["recipe"] for s in film["shots"])
+    assert first["template"] == "qwen21_edit" and second["template"] == "qwen21_txt2img", (first["template"], second["template"])
+    drawn = json.dumps(first, ensure_ascii=False)
+    assert "the character from <image1> in the place from <image2>. He wipes the lens." in drawn
+    sheets = [json.dumps(app.state.store.get_asset(x["canonical_asset_id"])["recipe"]) for x in cast.values()]
+    assert any("plain light grey background" in p for p in sheets) and any("It is empty" in p for p in sheets)

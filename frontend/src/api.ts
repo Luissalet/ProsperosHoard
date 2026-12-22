@@ -1164,10 +1164,12 @@ export interface DirectorCatalog {
   eras: { year: number; prompt: string }[];
   engines: { id: string; name: string }[];
   wordless: {
-    motions: { id: string; name: string }[]; drawings: { id: number; name: string }[]; titles: { id: string; name: string }[];
+    kinds: { id: string; name: string }[]; motions: { id: string; name: string }[]; drawings: { id: number; name: string }[]; titles: { id: string; name: string }[];
     sounds: { effects: { id: string; name: string; db: number }[]; ambiences: { id: string; name: string }[]; places: { id: string; name: string }[] };
   };
 }
+/** The place or a character of a film without a narrator: drawn alone first, then in every shot that names it. */
+export interface FilmPerson { name: string; kind: string; look: string }
 /** One sound of a shot, `at` seconds from its start. */
 export interface ShotSound { sound: string; at: number; place?: string; db?: number; pan?: number; seconds?: number; seed?: number }
 export interface DirectorShot {
@@ -1178,7 +1180,7 @@ export interface DirectorShot {
 }
 export interface DirectorDirection {
   picks: Record<string, string>; era: number | null; move: string; effects: string[]; engine: string; takes: number;
-  end_frames: boolean; sfx: boolean; cast: string[]; wordless?: boolean; drawings?: number; ambience?: string; title_card?: string;
+  end_frames: boolean; sfx: boolean; cast: string[]; wordless?: boolean; drawings?: number; ambience?: string; title_card?: string; people?: FilmPerson[];
 }
 export interface DirectorFilm {
   production: string; name: string; status: string; stage?: string | null; title?: string | null; idea?: string;
@@ -1943,7 +1945,7 @@ export const api = {
   explainer: (body: Record<string, unknown>) => request<{ production: ProductionView; explainer: ExplainerProject; job?: Job }>("POST", "/generation/api/explainers", body),
   directorCatalog: (lang: string) => request<DirectorCatalog>("GET", `/generation/api/director/catalog?lang=${lang}`),
   directorPlan: (body: Record<string, unknown>) =>
-    request<{ idea: string; shots: DirectorShot[]; source: "llm" | "split"; note?: string; title?: string; ambience?: string }>("POST", "/generation/api/director", { ...body, action: "plan" }),
+    request<{ idea: string; shots: DirectorShot[]; source: "llm" | "split"; note?: string; title?: string; ambience?: string; people?: FilmPerson[] }>("POST", "/generation/api/director", { ...body, action: "plan" }),
   directorCreate: (body: Record<string, unknown>) =>
     request<{ director: DirectorFilm; production: ProductionView; job?: Job }>("POST", "/generation/api/director", { ...body, action: "create" }),
   directorFilm: (production: string) => request<{ director: DirectorFilm }>("POST", "/generation/api/director", { action: "get", production }),

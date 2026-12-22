@@ -4339,6 +4339,15 @@ def create_app(data_dir: Path, static_dir: Optional[Path] = None, port: int = 88
     # pool spreads its frames and clips) and checkpoints into
     # data/productions/<slug>/state.json - see productions.py.
     class AppStudio:
+        def reads_references(self, project_id: str, requested: Optional[str] = None) -> bool:
+            """Whether the image engine a film gets draws from several pictures at once."""
+            try:
+                info = engine.object_info_live_or_cached(backend)
+            except Exception:  # noqa: BLE001 - no ComfyUI answering: its own error comes with the first picture
+                return True
+            name = requested if requested and requested != "auto" else store.get_project(project_id).get("image_engine")
+            return engine.engine_family(engine.resolve_image_engine(info, name, "edit")) in engine.REFERENCE_TAGS
+
         def generate(self, project_id: str, body: dict[str, Any]) -> dict[str, Any]:
             return op_generate(project_id, GenerateImageBody(**{k: v for k, v in body.items() if v is not None}))["job"]
 

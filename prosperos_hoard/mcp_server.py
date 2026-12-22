@@ -1633,7 +1633,8 @@ def studio_director(action: str = "plan", idea: str = "", production: Optional[s
     then has `seconds`, `sounds` [{sound, at, place, db, pan}] (ids: studio_sound_effect), `quiet` (silence there), and `motion`:
     "video" (the video model), "still", "poses" (its takes change on every blow, the camera shakes; no GPU) or "layers"
     (with `layers`, as in studio_layer_shot; image "still" is the shot's own picture). Its `text` only says what happens.
-    For the same characters and place in every shot, give them a reference picture in the cast and name them in `cast`.
+    director.people [{name, kind: "location"|"character"|"prop", look (English)}], 4 at most, are drawn first, kept in the project's
+    cast and every shot that names them in `cast` is drawn from their pictures; plan returns them: pass them on to create.
     action="edit" (production): changes [{id, text|visual|action|framing|move|effects|cast|animate|seconds|sounds|motion|quiet|layers},
     {id, still|clip: asset_id} (a picture or a video of the library for that shot; also in the shots of action="create"),
     {id, redo: "image"|"clip"}, {id, take: asset_id}, {id, delete: true}, {after: id|null, text, ...},

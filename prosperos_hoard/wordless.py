@@ -9,7 +9,9 @@ changes in the pipeline:
   (stop motion: the other takes of the shot come in on every blow, the camera shakes and dust falls; no model) and
   `layers` (a shot written layer by layer, see layer_shots.py);
 - `drawings` is how many different pictures a second has: 24 is smooth, 12 and 8 look like puppets shot by hand;
-- the title is a card at the end or at the start.
+- the title is a card at the end or at the start;
+- `people` are the place, the characters and the things that come back from shot to shot. Those without a picture in the
+  project's cast are drawn first, alone, and kept there; every shot that names them in its `cast` is drawn from them.
 """
 
 from __future__ import annotations
@@ -20,6 +22,7 @@ from typing import Any, Optional
 from . import layer_shots, sound_kit
 
 MAX_SHOTS = 48
+LOOK = "film still, rich detail, no text"
 MIN_SHOT_S, MAX_SHOT_S, DEFAULT_SHOT_S = 0.4, 15.0, 3.0
 MOTIONS = {
     "video": {"es": "Vídeo generado", "en": "Generated video"},
@@ -46,7 +49,7 @@ def catalog(lang: str = "es") -> dict[str, Any]:
     def options(table: dict[Any, dict[str, str]]) -> list[dict[str, Any]]:
         return [{"id": k, "name": v[name]} for k, v in table.items()]
 
-    return {"motions": options(MOTIONS), "drawings": options(DRAWINGS), "titles": options(TITLES), "sounds": sound_kit.catalog(lang)}
+    return {"kinds": options(KINDS), "motions": options(MOTIONS), "drawings": options(DRAWINGS), "titles": options(TITLES), "sounds": sound_kit.catalog(lang)}
 
 
 # ------------------------------------------------------------------ spec
@@ -108,6 +111,42 @@ def film_fields(d: dict[str, Any], fail: Any) -> dict[str, Any]:
     return {"drawings": int(drawings), "ambience": ambience, "title_card": title}
 
 
+KINDS = {"character": {"es": "Personaje", "en": "Character"}, "location": {"es": "Lugar", "en": "Place"}, "prop": {"es": "Objeto", "en": "Object"}}
+MAX_PEOPLE = 4                                    # as many pictures as a shot can be drawn from
+
+
+def people(raw: Any, strict: bool, fail: Any) -> list[dict[str, str]]:
+    """The place and the characters of the film: [{name, kind, look}] (`look` in English, for the image model)."""
+    out: list[dict[str, str]] = []
+    if raw in (None, ""):
+        return out
+    if not isinstance(raw, list):
+        if strict:
+            raise fail("director.people is a list of {name, kind, look}")
+        return out
+    for i, p in enumerate(raw):
+        p = p if isinstance(p, dict) else {}
+        name = " ".join(str(p.get("name") or "").split()).lstrip("@")[:60]
+        look = " ".join(str(p.get("look") or p.get("prompt") or p.get("description") or "").split())[:500]
+        kind = str(p.get("kind") or "character").lower()
+        kind = {"place": "location", "set": "location", "object": "prop", "person": "character"}.get(kind, kind)
+        if not name or not look or kind not in KINDS:
+            if strict:
+                raise fail(f"director.people[{i}] needs name, look and a kind ({', '.join(KINDS)})")
+            continue
+        if name.lower() not in {q["name"].lower() for q in out} and len(out) < MAX_PEOPLE:
+            out.append({"name": name, "kind": kind, "look": look})
+    return out
+
+
+def sheet_prompt(person: dict[str, str], style: str) -> str:
+    """The picture a place or a character is kept by: alone, whole and in a plain light."""
+    alone = {"location": "The whole place in one wide shot at eye level, every corner of it in view. It is empty: no people, no animals.",
+             "character": "Alone, full body from head to feet, standing and facing the camera, arms relaxed, on a plain light grey background, soft even light.",
+             "prop": "Alone, whole, on a plain light grey background, soft even light."}[person["kind"]]
+    return " ".join(p.rstrip(". ") + "." for p in (person["look"], alone, style, "No text, no letters") if p.strip())
+
+
 def messages(idea: str, lang: str, duration_s: float, n: int, style: str, moves: str, framings: str, cast: list[str]) -> list[dict[str, Any]]:
     """The brief for the language model: a film with no words, shot by shot, with its sounds."""
     effects = ", ".join(sound_kit.EFFECTS)
@@ -116,20 +155,23 @@ def messages(idea: str, lang: str, duration_s: float, n: int, style: str, moves:
         f"Exactly {n} shots, about {int(duration_s)} seconds in all. No narrator, no dialogue, no signs or letters: everything is understood "
         "from what is seen and heard. One place, few characters, one clear want, and an ending that turns the story round.\n"
         + (f"Direction for every shot: {style}.\n" if style else "")
-        + (f"Recurring characters and places (name them exactly like this in \"cast\" when they appear): {', '.join(cast)}.\n" if cast else "")
-        + "For every shot give:\n"
+        + (f"These already have a picture; name them exactly like this in \"cast\" when they appear: {', '.join(cast)}.\n" if cast else "")
+        + f"First give \"people\": the place and the characters or things that come back from shot to shot (at most {MAX_PEOPLE - min(MAX_PEOPLE, len(cast))}"
+        + (", besides those" if cast else "") + "), each one {\"name\", \"kind\": \"location\", \"character\" or \"prop\", \"look\": an exact English description for an "
+        "image model: material, age, shape, clothes, colours}. Invented ones only: no real person, brand or character of others.\n"
+        "For every shot give:\n"
         f"- \"text\": what happens, in {lang}, one short sentence for whoever reads the script;\n"
-        "- \"visual\": an English description of the first frame for an image model: subject, place, light, composition; it must stand alone, "
-        "naming the place and the characters every time (the model never sees the other shots);\n"
+        "- \"visual\": an English description of the first frame for an image model: who, where in the place, light, composition; it must stand "
+        "alone (the model never sees the other shots);\n"
         "- \"action\": in English, what moves during the shot, in one sentence;\n"
         "- \"seconds\": how long it lasts, from 0.8 to 6: short where it surprises, long where we wait;\n"
         "- \"sounds\": what is heard and when, a list of {\"sound\": id, \"at\": seconds from the start of the shot, \"place\": where it comes from}. "
         f"Ids: {effects}. Places: {', '.join(sound_kit.PLACES)}. Leave it empty where silence says more;\n"
         f"- \"framing\": one of {framings};\n- \"move\": the camera move, one of {moves};\n"
-        + ("- \"cast\": the recurring characters and places in the shot, by name (a list, may be empty).\n" if cast else "")
-        + f"Also give \"title\" (at most 60 characters, in {lang}) and \"ambience\" (one of {', '.join(sound_kit.BEDS)}).\n"
-        "Answer with one JSON object only: {\"title\": \"...\", \"ambience\": \"room\", \"shots\": [{\"text\": \"...\", \"visual\": \"...\", "
-        "\"action\": \"...\", \"seconds\": 2.5, \"sounds\": [{\"sound\": \"thud\", \"at\": 0.8, \"place\": \"above\"}], \"framing\": \"wide\", \"move\": \"static\"}]}"
+        + "- \"cast\": who and what of those is in the shot, by name, the place included (a list, may be empty).\n"
+        f"Also give \"title\" (at most 60 characters, in {lang}) and \"ambience\" (one of {', '.join(sound_kit.BEDS)}).\n"
+        "Answer with one JSON object only: {\"title\": \"...\", \"ambience\": \"room\", \"people\": [{\"name\": \"...\", \"kind\": \"character\", \"look\": \"...\"}], \"shots\": [{\"text\": \"...\", \"visual\": \"...\", "
+        "\"action\": \"...\", \"seconds\": 2.5, \"sounds\": [{\"sound\": \"thud\", \"at\": 0.8, \"place\": \"above\"}], \"framing\": \"wide\", \"move\": \"static\", \"cast\": [\"...\"]}]}"
     )
     return [{"role": "system", "content": "You are a film director who tells stories without words. You answer with one JSON object and nothing else."},
             {"role": "user", "content": user}]

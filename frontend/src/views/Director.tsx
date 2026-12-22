@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { ArrowDown, ArrowUp, Clapperboard, ImagePlus, Play, Plus, RefreshCw, Save, Trash2, Volume2, Wand2 } from "lucide-react";
-import { api, fileUrl, type Character, type CuratedVoice, type DirectorCatalog, type DirectorFilm, type DirectorShot, type ProductionState, type ShotSound } from "../api";
+import { api, fileUrl, type Character, type CuratedVoice, type DirectorCatalog, type DirectorFilm, type DirectorShot, type FilmPerson, type ProductionState, type ShotSound } from "../api";
 import { useT } from "../i18n";
 import { Modal, useApp } from "../components/ui";
 import { BeforeAfter, Decide, Proposed, productionUri, type Proposals } from "../components/proposals";
@@ -143,6 +143,8 @@ export function DirectorModal({ onClose, onStarted }: { onClose: () => void; onS
   const [titleCard, setTitleCard] = useState("end");
   const [people, setPeople] = useState<Character[]>([]);
   const [cast, setCast] = useState<string[]>([]);
+  const [persons, setPersons] = useState<FilmPerson[]>([]);
+  const setPerson = (i: number, patch: Partial<FilmPerson>) => setPersons(persons.map((x, k) => (k === i ? { ...x, ...patch } : x)));
   const [shots, setShots] = useState<Draft[] | null>(null);
   const [source, setSource] = useState<string>("");
   const [busy, setBusy] = useState(false);
@@ -153,7 +155,7 @@ export function DirectorModal({ onClose, onStarted }: { onClose: () => void; onS
   const direction = () => ({
     picks: Object.fromEntries(Object.entries(picks).filter(([, v]) => v && v !== "auto")),
     era: useEra ? era : null, move, engine, takes, end_frames: endFrames, sfx, cast,
-    ...(wordless ? { wordless: true, drawings, ambience, title_card: titleCard } : {}),
+    ...(wordless ? { wordless: true, drawings, ambience, title_card: titleCard, people: persons.filter((x) => x.name.trim() && x.look.trim()) } : {}),
   });
   const setPick = (axis: string, value: string) => {
     if (axis !== "genre" || !catalog) return setPicks({ ...picks, [axis]: value });
@@ -168,6 +170,7 @@ export function DirectorModal({ onClose, onStarted }: { onClose: () => void; onS
       const out = await api.directorPlan({ idea: idea.trim(), language, duration_s: duration, director: direction() });
       setShots(out.shots.map(draftOf));
       if (out.ambience && catalog?.wordless.sounds.ambiences.some((a) => a.id === out.ambience)) setAmbience(out.ambience);
+      if (out.people) setPersons(out.people);
       setSource(out.source === "llm" ? "" : (es ? "Sin modelo de lenguaje: un plano por frase. Revisa y completa las imágenes." : "No language model: one shot per sentence. Review the pictures."));
       if (!name.trim() && out.title) setName(out.title);
     } catch (e) {
@@ -297,6 +300,22 @@ export function DirectorModal({ onClose, onStarted }: { onClose: () => void; onS
             {music === "compose" ? <label className="field">{es ? "Estilo de la música" : "Music style"}<input value={musicTags} onChange={(e) => setMusicTags(e.target.value)} /></label> : <span />}
           </div>
           <label className="row small" style={{ gap: 6 }}><input type="checkbox" checked={review} onChange={(e) => setReview(e.target.checked)} /> {es ? "Parar en el animático antes de animar los planos" : "Stop at the animatic before animating the shots"}</label>
+          {shots && wordless && (
+            <div className="stack" style={{ gap: 6 }}>
+              <h3 style={{ margin: "4px 0 0" }}>{es ? "Lugar y personajes" : "Place and characters"}</h3>
+              {persons.map((x, i) => (
+                <div key={i} className="row" style={{ gap: 6, alignItems: "flex-start" }}>
+                  <select aria-label={es ? "Qué es" : "What it is"} value={x.kind} onChange={(e) => setPerson(i, { kind: e.target.value })}>
+                    {catalog.wordless.kinds.map((k) => <option key={k.id} value={k.id}>{k.name}</option>)}</select>
+                  <input aria-label={es ? "Nombre" : "Name"} value={x.name} style={{ width: 150 }} onChange={(e) => setPerson(i, { name: e.target.value })} />
+                  <textarea aria-label={es ? "Aspecto, en inglés para el modelo" : "Look, in English for the model"} className="grow" rows={2} value={x.look} onChange={(e) => setPerson(i, { look: e.target.value })} />
+                  <button className="btn sm ghost" aria-label={es ? "Quitar" : "Remove"} onClick={() => setPersons(persons.filter((_, k) => k !== i))}><Trash2 size={13} /></button>
+                </div>
+              ))}
+              <button className="btn sm" style={{ alignSelf: "flex-start" }} disabled={persons.length >= 4} onClick={() => setPersons([...persons, { name: "", kind: persons.length ? "character" : "location", look: "" }])}>
+                <Plus size={13} /> {es ? "Añadir lugar o personaje" : "Add a place or a character"}</button>
+            </div>
+          )}
           {shots && (
             <div className="stack">
               <h3 style={{ margin: "4px 0 0" }}>{es ? `Planos (${shots.length})` : `Shots (${shots.length})`}</h3>
@@ -311,7 +330,7 @@ export function DirectorModal({ onClose, onStarted }: { onClose: () => void; onS
                       <button className="btn sm ghost" aria-label={es ? "Quitar plano" : "Remove shot"} disabled={shots.length < 2} onClick={() => setShots(shots.filter((_, k) => k !== i))}><Trash2 size={13} /></button>
                     </span>
                   </div>
-                  <ShotFields shot={shot} catalog={catalog} es={es} wordless={wordless} cast={cast} onChange={(s) => setShots(shots.map((x, k) => (k === i ? s : x)))} />
+                  <ShotFields shot={shot} catalog={catalog} es={es} wordless={wordless} cast={wordless ? [...new Set([...cast, ...persons.map((x) => x.name).filter(Boolean)])] : cast} onChange={(s) => setShots(shots.map((x, k) => (k === i ? s : x)))} />
                 </div>
               ))}
               <button className="btn sm" style={{ alignSelf: "flex-start" }} onClick={() => setShots([...shots, { text: "", visual: "", action: "", framing: "medium", move, effects: [], ...(wordless ? { seconds: 3, sounds: [], motion: "video" } : {}) }])}>
@@ -394,7 +413,7 @@ export function DirectorShots({ state, onChanged, proposals: p }: { state: Produ
               </div>
               {editing === shot.id && draft && catalog ? (
                 <div className="stack">
-                  <ShotFields shot={draft} catalog={catalog} es={es} wordless={!!film.direction.wordless} cast={film.direction.cast} onChange={setDraft} />
+                  <ShotFields shot={draft} catalog={catalog} es={es} wordless={!!film.direction.wordless} cast={[...new Set([...film.direction.cast, ...(film.direction.people || []).map((x) => x.name)])]} onChange={setDraft} />
                   <div className="row" style={{ gap: 6 }}>
                     <button className="btn sm primary" onClick={() => send([{ ...draft, id: shot.id }])}>
                       <Save size={13} /> {es ? "Guardar y rehacer" : "Save and redo"}</button>

@@ -307,6 +307,8 @@ def _framing_text(framing: str) -> str:
 
 
 def _mentions(shot: dict[str, Any]) -> str:
+    if shot.get("who"):                           # already a phrase: "@Ana and @Luis in @The attic"
+        return shot["who"]
     return " ".join(f"@{name}" for name in shot.get("cast") or [])
 
 
@@ -514,7 +516,7 @@ def parse_shot_reply(text: str, default_move: str = "push-in", silent: bool = Fa
             shots = _shots_in(data)
             if shots:
                 if isinstance(data, dict):
-                    head = {k: data[k] for k in ("title", "description", "hashtags", *(("ambience",) if silent else ())) if data.get(k)}
+                    head = {k: data[k] for k in ("title", "description", "hashtags", *(("ambience", "people") if silent else ())) if data.get(k)}
                 try:
                     return {**head, "shots": normalise_shots(shots, default_move, strict=False, silent=silent)}
                 except DirectorError:
@@ -597,6 +599,8 @@ def plan(chat: Optional[Callable[..., str]], idea: str, language: str = "es", du
         try:
             reply = chat(plan_messages(idea, language, duration_s, d, shots_wanted), 2400, 0.8)
             out = parse_shot_reply(reply, d["move"], d["wordless"])
+            if d["wordless"]:
+                out["people"] = wordless.people(out.get("people"), False, None)
             return {**out, "source": "llm"}
         except DirectorError as exc:
             note = exc.message
@@ -660,6 +664,7 @@ def normalise_director(d: Any) -> dict[str, Any]:
            "idea": _clean(d.get("idea"), 1200), "wordless": silent}
     if silent:
         out.update(wordless.film_fields(d, lambda m: DirectorError("bad_director", m)))
+        out["people"] = wordless.people(d.get("people"), True, lambda m: DirectorError("bad_director", m))
     if d.get("shots"):
         out["shots"] = normalise_shots(d["shots"], move, silent=silent)
     return out
@@ -687,7 +692,7 @@ def create(data_dir: Path, name: str, *, idea: str = "", director: Optional[dict
     spec["director"] = d
     visuals = dict(spec.get("visuals") or {})
     visuals.update(source="generate", clips=0)
-    visuals.setdefault("look", DIRECTOR_LOOK)
+    visuals.setdefault("look", wordless.LOOK if d["wordless"] else DIRECTOR_LOOK)
     spec["visuals"] = visuals
     spec.setdefault("timeline", {"aspects": ["16:9"], "qualities": ["preview"]})
     spec.setdefault("captions", {"style": "default", "max_words": 6})
@@ -728,7 +733,7 @@ def view(state: dict[str, Any]) -> dict[str, Any]:
     return {"production": state["slug"], "name": state.get("name"), "status": state.get("status"), "stage": state.get("stage"),
             "title": (done.get("script") or {}).get("title"), "idea": d.get("idea"),
             "direction": {k: d[k] for k in ("picks", "era", "move", "effects", "engine", "takes", "end_frames", "sfx", "cast", "wordless",
-                                            "drawings", "ambience", "title_card") if k in d},
+                                            "drawings", "ambience", "title_card", "people") if k in d},
             "shots": shots, "renders": {aspect: info.get("renders") for aspect, info in timelines.items()},
             "message": state.get("message")}
 
@@ -946,6 +951,8 @@ class DirectorRun(shorts.ShortRun):
             d["shots"] = out["shots"]
             if d.get("wordless") and out.get("ambience"):
                 d["ambience"] = sound_kit.find(str(out["ambience"]), beds=True) or d["ambience"]
+            if d.get("wordless") and not d.get("people"):
+                d["people"] = out.get("people") or []
             source = out["source"]
             title = out.get("title")
             extra = {k: out[k] for k in ("description", "hashtags") if out.get(k)}
@@ -992,18 +999,64 @@ class DirectorRun(shorts.ShortRun):
         d = self.director
         s = self._shot(shot["key"])
         kept = {}
-        if d.get("wordless") and s["cast"]:
-            # with no narrator to say who is who, the cast is drawn from its own pictures, not from its description
-            drawn = {c["name"].lower() for c in self.store.list_characters(self.project_id) if c.get("canonical_asset_id")}
-            if any(n.lower() in drawn for n in s["cast"]):
+        if d.get("wordless") and s["cast"] and self._reads_pictures():
+            cast = {c["name"].lower(): c for c in self.store.list_characters(self.project_id) if c.get("canonical_asset_id")}
+            known = [cast[n.lower()] for n in s["cast"] if n.lower() in cast]
+            if known:                             # drawn from the cast's own pictures, not from its description
                 kept = {"consistent": True}
+                places = [f"@{c['name']}" for c in known if engine.element_of(c) == "location"]
+                others = [f"@{c['name']}" for c in known if engine.element_of(c) != "location"]
+                s = {**s, "who": " in ".join(p for p in (" and ".join(others), " and ".join(places)) if p)}
         return {**kept, "prompt": still_prompt(s, d["picks"], d.get("era"), self.spec["visuals"].get("look") or ""),
                 "negative": self.spec["visuals"].get("negative") or None, "aspect": self._aspect(), "count": d.get("takes", 1),
                 "seed": _shot_seed(self.spec, s, n, "seed", 100_000), "engine": self.spec.get("engine")}
 
+    def _pictured(self) -> set[str]:
+        return {c["name"].lower() for c in self.store.list_characters(self.project_id) if c.get("canonical_asset_id")}
+
+    def _reads_pictures(self) -> bool:
+        """Whether the image engine draws a shot from several pictures; without that, the descriptions do the work."""
+        ask = getattr(self.studio, "reads_references", None)
+        return bool(ask(self.project_id, self.spec.get("engine"))) if ask else True
+
+    def _draw_people(self) -> None:
+        """The place and the characters of a wordless film, each one alone, before any shot: they go to the project's cast."""
+        d = self.director
+        if not d.get("people") or not self._reads_pictures():
+            return
+        drawn = self.state["done"]["visuals"].setdefault("people", {})
+        pending = self.pending("visuals")
+        style = ", ".join([*direction(d["picks"], d.get("era"), still=True), self.spec["visuals"].get("look") or ""])
+        for i, person in enumerate(d["people"]):
+            key = f"people:{person['name']}"
+            if person["name"].lower() in self._pictured() or key in pending:
+                continue
+            pending[key] = self.studio.generate(self.project_id, {
+                "prompt": wordless.sheet_prompt(person, style), "negative": self.spec["visuals"].get("negative") or None, "count": 1, "engine": self.spec.get("engine"),
+                "aspect": self._aspect() if person["kind"] == "location" else "2:3", "seed": 300_000 + 1000 * int(self.spec.get("seed") or 0) + 41 * i})["id"]
+            self.save()
+        if not any(k.startswith("people:") for k in pending):
+            return
+
+        def done(key: str, job: dict[str, Any]) -> None:
+            ids = prod._asset_ids(job)
+            person = next((p for p in d["people"] if f"people:{p['name']}" == key), None)
+            if not ids or person is None:
+                return
+            known = next((c for c in self.store.list_characters(self.project_id) if c["name"].lower() == person["name"].lower()), None)
+            if known:
+                self.store.update_character(known["id"], canonical_asset_id=ids[0])
+            else:
+                self.store.create_character(self.project_id, person["name"], prompt=person["look"], element=person["kind"], canonical_asset_id=ids[0])
+            drawn[person["name"]] = ids[0]
+            self.log("cast_drawn", name=person["name"], asset_id=ids[0])
+
+        self.wait_jobs("visuals", done, "place and characters")
+
     def stage_visuals(self) -> None:
         segments = self._segments()
         entry = self.state["done"].setdefault("visuals", {"complete": False, "items": {}})
+        self._draw_people()
         entry["plan"] = self._plan()
         items = self.items("visuals")
         for p in entry["plan"]:
