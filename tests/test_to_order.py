@@ -45,7 +45,7 @@ def test_a_portrait_wears_what_the_person_says(client):
     dressed = c.post("/api/agent/studio_character_art", json={"character_id": who, "seed": 5, "direction": "con el vestido rojo"}).json()
     assert "vestido rojo" in dressed["final_prompt"] and "farera de 42" in dressed["final_prompt"] and "head to feet" in dressed["final_prompt"]
     img, asset = picture(app, finished(c, dressed["job"])["asset_ids"][0])
-    assert asset["height"] > asset["width"] and red(img) > 0.15 > red(picture(app, grey["asset_ids"][0])[0])
+    assert asset["name"] == "Odila Brenn" and asset["height"] > asset["width"] and red(img) > 0.15 > red(picture(app, grey["asset_ids"][0])[0])
 
 
 def _off(*_):
@@ -59,7 +59,7 @@ def test_a_poster_has_its_title_in_type_and_an_illustration_has_none(client):
     assert made["poster"] is True and "No text" in made["prompt"] and "muerto" not in made["prompt"]
     ids = finished(c, made["job"])["asset_ids"]
     _, poster = picture(app, ids[0])
-    assert poster["recipe"]["template"] == "teaser_poster" and poster["recipe"]["fields"] == {"image": ids[1], "title": "La lámpara"} and (poster["width"], poster["height"]) == (1600, 2400)
+    assert poster["name"] == "La lámpara" and poster["recipe"]["template"] == "teaser_poster" and poster["recipe"]["fields"] == {"image": ids[1], "title": "La lámpara"} and (poster["width"], poster["height"]) == (1600, 2400)
     plain = c.post("/api/agent/studio_text_picture", json={"text": CHAPTER, "title": "La lámpara"}).json()
     assert plain["poster"] is False and plain["project_id"] == made["project_id"] and len(finished(c, plain["job"])["asset_ids"]) == 1
 

@@ -88,7 +88,7 @@ def character_request(store: Store, character_id: str, direction: str, chat: Opt
                                           "trait and colour; leave out what is not about how the character looks. Answer with one or two sentences, nothing else."},
             {"role": "user", "content": f"Character: {char.get('prompt') or char.get('bio') or char['name']}\n\nAsked: {words}"}], 260)) or words
     prompt = f"Full-length portrait of @{char['name']}, {PLAIN}." + (f" {words.rstrip('.')}. This goes before any other description of the character." if words else "")
-    return {"project": char["project_id"], "body": {"prompt": prompt, "aspect": "2:3", "consistent": bool(char.get("canonical_asset_id"))}, "name": char["name"]}
+    return {"project": char["project_id"], "body": {"prompt": prompt, "name": char["name"][:80], "aspect": "2:3", "consistent": bool(char.get("canonical_asset_id"))}, "name": char["name"]}
 
 
 # ---------------------------------------------------------------- a picture or a poster of a text
@@ -133,6 +133,7 @@ def picture_job(store: Store, studio: Any, job: dict[str, Any], params: dict[str
     progress(0.94, "setting the title")
     fields = {k: v for k, v in {"image": picture, "title": params["title"], "tagline": params.get("tagline")}.items() if v}
     poster = engine.render_design(store, params["project"], "teaser_poster", fields, params.get("look") or "classic")
+    store.update_asset(poster["id"], name=params["title"][:80])
     return {"asset_ids": [poster["id"], picture], "prompt": params["prompt"]}
 
 

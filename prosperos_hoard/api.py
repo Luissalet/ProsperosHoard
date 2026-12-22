@@ -402,6 +402,7 @@ class PixelEffectBody(BaseModel, extra="forbid"):
 
 class GenerateImageBody(BaseModel):
     prompt: str
+    name: Optional[str] = Field(None, max_length=80)  # what the picture is called in the library; default, its prompt
     composition_asset_id: Optional[str] = None
     style: Optional[str] = None
     negative: Optional[str] = None
@@ -2633,6 +2634,7 @@ def create_app(data_dir: Path, static_dir: Optional[Path] = None, port: int = 88
             **({"matched_elements": composed["matched_elements"]} if composed.get("matched_elements") else {}),
             **({"loras": adapters["loras"]} if adapters["loras"] else {}),
             **({"composition_asset_id": body.composition_asset_id} if composition else {}),
+            **({"name": body.name} if body.name else {}),
         }
         if body.audio_asset_id:
             if store.get_asset(body.audio_asset_id)["kind"] not in ("audio", "video"):

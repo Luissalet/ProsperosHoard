@@ -2780,7 +2780,7 @@ def generate_image(store: Store, backend: Backend, job: dict[str, Any], progress
                       "matched_characters": params.get("matched_characters") or [],
                       **({"composition_asset_id": params["composition_asset_id"]} if params.get("composition_asset_id") else {}),
                       "image_engine": engine_name or "custom"},
-        name=params.get("prompt") or params["positive_prompt"],
+        name=params.get("name") or params.get("prompt") or params["positive_prompt"],
     )
 
 

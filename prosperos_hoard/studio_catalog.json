@@ -4515,6 +4515,19 @@
             "title": "Prompt",
             "type": "string"
           },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Name"
+          },
           "composition_asset_id": {
             "anyOf": [
               {
