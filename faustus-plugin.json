@@ -1,6 +1,16 @@
 {
   "schema": 1,
   "x-family": {
+    "news": [
+      {"id": "wordless-film", "since": "2026-12-22",
+       "says": {"es": "Haz un corto sin narrador: lo cuentan las imágenes y los sonidos, con los mismos personajes en cada plano", "en": "Make a short with no narrator: pictures and sounds tell it, with the same characters in every shot"},
+       "try": {"ask": {"es": "Hazme un corto sin narrador de 30 segundos, en stop-motion, sobre un farero que no quiere apagar la luz. Enséñame antes los planos.", "en": "Make me a 30 second short with no narrator, in stop motion, about a lighthouse keeper who will not put out the light. Show me the shots first."}},
+       "words": "pelicula cine animacion mudo marionetas stop-motion silent film"},
+      {"id": "sound-by-words", "since": "2026-12-22",
+       "says": {"es": "Pide un sonido con tus palabras, como «se rompe un vaso en el piso de arriba», y lo tienes en segundos", "en": "Ask for a sound in your own words, like \"a glass breaks upstairs\", and have it in seconds"},
+       "try": {"ask": {"es": "Hazme el sonido de un vaso que se rompe en el piso de arriba.", "en": "Make me the sound of a glass breaking upstairs."}},
+       "words": "efecto ruido ambiente lluvia pasos golpe sound effect foley"}
+    ],
     "hosted": {"ok": false, "why": {"es": "Sus estudios y sus renders ocupan la gráfica durante horas.", "en": "Its studios and renders use the graphics card for hours."}},
     "compiled_ui": [
       {
