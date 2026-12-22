@@ -163,11 +163,11 @@ export interface TrashedProject extends Pick<Project, "id" | "name" | "brief" | 
   productions: string[];
 }
 
-export type ImageEngine = "auto" | "moss_turbo" | "moss" | "qwen21" | "qwen21_turbo" | "flux" | "sdxl";
-export const IMAGE_ENGINES: ImageEngine[] = ["auto", "moss_turbo", "moss", "qwen21", "qwen21_turbo", "flux", "sdxl"];
+export type ImageEngine = "auto" | "moss_turbo" | "moss" | "qwen21" | "qwen21_turbo" | "klein" | "flux" | "sdxl";
+export const IMAGE_ENGINES: ImageEngine[] = ["auto", "moss_turbo", "moss", "qwen21", "qwen21_turbo", "klein", "flux", "sdxl"];
 /** Model names are not translated; "auto" is (see i18n engineAuto). */
 export const ENGINE_NAMES: Record<Exclude<ImageEngine, "auto">, string> = {
-  moss_turbo: "MOSS-Image Turbo", moss: "MOSS-Image", qwen21: "Qwen-Image 2.1", qwen21_turbo: "Qwen-Image 2.1 Turbo", flux: "Flux", sdxl: "SDXL",
+  moss_turbo: "MOSS-Image Turbo", moss: "MOSS-Image", qwen21: "Qwen-Image 2.1", qwen21_turbo: "Qwen-Image 2.1 Turbo", klein: "FLUX.2 klein", flux: "Flux", sdxl: "SDXL",
 };
 
 export interface Voice {

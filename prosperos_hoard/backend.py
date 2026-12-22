@@ -43,6 +43,8 @@ DEFAULT_VRAM_ESTIMATES_MB = {
     # MOSS-Image int8 (5 GB) and its 9B text encoder (7 GB) load one after the
     # other; measured on a 16 GB card at 864x1536
     "moss": 11000,
+    # FLUX.2 klein 4B (7.8 GB) and its 4B text encoder (8 GB), one after the other
+    "klein": 9000,
     "esrgan": 2500,
     "birefnet": 3500,
     # Wan 2.2 14B i2v: two 14 GB fp8 experts loaded one at a time (ComfyUI

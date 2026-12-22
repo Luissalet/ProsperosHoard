@@ -1,0 +1,26 @@
+{
+  "template": "klein_edit",
+  "kind": "image",
+  "vram_class": "klein",
+  "arch": "flux2_klein",
+  "map": {
+    "positive_prompt": "4.text",
+    "width": "5.width",
+    "height": "5.height",
+    "batch_size": "5.batch_size",
+    "seed": "8.noise_seed",
+    "cfg": "7.cfg",
+    "sampler": "9.sampler_name",
+    "steps": "10.steps",
+    "unet_name": "1.unet_name",
+    "clip_name": "2.clip_name",
+    "vae_name": "3.vae_name"
+  },
+  "linked_params": {"width": ["10.width"], "height": ["10.height"]},
+  "output_node": "13",
+  "model_params": ["unet_name", "clip_name", "vae_name"],
+  "requires_reference": true,
+  "reference_group": {"chain": ["20", "21", "22", "23", "24"], "nodes": ["20"], "min": 1, "max": 4},
+  "defaults": {"denoise": 1, "width": 1024, "height": 1024, "steps": 4, "cfg": 1, "sampler": "euler", "scheduler": "flux2"},
+  "notes": "FLUX.2 klein 4B (Apache 2.0), a new picture from 1 to 4 references in 4 steps: a set and the characters in it stay the same from shot to shot. Say «image 1», «image 2» in the prompt, in the order of the references."
+}

@@ -941,13 +941,14 @@ def _wait(studio: Any, jobs: list[str], poll_s: float, timeout_s: float,
 # ----------------------------------------------------------- estimate
 
 # seconds per render when this computer has no history of the template yet
-DEFAULT_SECONDS = {"qwen21_txt2img": 60, "qwen21_edit": 90, "qwen21_turbo_txt2img": 30, "qwen21_turbo_edit": 45,
+DEFAULT_SECONDS = {"qwen21_txt2img": 60, "qwen21_edit": 90, "qwen21_turbo_txt2img": 30, "qwen21_turbo_edit": 45, "klein_txt2img": 8, "klein_edit": 15,
                    "moss_txt2img": 120, "moss_turbo_txt2img": 40, "wan22_ti2v": 180, "wan22_i2v_14b": 300, "wan22_flf2v": 320,
                    "flashhead_lite": 65, "wan22_s2v": 380, "wan21_infinitetalk": 700, "ace15_song": 60, "esrgan_upscale": 15,
                    "birefnet_remove_background": 15, "control_pose": 20, "control_depth": 20, "wan21_bernini_edit": 240,
                    "wan22_bernini_edit": 420, "ltx23_i2v": 180, "ltx23_i2v_hq": 240, "ltx23_control": 240}
 TEMPLATE_VRAM = {"flashhead_lite": "flashhead_lite", "qwen21_txt2img": "qwen21", "qwen21_edit": "qwen21", "wan22_ti2v": "wan", "wan22_i2v_14b": "wan14b",
                  "qwen21_turbo_txt2img": "qwen21", "qwen21_turbo_edit": "qwen21", "moss_txt2img": "moss", "moss_turbo_txt2img": "moss",
+                 "klein_txt2img": "klein", "klein_edit": "klein",
                  "wan22_flf2v": "wan14b", "wan22_s2v": "wan_s2v", "wan21_infinitetalk": "wan14b", "ace15_song": "ace",
                  "esrgan_upscale": "esrgan", "birefnet_remove_background": "birefnet", "control_pose": "control",
                  "control_depth": "control", "wan21_bernini_edit": "wan", "wan22_bernini_edit": "wan14b", "ltx23_i2v": "wan14b",
@@ -1213,7 +1214,7 @@ def _cast_by_name(store: Store, project_id: str) -> dict[str, str]:
     return {c["name"].lower(): c["id"] for c in store.list_characters(project_id)}
 
 
-_PLAN_ENGINES = ("moss", "moss_turbo", "qwen21", "qwen21_turbo", "flux", "sdxl")
+_PLAN_ENGINES = ("moss", "moss_turbo", "qwen21", "qwen21_turbo", "klein", "flux", "sdxl")
 
 
 def plan_to_ops(store: Store, project_id: str, plan: dict[str, Any], existing: set[str]) -> list[dict[str, Any]]:

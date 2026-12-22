@@ -2541,7 +2541,7 @@ def create_app(data_dir: Path, static_dir: Optional[Path] = None, port: int = 88
             character_keys.validate(store, project, body.template_params or {}, all_refs)
         reference = all_refs[0] if all_refs else None
         strength = body.strength
-        if template in ("qwen21_edit", "qwen21_turbo_edit", "flux_kontext_edit"):
+        if template in ("qwen21_edit", "qwen21_turbo_edit", "klein_edit", "flux_kontext_edit"):
             # these edits read the references through the text encoder and
             # sample a fresh latent: a partial denoise only turns the empty
             # canvas into noise, so an img2img strength never applies here
@@ -2914,6 +2914,7 @@ def create_app(data_dir: Path, static_dir: Optional[Path] = None, port: int = 88
         models = {
             "qwen21": [u for u in files("UNETLoader", "unet_name") if "qwen" in u.lower() and not any(k in u.lower() for k in ("edit", "turbo"))],
             "moss": [u for u in files("UNETLoader", "unet_name") if "moss" in u.lower()],
+            "klein": [u for u in files("UNETLoader", "unet_name") if "klein" in u.lower()],
             "flux": [c for c in ckpts if "flux" in c.lower()],
             "sdxl": [c for c in ckpts if "flux" not in c.lower() and not any(k in c.lower() for k in not_image)
                      and "v1-5" not in c.lower() and "sd15" not in c.lower() and "sd_1" not in c.lower()],
@@ -2926,7 +2927,7 @@ def create_app(data_dir: Path, static_dir: Optional[Path] = None, port: int = 88
                 "templates": engine.ENGINE_TEMPLATES, "models": models,
                 "vram_mb": {"krea2": est.get("krea2"), "qwen21": est.get("qwen21"), "qwen21_turbo": est.get("qwen21"),
                             "moss": est.get("moss"), "moss_turbo": est.get("moss"), "flux": est.get("flux"), "sdxl": est.get("sdxl"),
-                            "sd15": est.get("sd15"), "kontext": est.get("kontext")}}
+                            "sd15": est.get("sd15"), "kontext": est.get("kontext"), "klein": est.get("klein")}}
 
     @app.get("/api/backend/memory")
     def get_memory():
@@ -7312,7 +7313,7 @@ def create_app(data_dir: Path, static_dir: Optional[Path] = None, port: int = 88
                                                "models": [m.get("name") for m in x["models"]] or None,
                                                "held_mb": x["held_mb"], "stoppable": x["stoppable"]}.items() if v not in (None, [])}
                             for x in mem["services"]],
-                "vram_needed_mb": {k: v for k, v in mem["vram_estimates_mb"].items() if k in ("qwen21", "moss", "flux", "sdxl", "wan", "ace")},
+                "vram_needed_mb": {k: v for k, v in mem["vram_estimates_mb"].items() if k in ("qwen21", "klein", "moss", "flux", "sdxl", "wan", "ace")},
             }
         return agent("studio_gpu_memory", "", run)
 

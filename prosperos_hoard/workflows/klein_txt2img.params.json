@@ -1,0 +1,24 @@
+{
+  "template": "klein_txt2img",
+  "kind": "image",
+  "vram_class": "klein",
+  "arch": "flux2_klein",
+  "map": {
+    "positive_prompt": "4.text",
+    "width": "5.width",
+    "height": "5.height",
+    "batch_size": "5.batch_size",
+    "seed": "8.noise_seed",
+    "cfg": "7.cfg",
+    "sampler": "9.sampler_name",
+    "steps": "10.steps",
+    "unet_name": "1.unet_name",
+    "clip_name": "2.clip_name",
+    "vae_name": "3.vae_name"
+  },
+  "linked_params": {"width": ["10.width"], "height": ["10.height"]},
+  "output_node": "13",
+  "model_params": ["unet_name", "clip_name", "vae_name"],
+  "defaults": {"denoise": 1, "width": 1024, "height": 1024, "steps": 4, "cfg": 1, "sampler": "euler", "scheduler": "flux2"},
+  "notes": "FLUX.2 klein 4B (Apache 2.0), text to image in 4 steps. Whole scenes described with sentences; no negative prompt. Sizes in multiples of 16, up to 4 megapixels."
+}

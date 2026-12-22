@@ -35,7 +35,7 @@ MAX_JSON_DEPTH = 12
 
 OUTPUT_CLASSES = {"SaveImage": "image", "SaveImageAdvanced": "image", "SaveAnimatedWEBP": "video",
                   "VHS_VideoCombine": "video", "SaveVideo": "video", "SaveAudioMP3": "audio", "SaveAudio": "audio"}
-VRAM_CLASSES = ("sdxl", "sd15", "svd", "flux", "kontext", "wan", "ace", "qwen21", "moss", "esrgan", "birefnet")
+VRAM_CLASSES = ("sdxl", "sd15", "svd", "flux", "kontext", "klein", "wan", "ace", "qwen21", "moss", "esrgan", "birefnet")
 
 # Inputs we know how to recognise when importing a custom workflow, and the
 # friendly parameter each maps to. Text-encoder prompts are resolved to
@@ -273,7 +273,7 @@ def _vram_class_for(workflow: dict[str, Any]) -> Optional[str]:
         for key in ("unet_name", "ckpt_name"):
             if isinstance(inputs.get(key), str):
                 names.append(inputs[key].lower())
-    for tag, vram_class in (("moss_image", "moss"), ("kontext", "kontext"), ("wan", "wan"), ("qwen", "qwen21"), ("flux", "flux"),
+    for tag, vram_class in (("moss_image", "moss"), ("kontext", "kontext"), ("klein", "klein"), ("wan", "wan"), ("qwen", "qwen21"), ("flux", "flux"),
                             ("ace_step", "ace"), ("svd", "svd")):
         if any(tag in name for name in names):
             return vram_class
@@ -597,6 +597,8 @@ def wire_reference_group(workflow: dict[str, Any], spec: dict[str, Any], filenam
     group = spec.get("reference_group")
     if not group:
         return workflow
+    if group.get("chain"):
+        return _chain_references(workflow, group["chain"], filenames[:int(group.get("max", 4))])
     encode_node, prefix, nodes = group["encode_node"], group["prefix"], list(group.get("nodes") or [])
     start = int(group.get("start", 1))  # the first slot's number: image_1.. (Qwen) or reference_image_0.. (Bernini)
     max_count = int(group.get("max", len(nodes)))
@@ -613,6 +615,32 @@ def wire_reference_group(workflow: dict[str, Any], spec: dict[str, Any], filenam
     for i in range(len(filenames), max_count):
         workflow.pop(nodes[i], None)
         encode_inputs.pop(f"{prefix}{i + start}", None)
+    return workflow
+
+
+def _chain_references(workflow: dict[str, Any], chain: list[str], filenames: list[str]) -> dict[str, Any]:
+    """References that hang one after another from the conditioning (FLUX.2):
+    `chain` names the nodes of the first one, from its LoadImage to its
+    `ReferenceLatent`s. Every further file repeats those nodes, its
+    ReferenceLatents fed by the previous ones, and whoever read the first
+    link reads the last."""
+    first = {nid: workflow[nid] for nid in chain}
+    links = [nid for nid in chain if first[nid]["class_type"] == "ReferenceLatent"]
+    readers = [(nid, key) for nid, node in workflow.items() if nid not in first for key, value in node["inputs"].items()
+               if isinstance(value, list) and value and value[0] in links]
+    last = {nid: nid for nid in links}
+    for i, filename in enumerate(filenames):
+        name = {nid: nid if i == 0 else f"{nid}_ref{i + 1}" for nid in chain}
+        for nid, node in first.items():
+            inputs = {k: [name[v[0]], v[1]] if isinstance(v, list) and v and v[0] in name else v for k, v in node["inputs"].items()}
+            if node["class_type"] == "LoadImage":
+                inputs["image"] = filename
+            if nid in links and i:
+                inputs["conditioning"] = [last[nid], 0]
+            workflow[name[nid]] = {**node, "inputs": inputs}
+        last = {nid: name[nid] for nid in links}
+    for nid, key in readers:
+        workflow[nid]["inputs"][key] = [last[workflow[nid]["inputs"][key][0]], 0]
     return workflow
 
 
@@ -803,7 +831,7 @@ TEMPLATE_ARCH = {
     "qwen21_txt2img": "qwen_image", "qwen21_edit": "qwen_image", "qwen21_depth": "qwen_image",
     "qwen21_character_key": "qwen_image", "qwen21_turbo_txt2img": "qwen_image", "qwen21_turbo_edit": "qwen_image",
     "moss_txt2img": "moss_image", "moss_turbo_txt2img": "moss_image",
-    "flux_schnell_txt2img": "flux1", "flux_kontext_edit": "flux1",
+    "flux_schnell_txt2img": "flux1", "flux_kontext_edit": "flux1", "klein_txt2img": "flux2_klein", "klein_edit": "flux2_klein",
     "sdxl_txt2img": "sdxl", "sdxl_img2img": "sdxl", "sdxl_inpaint": "sdxl", "sdxl_hires": "sdxl",
     "sd15_txt2img": "sd15", "wan22_ti2v": "wan22_5b",
 }

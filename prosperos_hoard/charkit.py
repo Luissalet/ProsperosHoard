@@ -73,7 +73,7 @@ DEFAULT_SHEET = ["front", "three_quarter", "profile", "back", "closeup", "happy"
 
 # engine name (engine.ENGINE_TEMPLATES) -> adapter architecture
 ENGINE_ARCH = {"qwen21": "qwen_image", "qwen21_turbo": "qwen_image", "flux": "flux1", "sdxl": "sdxl",
-               "moss": "moss_image", "moss_turbo": "moss_image"}
+               "moss": "moss_image", "moss_turbo": "moss_image", "klein": "flux2_klein"}
 
 
 # ------------------------------------------------------------------ kit --
@@ -301,8 +301,9 @@ def with_triggers(prompt: str, triggers: list[str]) -> str:
 
 def sheet_instruction(view: str, engine_name: str) -> str:
     phrase = SHEET_VIEWS[view]
-    if engine_name in ("qwen21", "qwen21_turbo"):
-        return (f"Keep the character from <image1> exactly the same (face, hair, silhouette, colours, outfit, props); "
+    if engine_name in ("qwen21", "qwen21_turbo", "klein"):
+        first = "image 1" if engine_name == "klein" else "<image1>"
+        return (f"Keep the character from {first} exactly the same (face, hair, silhouette, colours, outfit, props); "
                 f"redraw them {phrase}")
     return (f"the same character from the reference image, with exactly the same design, proportions, colours, outfit "
             f"and props, now {phrase}")

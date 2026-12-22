@@ -273,14 +273,14 @@ def expand_mentions(store: Store, project_id: str, prompt: str) -> dict[str, Any
     }
 
 
-def element_reference_notes(refs: list[dict[str, Any]], first_index: int) -> str:
+def element_reference_notes(refs: list[dict[str, Any]], first_index: int, tag: str = "<image{}>") -> str:
     """'<image3>: the place Stage - keep its layout...; ...' for the
     location/prop references added after a prompt's own images."""
     notes = []
     for i, ref in enumerate(refs):
         what = ("the place {n}: keep its layout, architecture, lighting and colours" if ref["element"] == "location"
                 else "the object {n}: keep its exact design, shape and colours")
-        notes.append(f"<image{first_index + i}>: " + what.format(n=ref["name"]))
+        notes.append(tag.format(first_index + i) + ": " + what.format(n=ref["name"]))
     return "; ".join(notes)
 
 
@@ -288,15 +288,18 @@ def add_element_references(composed: dict[str, Any], refs: list[str], engine_nam
                            template: Optional[str] = None, use: bool = True) -> list[dict[str, Any]]:
     """Put the mentioned places/props with an image after the call's own
     references (`refs`, image_1 first) and number them in the positive
-    prompt - on Qwen-Image 2.1 only, which reads several references; the
-    same rule for a real render and for the Generate screen's preview.
-    Mutates `composed["positive_prompt"]`; returns the references added."""
-    if not use or engine_family(engine_name) != "qwen21" or (template and template not in QWEN_EDIT_TEMPLATES):
+    prompt - on the engines that read several references (Qwen-Image 2.1
+    and FLUX.2 klein); the same rule for a real render and for the Generate
+    screen's preview. Mutates `composed["positive_prompt"]`; returns the
+    references added."""
+    family = engine_family(engine_name)
+    if not use or family not in REFERENCE_TAGS or (template and template not in (*QWEN_EDIT_TEMPLATES, "klein_edit")):
         return []
+    tag, most = REFERENCE_TAGS[family]
     added = [r for r in composed.get("element_references") or [] if r["asset_id"] not in refs]
-    added = added[:max(0, 10 - len(refs))]
+    added = added[:max(0, most - len(refs))]
     if added:
-        notes = element_reference_notes(added, len(refs) + 1)
+        notes = element_reference_notes(added, len(refs) + 1, tag)
         composed["positive_prompt"] = composed["positive_prompt"].rstrip(" .,") + ". " + notes
     return added
 
@@ -427,13 +430,14 @@ def build_kontext_instruction(store: Store, project_id: str, prompt: str, engine
     pieces, matched, unknown = _scan_mentions(store, project_id, prompt)
     chars = [m for m in matched if element_of(m) == "character"]
     primary = next((m for m in chars if m.get("canonical_asset_id")), None)
-    multi = engine_family(engine) == "qwen21"
+    tag, most = REFERENCE_TAGS.get(engine_family(engine), ("", 0))
+    multi = bool(tag)
     numbered: dict[str, int] = {}
     refs: list[str] = []
     if multi:
         nxt = 2 + max(0, extra_count)
         for m in matched:
-            if m is primary or not m.get("canonical_asset_id") or nxt > 10:
+            if m is primary or not m.get("canonical_asset_id") or nxt > most:
                 continue
             numbered[m["id"]] = nxt
             refs.append(m["canonical_asset_id"])
@@ -446,9 +450,9 @@ def build_kontext_instruction(store: Store, project_id: str, prompt: str, engine
         elif primary is not None and piece["id"] == primary["id"]:
             # alone, the reference is implied ("now dancing"); with others
             # in the scene it has to be named so each one keeps its action
-            out.append("the character from <image1>" if several else "")
+            out.append(f"the character from {tag.format(1)}" if several else "")
         elif piece["id"] in numbered:
-            out.append(f"the {_ELEMENT_WORD[element_of(piece)]} from <image{numbered[piece['id']]}>")
+            out.append(f"the {_ELEMENT_WORD[element_of(piece)]} from {tag.format(numbered[piece['id']])}")
         else:
             out.append((piece.get("prompt") or piece["name"]).strip())
     scene = re.sub(r"\s+", " ", "".join(out)).strip(" ,")
@@ -457,7 +461,7 @@ def build_kontext_instruction(store: Store, project_id: str, prompt: str, engine
     if multi:
         # the design must not drift, the pose must: "silhouette" here used
         # to freeze every shot in the reference image's stance
-        keep = ("Keep the character from <image1> exactly the same design (face, body shape, colours, props), "
+        keep = (f"Keep the character from {tag.format(1)} exactly the same design (face, body shape, colours, props), "
                 "in a new pose and action as described")
         keeps = [keep] if primary is not None else []
         for m in matched:
@@ -465,11 +469,11 @@ def build_kontext_instruction(store: Store, project_id: str, prompt: str, engine
                 continue
             k, word = numbered[m["id"]], _ELEMENT_WORD[element_of(m)]
             if word == "character":
-                keeps.append(f"keep the character from <image{k}> exactly the same design too")
+                keeps.append(f"keep the character from {tag.format(k)} exactly the same design too")
             elif word == "place":
-                keeps.append(f"set it in the place from <image{k}> (same layout, architecture, lighting and colours)")
+                keeps.append(f"set it in the place from {tag.format(k)} (same layout, architecture, lighting and colours)")
             else:
-                keeps.append(f"the object from <image{k}> keeps its exact design, shape and colours")
+                keeps.append(f"the object from {tag.format(k)} keeps its exact design, shape and colours")
         keep = "; ".join(keeps)
     else:
         keep = "the same character from the reference image, with exactly the same design, proportions and colours"
@@ -2418,7 +2422,7 @@ def _size_from_reference(mode: str, ref_w: int, ref_h: int) -> tuple[int, int]:
 
 # Friendly per-project/per-call image engine choice (spec item 3). "auto"
 # is the default everywhere a caller does not name one explicitly.
-IMAGE_ENGINES = ("auto", "qwen21", "qwen21_turbo", "moss", "moss_turbo", "flux", "sdxl")
+IMAGE_ENGINES = ("auto", "qwen21", "qwen21_turbo", "klein", "moss", "moss_turbo", "flux", "sdxl")
 ENGINE_TEMPLATES = {
     "qwen21": {"txt2img": "qwen21_txt2img", "edit": "qwen21_edit"},
     "qwen21_turbo": {"txt2img": "qwen21_turbo_txt2img", "edit": "qwen21_turbo_edit"},
@@ -2426,12 +2430,13 @@ ENGINE_TEMPLATES = {
     # the Qwen-Image 2.1 edit (see EDIT_ENGINE)
     "moss": {"txt2img": "moss_txt2img", "edit": "qwen21_turbo_edit"},
     "moss_turbo": {"txt2img": "moss_turbo_txt2img", "edit": "qwen21_turbo_edit"},
+    "klein": {"txt2img": "klein_txt2img", "edit": "klein_edit"},
     "flux": {"txt2img": "flux_schnell_txt2img", "edit": "flux_kontext_edit"},
     "sdxl": {"txt2img": "sdxl_txt2img", "edit": "sdxl_img2img"},
 }
 # the engines that are ready only when every file their template names is on
 # disk; a fast variant shares its family's prompts, references and adapters
-FILE_CHECKED_ENGINES = ("qwen21_turbo", "moss", "moss_turbo")
+FILE_CHECKED_ENGINES = ("qwen21_turbo", "klein", "moss", "moss_turbo")
 ENGINE_FAMILY = {"qwen21_turbo": "qwen21", "moss_turbo": "moss"}
 EDIT_ENGINE = {"moss": "qwen21_turbo", "moss_turbo": "qwen21_turbo"}
 TEMPLATE_TO_ENGINE: dict[str, str] = {}
@@ -2440,6 +2445,8 @@ for _engine, _ops in ENGINE_TEMPLATES.items():
         TEMPLATE_TO_ENGINE.setdefault(_template, _engine)
 KREA_TEMPLATE = "krea2_turbo_txt2img"
 QWEN_EDIT_TEMPLATES = ("qwen21_edit", "qwen21_turbo_edit")
+# how an engine that reads several numbered references is told which is which, and how many it takes
+REFERENCE_TAGS = {"qwen21": ("<image{}>", 10), "klein": ("image {}", 4)}
 TEMPLATE_TO_ENGINE.update({KREA_TEMPLATE: "krea2", "qwen21_depth": "qwen21", character_keys.TEMPLATE: "qwen21"})
 # Generic per-call overrides for template-specific knobs that are not part
 # of every template's shape (resolution/custom_size, QwenImage21Cache's
@@ -2620,6 +2627,8 @@ def resolve_image_engine(object_info: dict[str, Any], requested: Optional[str] =
     if requested in ("qwen21", "auto"):
         if has_qwen:
             return "qwen21"
+        if not engine_missing(object_info, "klein", op):
+            return "klein"
         if requested == "qwen21" and not has_flux:
             return "sdxl"
         return "flux" if has_flux else "sdxl"
@@ -2929,7 +2938,7 @@ def _opaque_share(store: Store, asset_id: str) -> Optional[float]:
 
 
 _SD_TEMPLATES = {"sdxl_txt2img", "sdxl_img2img", "sdxl_inpaint", "sdxl_hires", "sd15_txt2img"}
-_INSTRUCTION_TEMPLATES = {"flux_kontext_edit", "qwen21_edit", "qwen21_turbo_edit", "qwen21_depth"}
+_INSTRUCTION_TEMPLATES = {"flux_kontext_edit", "qwen21_edit", "qwen21_turbo_edit", "qwen21_depth", "klein_edit"}
 
 
 def _is_sd_family(store: Store, recipe: dict[str, Any]) -> bool:
