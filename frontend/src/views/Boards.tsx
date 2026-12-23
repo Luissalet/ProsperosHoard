@@ -63,7 +63,7 @@ export function BoardsView() {
       {list.length === 0 ? <Empty icon={<LayoutGrid size={34} />} text={t("noBoards")} /> : (
         <div className="stack">
           {list.map((b) => (
-            <div key={b.id} className="card" data-family-title={b.id === target ? b.name : undefined}
+            <div key={b.id} className="card" data-hoard-thing={`hoard://prospero/board/${b.id}`} data-hoard-type="data" data-hoard-title={b.name} data-family-title={b.id === target ? b.name : undefined}
               onDragOver={(e) => e.preventDefault()}
               onDrop={(e) => {
                 const id = e.dataTransfer.getData("text/prospero-asset");

@@ -441,7 +441,7 @@ function ProductionDetail({ slug, reloadList, onStarted, onBack }: {
   const showRelated = !shotOpen && !active && data.status === "done";
   return (
     <div className="stack" data-family-detail>
-      {!shotOpen && <div className="card prod-head" data-family-title={data.name || slug}>
+      {!shotOpen && <div className="card prod-head" data-hoard-thing={`hoard://prospero/production/${slug}`} data-hoard-type="video" data-hoard-title={data.name || slug} data-hoard-drag="off" data-family-title={data.name || slug}>
         <div className="row wrap" style={{ gap: 8 }}>
           <button className="btn sm ghost" onClick={onBack}><ArrowLeft size={14} /> {t("prodBack")}</button>
           <h2 className="grow" style={{ margin: 0 }}><Clapperboard size={17} /> {data.name || slug} <StatusPill status={view.status} pending={awaitsContinue(view.status, slug, data.job_id, app.jobs)} /></h2>

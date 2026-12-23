@@ -141,7 +141,7 @@ export function ProjectsView({ projects, loadState, reload }: {
       ) : (
         <div className="project-cards">
           {shown.map((p) => (
-            <div key={p.id} className="project-card-wrap">
+            <div key={p.id} className="project-card-wrap" data-hoard-thing={`hoard://prospero/project/${p.id}`} data-hoard-type="data" data-hoard-title={p.name}>
             <button className="project-card-del btn sm icon ghost" title={t("projDelete")} aria-label={t("projDelete")}
               onClick={() => setDeleting(p)}><Trash2 size={14} /></button>
             <a className="project-card" href={"#/p/" + encodeURIComponent(p.id)}>

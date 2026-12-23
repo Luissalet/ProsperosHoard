@@ -54,7 +54,8 @@ class HTML(HTMLParser):
         self.parts.append(raw)
         if tag == 'head':
             self.parts.append('<link rel="stylesheet" href="/studio-assets/studio.css">'
-                f'<script data-module="{self.module}" src="/studio-assets/native.js"></script>')
+                f'<script data-module="{self.module}" src="/studio-assets/native.js"></script>'
+                '<script type="module" src="/api/family/gestures.js"></script>')
         if tag == 'body' and self.module != 'generation':
             self.parts.append('<nav class="studio-owner" aria-label="Prospero"><a href="/">'
                 '<img src="/studio-assets/app-icon.png" alt="">Prospero</a>'

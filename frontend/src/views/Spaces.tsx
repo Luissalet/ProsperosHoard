@@ -1951,7 +1951,7 @@ export function SpacesView() {
       {items.length === 0 ? (!list.loading && <Empty icon={<LayoutTemplate size={34} />} text={trash ? t("spTrashEmpty") : t("spNone")} />) : (
         <div className="sp-grid">
           {items.map((s) => (
-            <div key={s.id} className="sp-card">
+            <div key={s.id} className="sp-card" data-hoard-thing={trash ? undefined : `hoard://prospero/space/${s.id}`} data-hoard-type="data" data-hoard-title={s.name}>
               <div className="sp-cover">
                 {s.cover ? <Thumb id={s.cover} port="image" onClick={() => app.openAsset(s.cover!)} />
                   : <button className="sp-cover-open" aria-label={`${t("spOpen")} · ${s.name}`} onClick={() => app.go("spaces", s.id)} disabled={trash}><Workflow size={30} /></button>}

@@ -350,6 +350,7 @@ export function AssetTile({ asset, onClick, selected, focused, square, draggable
     <button
       className={`tile${selected ? " selected" : ""}${focused ? " focused" : ""}`}
       onClick={onClick}
+      {...(selecting ? {} : { "data-hoard-thing": `hoard://prospero/asset/${asset.id}`, "data-hoard-type": asset.kind, "data-hoard-title": assetName(asset.name, lang) || asset.id })}
       draggable={draggable}
       onDragStart={(e) => { e.dataTransfer.setData("text/prospero-asset", asset.id); e.dataTransfer.effectAllowed = "copy"; }}
       title={assetName(asset.name, lang) || asset.id}
