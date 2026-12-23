@@ -47,7 +47,7 @@ const TEXT = {
     what: 'Qué es', app: 'App', changed: 'Cambiada', project: 'Proyecto', from: 'Viene de', within: 'Incrustado en', compare: 'Comparar', compareWith: (x) => `Comparar con ${x}`, changedIn: 'Qué ha cambiado', since: (x) => (/^\d/.test(x) ? `desde el ${x}` : `desde ${x}`), earlier: 'Versiones anteriores', now: 'Ahora', loading: 'Cargando', noPreview: 'Sin vista previa',
     offline: 'El Hub no responde', gone: 'Ya no existe', failed: 'No se pudo', drop: 'Suelta aquí', clear: 'Vaciar', remove: 'Quitar de la bandeja', fold: 'Plegar',
     left: 'En la bandeja', dropHere: (a) => `Soltar en ${a}`, noRoute: (a) => `${a} no puede recibir esto`, choose: 'Qué hago con esto', working: 'En marcha', done: 'Hecho', undo: 'Deshacer',
-    copied: 'Dirección copiada', queued: 'Se hará esta noche', confirm: 'Falta un dato', lost: 'No se sabe si se hizo', repeat: 'Repetir', answer: 'Continuar', back: 'Volver', own: (a) => `Comandos de ${a}`, yes: 'Sí', cancel: 'Cancelar',
+    copied: 'Dirección copiada', queued: 'Se hará esta noche', notKept: (x) => `No se hará esta noche, porque no se ha podido guardar${x ? ': ' + x : ''}`, confirm: 'Falta un dato', lost: 'No se sabe si se hizo', repeat: 'Repetir', answer: 'Continuar', back: 'Volver', own: (a) => `Comandos de ${a}`, yes: 'Sí', cancel: 'Cancelar',
     seconds: 'segundos', minutes: 'minutos', hours: 'horas', perspective: 'Perspectiva', front: 'Alzado', top: 'Planta', side: 'Perfil', dims: 'Cotas', play: 'Escuchar', pause: 'Pausa',
     talk: 'Hablar: mantén pulsado', rows: (n) => `${n} filas`, pages: (n) => (n === 1 ? '1 página' : `${n} páginas`), of: (a, b) => `${a} de ${b}`, visit: 'Abrir la página', unselect: 'Sin selección',
     backTo: (a) => `Volver a ${a}`, backSearch: (a) => (a ? `Volver a la búsqueda «${a}»` : 'Volver a la búsqueda'), backTitle: (a) => `Volver a «${a}»`, backHide: 'No volver', desk: 'la Mesa',
@@ -60,7 +60,7 @@ const TEXT = {
     what: 'What it is', app: 'App', changed: 'Changed', project: 'Project', from: 'Comes from', within: 'Embedded in', compare: 'Compare', compareWith: (x) => `Compare with ${x}`, changedIn: 'What changed', since: (x) => `since ${x}`, earlier: 'Earlier versions', now: 'Now', loading: 'Loading', noPreview: 'No preview',
     offline: 'The Hub is not answering', gone: 'It no longer exists', failed: 'It could not be done', drop: 'Drop here', clear: 'Empty', remove: 'Take out of the tray', fold: 'Fold',
     left: 'In the tray', dropHere: (a) => `Drop in ${a}`, noRoute: (a) => `${a} cannot take this`, choose: 'What to do with this', working: 'Working', done: 'Done', undo: 'Undo',
-    copied: 'Address copied', queued: 'It will be done tonight', confirm: 'One detail is missing', lost: 'Nobody knows whether it was done', repeat: 'Repeat', answer: 'Continue', back: 'Back', own: (a) => `${a} commands`, yes: 'Yes', cancel: 'Cancel',
+    copied: 'Address copied', queued: 'It will be done tonight', notKept: (x) => `It will not be done tonight, because it could not be saved${x ? ': ' + x : ''}`, confirm: 'One detail is missing', lost: 'Nobody knows whether it was done', repeat: 'Repeat', answer: 'Continue', back: 'Back', own: (a) => `${a} commands`, yes: 'Yes', cancel: 'Cancel',
     seconds: 'seconds', minutes: 'minutes', hours: 'hours', perspective: 'Perspective', front: 'Front', top: 'Top', side: 'Side', dims: 'Sizes', play: 'Play', pause: 'Pause',
     talk: 'Talk: hold it down', rows: (n) => `${n} rows`, pages: (n) => (n === 1 ? '1 page' : `${n} pages`), of: (a, b) => `${a} of ${b}`, visit: 'Open the page', unselect: 'Nothing selected',
     backTo: (a) => `Back to ${a}`, backSearch: (a) => (a ? `Back to the search “${a}”` : 'Back to the search'), backTitle: (a) => `Back to “${a}”`, backHide: 'Stay here', desk: 'the Desk',
@@ -1419,14 +1419,15 @@ export async function convert(things, { to, route, into, args, title, way } = {}
 const answer = (title, job, submit) => palette({ things: [], form: { to_label: title, does: job.steps?.find((s) => s.state === 'failed')?.does || '', asks: job.asks || [], submit } });
 /** tonight(things, 'what to do', {convert?: {to, route, args}, way?}): the night shift takes it; with `convert`, it runs that conversion. */
 export async function tonight(things, instruction = '', extra = {}) {
-  const list = []; const { way, ...more } = extra;
+  const list = []; const lost = []; const { way, ...more } = extra;
   try {
     for (const given of (Array.isArray(things) ? things : [things]).map(asThing).filter(Boolean)) {
-      const [thing] = await prepared([given], 'night'); if (!thing?.uri) continue; const asked = { ...more }; list.push(thing);
+      const [thing] = await prepared([given], 'night'); if (!thing?.uri) { lost.push(thing?.title || given.title || ''); continue; } const asked = { ...more }; list.push(thing);
       if (asked.convert && way && thing.uri !== given.uri) { const route = await sameWay(way, thing); if (route) asked.convert = { ...asked.convert, route }; else delete asked.convert; }
       const what = [instruction, thing.instruction].filter(Boolean).join('\n');
       await ask('/api/night/queue', { method: 'POST', body: { uri: thing.uri, ...(thing.title ? { title: thing.title } : {}), ...(what ? { instruction: what } : {}), ...asked } });
     }
+    if (lost.length) toast(t('notKept', lost.filter(Boolean).join(', ')), { bad: true, ms: 9000 });          // the night works on things that are kept somewhere
     if (!list.length) return;
     toast(t('queued') + (list.length === 1 && list[0].title ? ': ' + list[0].title : ''), { iconName: 'moon' });
   } catch (error) { complain(error); }
