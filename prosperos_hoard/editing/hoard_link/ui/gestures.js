@@ -2205,7 +2205,7 @@ doc.addEventListener('dragover', onDragOver, true); doc.addEventListener('drop',
 let press = 0; let origin = null; let long = false;
 const letGo = () => { clearTimeout(press); press = 0; };
 doc.addEventListener('touchstart', (e) => {
-  letGo(); long = false; if (isOff('touch') || e.touches.length !== 1 || !(e.target instanceof Element) || e.target === host) return; const node = e.target.closest(THING); if (!node || e.target.closest(TYPING + ',video,audio,canvas')) return;
+  letGo(); long = false; if (isOff('touch') || e.touches.length !== 1 || !(e.target instanceof Element) || e.target === host) return; const node = e.target.closest(THING); if (!node || e.target.closest(TYPING + ',video,audio,canvas,[data-hoard-own-press]')) return;
   origin = [e.touches[0].clientX, e.touches[0].clientY]; press = setTimeout(() => { press = 0; long = true; pressed = node; navigator.vibrate?.(8); preview(node, { from: node }); }, 460);
 }, { passive: true });
 doc.addEventListener('touchmove', (e) => { if (press && Math.hypot(e.touches[0].clientX - origin[0], e.touches[0].clientY - origin[1]) > 9) letGo(); }, { passive: true });
