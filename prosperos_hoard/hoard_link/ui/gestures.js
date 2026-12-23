@@ -477,7 +477,7 @@ dialog.capa>.h-suelto:focus{outline:none}
   .cab .no-m{display:none}
   .h-paleta{top:8px;max-height:calc(100dvh - 16px)}.pal-l .h-fila{height:44px}.pal-l .h-fila>.h-tecl{display:none}.pal-l .h-fila>.otra{display:none!important}.h-paleta input{height:52px;font-size:16px}
   .vuelta{left:12px;height:38px;max-width:calc(100vw - 80px);bottom:calc(var(--hoard-back-bottom,var(--hoard-tray-bottom,0px)) + var(--sube-vuelta,0px))}.vuelta button{padding-left:12px}.vuelta button+button{padding:0 12px 0 8px}
-  .bandeja .asa{height:40px;padding:0 13px}.pal-s .h-btn-0{width:40px;height:40px}.pal-s{padding-top:2px}.bandeja:not(.abierta){left:auto;right:14px;transform:none;bottom:calc(var(--hoard-tray-bottom,var(--sobre,0px)) + 10px);border-radius:7px;max-width:calc(100vw - 80px)}.bandeja[data-junta]:not(.abierta){right:var(--junta-x);bottom:var(--junta-y);border-radius:7px 0 0 7px}.bandeja[data-junta]:not(.abierta) .asa{height:44px}.pz .qt{opacity:1;width:36px;height:36px;right:-2px;top:-2px;padding:10px;background:none;filter:drop-shadow(0 0 2px #000)}
+  .bandeja .asa{height:40px;padding:0 13px}.pal-s .h-btn-0{width:40px;height:40px}.pal-s{padding-top:2px}.bandeja:not(.abierta){left:auto;right:14px;transform:none;bottom:calc(var(--hoard-tray-bottom,var(--sobre,0px)) + 10px);border-radius:7px;max-width:calc(100vw - 80px)}.bandeja[data-junta]:not(.abierta){right:calc(var(--junta-x) + 8px);bottom:var(--junta-y)}.bandeja[data-junta]:not(.abierta) .asa{height:44px}.pz .qt{opacity:1;width:36px;height:36px;right:-2px;top:-2px;padding:10px;background:none;filter:drop-shadow(0 0 2px #000)}
 }
 `);
 
@@ -1904,7 +1904,7 @@ function reserve(r) {
   if (!room) { room = new CSSStyleSheet(); room.replaceSync('[data-hoard-rest]::after{content:"";display:block;flex:none;grid-column:1/-1;width:1px;height:var(--hoard-rest,0px);pointer-events:none}'); doc.adoptedStyleSheets = [...doc.adoptedStyleSheets, room]; }
   n.style.setProperty('--hoard-rest', `${Math.max(0, Math.round((n === doc.body ? innerHeight : Math.min(innerHeight, n.getBoundingClientRect().bottom)) - r.top + 10))}px`); n.setAttribute('data-hoard-rest', '');
 }
-/** On a phone one thing floats: the folded tray goes with the button of Faustus, as one piece. */
+/** On a phone the folded tray goes with the button of Faustus, on the same line and beside it. */
 function join(open) {
   const key = coarse() && !open ? [...doc.querySelectorAll('.hoard-copilot-toggle')].find((b) => b.getClientRects().length) : null; const at = key?.getBoundingClientRect(); const on = Boolean(at && trayBox);
   for (const b of doc.querySelectorAll('.hoard-copilot-toggle')) b.toggleAttribute('data-joined', on && b === key); if (!trayBox) { reserve(null); return; }

@@ -13,7 +13,8 @@
 // hoard-player-line {id, line}; hoard-player-mark {id, at, line, text}; hoard-player-end {id, whole}; hoard-player-change {id}.
 // A track without `src` is played sentence by sentence while it is being prepared: `clip: async (line) => ({url, pause}) | null`.
 // With /api/family/offline.js in the page, what is kept under `key` plays without a network. The phone's lock screen and the
-// buttons of the headphones work through Media Session. No dependencies; needs hoard-theme.css.
+// buttons of the headphones work through Media Session. No dependencies: it takes the
+// colours and the letter of the page (from the gestures when they are there, from hoard-theme.css, or from the text around it).
 
 const doc = document;
 const SAVE_MS = 5000;
@@ -48,7 +49,25 @@ function icon(name) {
   const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('viewBox', '0 0 16 16'); svg.setAttribute('class', 'h-ic'); svg.setAttribute('aria-hidden', 'true');
   const p = doc.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', PATHS[name]); svg.append(p); if (name === 'play') svg.style.fill = 'currentColor'; return svg;
 }
+const HOLDS = ':is(.hp,.hp-menu,.hpt-go)';     // our pieces live among the page's own: nothing here may reach the rest of it
 const CSS = `
+:where(:root){--hoard-tinta:var(--hoard-text,currentColor);--hoard-tinta-2:var(--hoard-text-muted,color-mix(in srgb,currentColor 80%,transparent));--hoard-tinta-3:var(--hoard-text-dim,color-mix(in srgb,currentColor 66%,transparent));--hoard-tinta-off:color-mix(in srgb,currentColor 42%,transparent);
+  --hoard-pozo:var(--hoard-sunken,color-mix(in srgb,currentColor 16%,transparent));--hoard-campo:var(--hoard-sunken,transparent);--hoard-tecla:var(--hoard-elevated,color-mix(in srgb,currentColor 7%,transparent));--hoard-tecla-alta:var(--hoard-hover,color-mix(in srgb,currentColor 13%,transparent));--hoard-panel:var(--hoard-surface,Canvas);
+  --hoard-borde:var(--hoard-border,color-mix(in srgb,currentColor 26%,transparent));--hoard-linea-suave:var(--hoard-border,color-mix(in srgb,currentColor 18%,transparent));--hoard-pasar:color-mix(in srgb,currentColor 8%,transparent);--hoard-elegido:color-mix(in srgb,currentColor 13%,transparent);
+  --hoard-acento:var(--hoard-accent,Highlight);--hoard-sobre-acento:var(--hoard-accent-ink,HighlightText);--hoard-acento-velo:var(--hoard-accent-soft,color-mix(in srgb,Highlight 22%,transparent));--hoard-r2:var(--hoard-radius-sm,6px);--hoard-r4:var(--hoard-radius,8px);
+  --hoard-sans:var(--hoard-font-sans,inherit);--hoard-serif:Charter,Georgia,"Noto Serif",serif;--hoard-f0:12px;--hoard-f1:13px;--hoard-f2:14px;--hoard-alto:30px;--hoard-s3:0 0 0 1px var(--hoard-borde),0 10px 30px rgba(0,0,0,.3)}
+@media (pointer:coarse),(max-width:760px){:where(:root){--hoard-alto:40px}}
+${HOLDS},${HOLDS} :is(button,select){box-sizing:border-box;font-family:var(--hoard-sans);font-size:var(--hoard-f2)}
+${HOLDS} .h-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:var(--hoard-alto);min-height:0;margin:0;padding:0 11px;border:1px solid var(--hoard-borde);border-radius:var(--hoard-r2);background:var(--hoard-tecla);color:var(--hoard-tinta);font-weight:500;line-height:1;white-space:nowrap;cursor:pointer;box-shadow:none}
+${HOLDS} .h-btn:hover{background:var(--hoard-tecla-alta)}${HOLDS} .h-btn-i{width:var(--hoard-alto);padding:0}${HOLDS} .h-btn-0{border-color:transparent;background:none;color:var(--hoard-tinta-2)}${HOLDS} .h-btn-0:hover{background:var(--hoard-pasar);color:var(--hoard-tinta)}
+${HOLDS} .h-btn-0[aria-pressed=true]{background:var(--hoard-elegido);color:var(--hoard-tinta)}${HOLDS} .h-btn-1,${HOLDS} .h-btn-1:hover{background:var(--hoard-acento);border-color:transparent;color:var(--hoard-sobre-acento)}${HOLDS} .h-btn[disabled],${HOLDS} .h-btn[disabled]:hover{color:var(--hoard-tinta-off);background:none;border-color:transparent;cursor:default}
+${HOLDS} [hidden]{display:none!important}${HOLDS} :is(button,select,input):focus-visible{outline:2px solid var(--hoard-acento);outline-offset:1px}${HOLDS} .h-ic{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.35;stroke-linecap:round;stroke-linejoin:round}
+.hp .h-sel{height:var(--hoard-alto);width:auto;min-height:0;margin:0;padding:0 6px;border:1px solid var(--hoard-borde);border-radius:var(--hoard-r2);background:var(--hoard-campo);color:var(--hoard-tinta)}.hp .h-sel option{background:var(--hoard-panel);color:var(--hoard-tinta)}
+.hp .h-des{appearance:none;height:16px;margin:0;padding:0;border:0;background:none;cursor:pointer}.hp .h-des::-webkit-slider-runnable-track{height:3px;border-radius:2px}.hp .h-des::-moz-range-track{height:3px;border-radius:2px;background:var(--hoard-pozo)}
+.hp .h-des::-webkit-slider-thumb{appearance:none;width:12px;height:12px;margin-top:-4.5px;border:0;border-radius:50%;background:var(--hoard-acento)}.hp .h-des::-moz-range-thumb{width:12px;height:12px;border:0;border-radius:50%;background:var(--hoard-acento)}.hp .h-des[disabled]{cursor:default;opacity:.5}
+.hp-menu,.hpt-go .h-suelto{border-radius:var(--hoard-r4);background:var(--hoard-panel);color:var(--hoard-tinta);box-shadow:var(--hoard-s3)}.hpt-go .h-suelto{border-color:transparent}.hp-menu{padding:4px}
+.hp-menu .h-fila{display:flex;align-items:center;gap:8px;height:var(--hoard-alto);margin:0;padding:0 8px;border:0;border-radius:var(--hoard-r2);background:none;color:var(--hoard-tinta);text-align:left;cursor:pointer}.hp-menu .h-fila:hover{background:var(--hoard-pasar)}.hp-menu .h-fila[aria-checked=true]{background:var(--hoard-elegido)}
+.hp-menu .h-crece{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hp-menu small{color:var(--hoard-tinta-3);font-size:var(--hoard-f0)}
 hoard-player{display:block}hoard-player[hidden]{display:none}
 .hp{display:grid;grid-template-columns:auto minmax(120px,1fr) auto;align-items:center;gap:2px 12px;padding:6px 12px;min-height:44px}
 .hp-main,.hp-more{display:flex;align-items:center;gap:4px}

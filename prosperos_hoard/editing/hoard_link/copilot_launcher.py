@@ -42,6 +42,9 @@ the session, the run in flight and ``stop`` / ``rename`` / ``endStream`` / ``err
 again) / ``retry``. A panel mounted inline carries ``tabindex="-1"``. Every hook is isolated: what it throws
 stays with the page, and the launcher never waits on one for more than ``HOOK_MS`` (docs/FAMILY.md, "Page extension
 points").
+
+``hoard:copilot-ask`` ``{text, things}`` (what «Ask Faustus» of the shared gestures sends, ``docs/commons/gestures.md``) opens
+the panel with those things first among the active objects; the text, when there is one, is sent.
 """
 
 import json
@@ -237,6 +240,11 @@ LAUNCHER_JS = r"""
     .hoard-copilot header{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;
       border-bottom:1px solid rgba(127,127,127,.25)}
     .hoard-copilot header button{background:transparent;border:0;color:inherit;font-size:20px;line-height:1;cursor:pointer;padding:2px 6px}
+    .hoard-copilot .hoard-copilot-asked{display:flex;align-items:center;gap:8px;padding:6px 6px 6px 12px;flex:none;border-bottom:1px solid rgba(127,127,127,.25)}
+    .hoard-copilot .hoard-copilot-asked[hidden]{display:none}
+    .hoard-copilot .hoard-copilot-asked span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.8}
+    .hoard-copilot .hoard-copilot-asked button{background:transparent;border:0;color:inherit;font-size:18px;line-height:1;cursor:pointer;padding:5px 9px}
+    [data-hoard-rest]::after{content:"";display:block;flex:none;grid-column:1/-1;width:1px;height:var(--hoard-rest,0px);pointer-events:none}
     .hoard-copilot .hoard-copilot-body{flex:1;min-height:0;display:flex}
     .hoard-copilot faustus-chat{flex:1;min-height:0;border:0;border-radius:0 0 12px 12px}
     .hoard-copilot [role=alert]{margin:10px 12px;color:#ffb4a8}
@@ -291,7 +299,8 @@ LAUNCHER_JS = r"""
     while (focus && focus.shadowRoot && focus.shadowRoot.activeElement) focus = focus.shadowRoot.activeElement;
     if (layer.parentNode !== parent) {
       if (typeof layer.hidePopover === 'function' && layer.matches(':popover-open')) layer.hidePopover();
-      if (typeof parent.moveBefore === 'function') parent.moveBefore(layer, null);
+      // Only a connected node can be moved: a page that redrew the dialog it was in leaves it out of the document.
+      if (layer.isConnected && typeof parent.moveBefore === 'function') parent.moveBefore(layer, null);
       else parent.appendChild(layer);
     }
     if (typeof layer.showPopover === 'function' && !layer.matches(':popover-open')) layer.showPopover();
@@ -305,6 +314,44 @@ LAUNCHER_JS = r"""
     });
   }
 
+  // «Ask Faustus» with something in front (``hoard:copilot-ask`` {text, things: [{uri, kind, object_id, title, type}]}, sent
+  // by the gestures): those things go first among the active objects of every turn until the person takes them away or
+  // leaves the page they were asked from; ``text`` is sent at once.
+  let asked = [];
+  let askedAt = '';
+  function showAsked() {
+    if (!aside) return;
+    let row = aside.querySelector('.hoard-copilot-asked');
+    if (!asked.length) { if (row) row.hidden = true; return; }
+    if (!row) {
+      row = document.createElement('div');
+      row.className = 'hoard-copilot-asked';
+      const drop = document.createElement('button');
+      drop.type = 'button'; drop.textContent = '\u00d7';
+      drop.addEventListener('click', () => { asked = []; showAsked(); });
+      row.append(document.createElement('span'), drop);
+      aside.querySelector('header').after(row);
+    }
+    row.lastChild.setAttribute('aria-label', lang() === 'es' ? 'Quitar' : 'Remove');
+    row.firstChild.textContent = asked.map((x) => x.title || x.kind).join(', ');
+    row.hidden = false;
+  }
+  function askWith(toggle, detail) {
+    asked = (Array.isArray(detail.things) ? detail.things : []).slice(0, 20).map((x) => Object.fromEntries(Object.entries(x).filter(([, v]) => v != null && v !== '')))
+      .map((x) => ({ kind: x.kind || 'text', object_id: x.object_id || x.url || x.title || 'tray', ...x }));
+    askedAt = routeOf();
+    open(toggle, mountContainer());
+    showAsked();
+    const text = String(detail.text || '').trim();
+    Promise.resolve(mounting).then(async () => {
+      if (!panel) return;
+      if (text && !panel.busy && typeof panel.send === 'function') { await panel.send(text); return; }
+      if (text) panel.draft = [panel.draft, text].filter(Boolean).join('\n');
+      const box = panel.shadowRoot && panel.shadowRoot.querySelector('textarea');
+      if (box) box.focus();
+    }).catch(() => {});
+  }
+
   async function appContext() {
     const route = routeOf();
     const selected = String(window.getSelection?.() || '').trim();
@@ -316,12 +363,14 @@ LAUNCHER_JS = r"""
       active_objects: guessObjects(route),
       selection: selected ? { kind: 'text', text: selected.slice(0, 4000) } : null,
     };
+    if (asked.length) base.active_objects = [...asked, ...base.active_objects.filter((x) => !asked.some((y) => y.kind === x.kind && String(y.object_id) === String(x.object_id)))];
     const hook = window.hoardCopilot && window.hoardCopilot.context;
     if (typeof hook !== 'function') return base;
     try {
       const extra = (await hook(base)) || {};
       const merged = { ...base, ...extra, origin: base.origin, view: { ...base.view, ...(extra.view || {}) } };
       if (merged.project == null) delete merged.project;   // a view without a project omits it
+      if (asked.length && Array.isArray(extra.active_objects)) merged.active_objects = [...asked, ...extra.active_objects.filter((x) => !asked.some((y) => y.uri && y.uri === x.uri || y.kind === x.kind && String(y.object_id) === String(x.object_id)))];
       return merged;
     } catch (error) {
       return { ...base, context_error: String(error && error.message || error) };
@@ -669,6 +718,7 @@ LAUNCHER_JS = r"""
   let checkTimer = 0;
   function schedule() {
     navigation += 1;
+    if (asked.length && routeOf() !== askedAt && !busy) { asked = []; showAsked(); }
     clearTimeout(checkTimer);
     checkTimer = setTimeout(() => { checkProject().catch(() => {}); }, 250);
   }
@@ -882,6 +932,72 @@ LAUNCHER_JS = r"""
     attach(body, title);
   }
 
+  // On a phone what floats keeps its room: the end of the list scrolls out from under the toggle.
+  const phone = window.matchMedia('(max-width:760px),(pointer:coarse)');
+  let resting = null;
+  function reserve(box) {
+    let target = null;
+    if (box && phone.matches) {
+      target = document.elementsFromPoint(box.left + box.width / 2, box.top + box.height / 2).find((node) => !layer.contains(node) && node.localName !== 'hoard-gestures');
+      while (target && target !== document.body && target !== document.documentElement && !/auto|scroll/.test(getComputedStyle(target).overflowY)) target = target.parentElement;
+      if (target === document.documentElement) target = document.body;
+      if (target && target.localName === 'textarea') target = null;          // it has no room of its own to give
+      if (target && !target.hasAttribute('data-hoard-rest') && !/^(none|normal)$/.test(getComputedStyle(target, '::after').content)) target = null;
+    }
+    if (resting && resting !== target) { resting.removeAttribute('data-hoard-rest'); resting.style.removeProperty('--hoard-rest'); }
+    resting = target;
+    if (!target) return;
+    const floor = target === document.body ? window.innerHeight : Math.min(window.innerHeight, target.getBoundingClientRect().bottom);
+    const room = Math.max(0, Math.round(floor - box.top + 10)) + 'px';
+    if (target.style.getPropertyValue('--hoard-rest') !== room) target.style.setProperty('--hoard-rest', room);
+    if (!target.hasAttribute('data-hoard-rest')) target.setAttribute('data-hoard-rest', '');
+  }
+
+  // The bar of the page at that point whose lower edge is at ``floor``: it does not scroll and goes from side to side.
+  function barAt(x, y, floor, most) {
+    const root = document.documentElement;
+    const under = document.elementsFromPoint(x, y).find((node) => !layer.contains(node) && node.localName !== 'hoard-gestures');
+    let bar = null; let stuck = false; let scrolls = document.scrollingElement.scrollHeight > window.innerHeight + 1;
+    for (let node = under; node && node !== document.body && node !== root; node = node.parentElement) {
+      const rect = node.getBoundingClientRect(); const style = getComputedStyle(node);
+      if (/fixed|sticky/.test(style.position)) stuck = true;
+      if (!stuck && /auto|scroll/.test(style.overflowY) && node.scrollHeight > node.clientHeight + 1) scrolls = true;
+      if (Math.abs(rect.bottom - floor) <= 10 && rect.height < most && rect.width > window.innerWidth * .6) bar = rect;
+    }
+    return !bar || (scrolls && !stuck) ? null : bar;
+  }
+
+  // On a phone a bar stuck to the bottom of the page (its tabs, and the actions over them) keeps its buttons: the toggle rests on
+  // top. In a wider window the toggle stays in its corner.
+  // The page can still place it with ``--hoard-copilot-bottom`` on its root element.
+  function restAboveBar(toggle) {
+    const root = document.documentElement;
+    if (root.style.getPropertyValue('--hoard-copilot-bottom') && !root.hasAttribute('data-hoard-copilot-lifted')) {
+      const own = toggle.getBoundingClientRect();
+      reserve(own.width ? own : null);
+      window.dispatchEvent(new CustomEvent('hoard:copilot-rest'));
+      return;
+    }
+    root.style.removeProperty('--hoard-copilot-bottom');
+    root.removeAttribute('data-hoard-copilot-lifted');
+    const box = toggle.getBoundingClientRect();
+    if (!box.width || !phone.matches) { reserve(null); return; }
+    const x = box.left + box.width / 2; let floor = window.innerHeight;
+    for (let n = 0; n < 4; n += 1) {
+      const most = Math.min(240, window.innerHeight * .38);
+      const bar = barAt(x, floor - 4, floor, most) || barAt(x, floor - 12 - box.height / 2, floor, most);
+      if (!bar || bar.top >= floor) break;
+      floor = bar.top;
+    }
+    const wanted = Math.round(window.innerHeight - floor + 10);
+    if (floor < window.innerHeight && wanted > window.innerHeight - box.bottom) {
+      root.style.setProperty('--hoard-copilot-bottom', wanted + 'px');
+      root.setAttribute('data-hoard-copilot-lifted', '');
+    }
+    reserve(toggle.getBoundingClientRect());
+    window.dispatchEvent(new CustomEvent('hoard:copilot-rest'));
+  }
+
   function start() {
     if (document.querySelector('.hoard-copilot-toggle, faustus-chat')) return;
     addStyles();
@@ -901,6 +1017,12 @@ LAUNCHER_JS = r"""
       else open(toggle, mountContainer());
     });
     layer.appendChild(toggle);
+    let later = 0;
+    const rest = () => { if (!later) later = setTimeout(() => { later = 0; restAboveBar(toggle); }, 200); };
+    for (const name of ['resize', 'popstate', 'hashchange', 'load']) window.addEventListener(name, rest);
+    new ResizeObserver(rest).observe(document.body);
+    if (phone.matches) new MutationObserver(rest).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'open'] });   // a bar that comes or goes
+    rest(); setTimeout(rest, 1500);                          // the page draws its bar after its data arrives
     const modalObserver = new MutationObserver(placeLayer);
     modalObserver.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['open'] });
     placeLayer();
@@ -910,6 +1032,7 @@ LAUNCHER_JS = r"""
       const detail = (event && event.detail) || {};
       open(toggle, resolveContainer(detail.container), detail.trigger || null, detail.placement || null);
     });
+    window.addEventListener('hoard:copilot-ask', (event) => { event.preventDefault(); askWith(toggle, (event && event.detail) || {}); });
     // The page takes its container back: the panel hides and returns to the launcher's layer.
     window.addEventListener('hoard:copilot-release', (event) => {
       const container = event && event.detail && event.detail.container;
