@@ -157,6 +157,25 @@ def same(left: Any, right: Any) -> bool:
     return left == right
 
 
+def _tidy(value: Any) -> str:
+    """``value`` without what an app may tidy on its way in: capitals, spaces around and between, 8 for 8.0 or "8"."""
+    if isinstance(value, float) and value.is_integer():
+        value = int(value)
+    return " ".join(str(value if not isinstance(value, (dict, list)) else _dump(value)).split()).casefold()
+
+
+def ignored(before: Any, wanted: Any, now: Any) -> bool:
+    """Whether the app took the write and did nothing with it: the value is not there, or what was there still is. Something
+    empty may be kept as nothing at all, and a value may be kept the app's own way."""
+    if same(now, wanted):
+        return False
+    if now is MISSING or now is None or now == "":
+        return not (wanted is MISSING or not wanted)
+    if wanted is MISSING:                                          # taken out: what is left may be the app's own blank
+        return bool(now) and same(now, before)
+    return same(now, before) and _tidy(now) != _tidy(wanted)
+
+
 # ---------------------------------------------------------------------------------------------------------------------
 # paths and documents
 # ---------------------------------------------------------------------------------------------------------------------
@@ -1403,6 +1422,8 @@ class Proposals:
             self._going(group, [{"anchor": make_anchor(new, *m)} for m in moved])
             self._put(uri, path, "set", new, change=first)
             fresh = self._value(uri, path, {})
+            if ignored(text, new, fresh):
+                raise self._not_kept(first)
             if isinstance(fresh, str) and fresh != new:            # the app tidied the text: find each passage again
                 moved = [locate(fresh, make_anchor(new, *m))[0] or m for m in moved]
                 new = fresh
@@ -1415,7 +1436,8 @@ class Proposals:
             items = self._value(uri, join_path(home[1]), docs)
             if isinstance(items, list) and (at := _index_of(items, home[2])) >= 0:
                 record["place"] = _position(items, at)
-        if first["op"] == "set" and self._value(uri, path, docs) is MISSING:
+        before = self._value(uri, path, docs) if first["op"] != "insert" and path else MISSING
+        if first["op"] == "set" and before is MISSING:
             record["created"] = True
         beside = self._value(uri, join_path(split_path(path)[:-1]), docs) if first["op"] == "insert" and path else None
         self._going([first], [{**record, **({"items": [str(i.get("id")) for i in beside if isinstance(i, dict)]} if isinstance(beside, list) else {})}])
@@ -1431,11 +1453,21 @@ class Proposals:
             record["path"] = str(made)
             self._rename(changes, first, str(made))
             path = str(made)
-        if first["op"] != "delete":
+        if path or first["op"] != "delete":
             now = self._value(uri, path, {})
-            if now is not MISSING and not same(now, first["after"]):
+            if path and ignored(before, value, now):
+                items = self._value(uri, join_path(split_path(path)[:-1]), {}) if first["op"] == "insert" else None
+                if not isinstance(items, list) or same(items, beside or []):       # an item under another id is there
+                    raise self._not_kept(first)
+            if first["op"] != "delete" and now is not MISSING and not same(now, first["after"]):
                 record["value"] = now                              # the app stored it its own way
         return [record]
+
+    def _not_kept(self, change: Mapping[str, Any]) -> AppError:
+        """The app answered that all was well and the thing is as it was: it does not keep that place."""
+        what = change.get("label") or change["path"]
+        return AppError("not_kept", f"The app left «{what}» as it was: it does not keep that change.",
+                        hint="Look at the places of the thing with proposal_document.", details={"path": change["path"], "label": what})
 
     def _shift(self, uri: str, path: str, old: str, new: str, spots: list[tuple[tuple[int, int], str]], own: set[str],
                live: Sequence[dict[str, Any]] = ()) -> None:

@@ -239,23 +239,168 @@ const loadNames = () => appsOf().then((apps) => { for (const a of apps) names[a.
 
 const sheet = new CSSStyleSheet();
 const own = new CSSStyleSheet();
-/** The shared theme, scoped to our shadow roots: the page's own CSS neither reaches in nor changes. */
-export const styled = fetch(FAMILY + 'theme.css', { credentials: 'same-origin' }).then((r) => (r.ok ? r.text() : '')).then((css) => {
-  css = css.replace(/\/\*[\s\S]*?\*\//g, '');
-  for (const m of css.matchAll(/html\[data-hoard-app="([^"]+)"\]\{--hoard-tono:([^;}]+)/g)) tones[m[1]] = m[2];
-  sheet.replaceSync(css.replace(/@font-face\{[^}]*\}/g, '').replace(/(^|\n)html\[data-hoard-app[^\n]*/g, '').replace(/(^|\n)(html|body|\*)\{[^}]*\}/g, '')
-    .replace(/:root\[data-theme=light\],\s*:root\[data-hub-theme=light\]/g, '.raiz[data-theme=light]').replace(/:root/g, '.raiz'));
-  if (![...doc.fonts].some((f) => /Radio Canada/.test(f.family))) {
-    for (const m of css.matchAll(/@font-face\{([^}]*)\}/g)) {
-      const get = (name) => (new RegExp(name + ':([^;]+)').exec(m[1]) || [])[1];
-      try { doc.fonts.add(new FontFace(get('font-family').replace(/"/g, ''), get('src'), { weight: get('font-weight'), style: get('font-style') || 'normal', display: 'swap' })); } catch { /* the system's font */ }
-    }
+const worn = new CSSStyleSheet();       // what the page looks like, for our shadow roots
+const lent = new CSSStyleSheet();       // the same for the small pieces that live among the page's own (`<hoard-place>`, the player...)
+
+// The windows of the family take the look of the page they come out in: its ground, text, lines, accent, corners and letter, read as they are
+// painted. Nothing is asked of the app. A page that says nothing (an empty one, a picture) gets a plain grey.
+const RGB = (() => {
+  let pen = null;
+  return (css) => {
+    if (!css || css === 'none') return null;
+    const quick = /^rgba?\((\d+(?:\.\d+)?), (\d+(?:\.\d+)?), (\d+(?:\.\d+)?)(?:, ([\d.]+))?\)$/.exec(css);
+    if (quick) return [+quick[1], +quick[2], +quick[3], quick[4] === undefined ? 1 : +quick[4]];
+    if (!CSS.supports('color', css)) return null;
+    pen ||= Object.assign(doc.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true });
+    pen.clearRect(0, 0, 1, 1); pen.fillStyle = css; pen.fillRect(0, 0, 1, 1); const d = pen.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2], d[3] / 255];
+  };
+})();
+const laid = (top, under) => [0, 1, 2].map((i) => top[i] * top[3] + under[i] * (1 - top[3])).concat(1);
+const blend = (a, b, share) => [0, 1, 2].map((i) => a[i] + (b[i] - a[i]) * share).concat(1);
+const inkOf = (c, a = 1) => (a < 1 ? `rgba(${c.slice(0, 3).map(Math.round)},${a})` : `rgb(${c.slice(0, 3).map(Math.round)})`);
+const lum = (c) => { const [r, g2, b] = c.map((v) => { const s = v / 255; return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g2 + 0.0722 * b; };
+const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+const vivid = (c) => Math.max(...c.slice(0, 3)) - Math.min(...c.slice(0, 3));
+/** `c`, taken towards `ink` until it reads on `ground`. */
+const legible = (c, ground, ink, least = 4.5) => { let out = c; for (let i = 0; i < 10 && contrast(out, ground) < least; i++) out = blend(out, ink, 0.18); return out; };
+const most = (list) => { const n = new Map(); let best = null; for (const v of list) { const k = String(v); n.set(k, (n.get(k) || 0) + 1); if (!best || n.get(k) > n.get(String(best))) best = v; } return best; };
+const ACCENTS = ['--hoard-accent', '--accent', '--color-accent', '--primary', '--color-primary', '--brand'];
+
+function pageLook() {
+  const light = lightNow(); const style = getComputedStyle(doc.body || root); const top = getComputedStyle(root);
+  const mine = (n) => n.closest?.('hoard-gestures,[class*=hoard-copilot],hoard-place,hoard-player,hoard-embed,hoard-proposal'); const W = innerWidth; const H = innerHeight;
+  const bare = laid(RGB(style.backgroundColor) || [0, 0, 0, 0], laid(RGB(top.backgroundColor) || [0, 0, 0, 0], light ? [250, 250, 250, 1] : [24, 24, 25, 1]));
+  const grounds = [];
+  for (const [x, y] of [[0.5, 0.12], [0.4, 0.35], [0.7, 0.35], [0.5, 0.6], [0.35, 0.85], [0.75, 0.85], [0.6, 0.97]]) {
+    const pile = (doc.elementsFromPoint(W * x, H * y) || []).filter((n) => !mine(n)); const wide = pile.filter((n) => n.offsetWidth > W * 0.5 && n.offsetHeight > H * 0.5);
+    const c = wide.map((n) => RGB(getComputedStyle(n).backgroundColor)).find((v) => v && v[3] > 0.9); if (c) grounds.push(c);
   }
-}).catch(() => {});
+  const ground = most(grounds) || bare;
+  const nodes = [...(doc.body?.querySelectorAll('button,[role=button],a,input,select,textarea,h1,h2,article,section,li,div,aside,header') || [])];
+  const step = Math.max(1, Math.ceil(nodes.length / 700)); const buttons = []; const cards = []; const lines = []; const corners = []; const round = []; const chosen = []; const links = []; const fields = []; const sizes = [];
+  for (let i = 0; i < nodes.length; i += nodes[i].matches('button,input,select,textarea') ? 1 : step) {
+    const n = nodes[i]; if (mine(n)) continue; const box = n.getBoundingClientRect(); if (box.width < 12 || box.height < 12 || box.bottom < 0 || box.top > H * 2) continue;
+    const s = getComputedStyle(n); if (s.visibility !== 'visible' || +s.opacity < 0.5) continue;
+    const back = RGB(s.backgroundColor); const edge = parseFloat(s.borderBottomWidth) >= 1 && s.borderBottomStyle === 'solid' ? RGB(s.borderBottomColor) : null; const r = parseFloat(s.borderTopLeftRadius) || 0; const pill = r > box.height / 2 - 1 && r > 12;
+    if (edge && edge[3] > 0.05 && vivid(laid(edge, ground)) < 60) lines.push(laid(edge, ground));
+    if (n.matches('button,[role=button],a[class*=btn],a[class*=button]')) {
+      if (box.height < 60) { if (!pill && (r || back?.[3] || edge)) round.push(Math.min(14, r)); if (s.color) sizes.push(parseFloat(s.fontSize)); }
+      if (back && back[3] > 0.6 && n.offsetWidth < W * 0.6) buttons.push([laid(back, ground), RGB(s.color)]);
+    } else if (n.matches('input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=file]),select,textarea')) { if (back && back[3] > 0.6) fields.push(laid(back, ground)); if (!pill && (r || edge)) round.push(Math.min(14, r)); }
+    else if (n.matches('article,section,li,div,aside') && back && back[3] > 0.9 && r > 0 && !pill && box.width > 140 && box.height > 40) { cards.push(back); corners.push(Math.min(18, r)); }
+    if (n.matches('[aria-current]:not([aria-current=false]),[aria-selected=true],.active,.is-active')) { const c = RGB(s.color); if (c) chosen.push(c); }
+    if (n.matches('a[href]')) { const c = RGB(s.color); if (c) links.push(c); }
+  }
+  let ink = RGB(getComputedStyle(doc.querySelector('main,[role=main]') || doc.body || root).color) || (light ? [28, 28, 30, 1] : [236, 236, 238, 1]);
+  ink = laid(ink, ground); if (contrast(ink, ground) < 5) ink = lum(ground) > 0.35 ? [28, 28, 30, 1] : [236, 236, 238, 1];
+  const calm = cards.filter((c) => vivid(c) < 60 && contrast(c, ground) < 2 && contrast(ink, c) >= 5); const panel = most(calm) || blend(ground, ink, 0.05);
+  const line = most(lines.filter((c) => contrast(c, panel) < 6)) || blend(panel, ink, 0.17);
+  let accent = null; let onAccent = null; const strong = buttons.filter(([c]) => vivid(c) > 60 || contrast(c, ground) > 6);
+  for (const name of ACCENTS) { const said = (top.getPropertyValue(name) || style.getPropertyValue(name)).trim(); const c = said && (RGB(said) || RGB(`rgb(${said})`) || RGB(`hsl(${said})`)); if (c && c[3] > 0.9) { accent = c; break; } }
+  if (!accent && strong.length) accent = most(strong.map(([c]) => c));
+  accent ||= [...chosen, ...links].find((c) => vivid(c) > 50) || RGB(style.accentColor === 'auto' ? '' : style.accentColor) || ink;
+  const like = strong.find(([c, on]) => on && contrast(c, accent) < 1.15 && contrast(on, accent) >= 3); onAccent = like ? like[1] : contrast([255, 255, 255], accent) >= 4 ? [255, 255, 255, 1] : [20, 20, 22, 1];
+  const plainKey = most(buttons.map(([c]) => c).filter((c) => vivid(c) < 50 && contrast(c, panel) < 2.2 && contrast(c, panel) > 1.01));
+  const corner = round.length ? most(round) : 6; const heading = doc.querySelector('h1,h2'); const sans = style.fontFamily || 'system-ui,sans-serif';
+  return { dark: lum(ground) < 0.35, ground, panel, ink, line, accent, onAccent, key: plainKey || blend(panel, ink, 0.07), field: most(fields.filter((c) => contrast(ink, c) >= 4.5)) || blend(panel, ground, 0.6), corner, card: Math.max(corner, Math.min(14, most(corners) ?? corner + 2)),
+    sans, serif: heading ? getComputedStyle(heading).fontFamily : sans, size: Math.max(13, Math.min(14.5, most(sizes) || 13)) };
+}
+
+let wornAt = 0; let wornAs = '';
+/** Take the page's look again (at most once a second, unless `now`). */
+function wear(now = false) {
+  if (!now && performance.now() - wornAt < 1000) return; wornAt = performance.now();
+  let p; try { p = pageLook(); } catch { return; }
+  for (const ref of roots) { const node = ref.deref(); if (node) node.dataset.theme = p.dark ? 'dark' : 'light'; }
+  const { panel, ink, ground, line, accent, key } = p; const deep = p.dark ? [0, 0, 0, 1] : [255, 255, 255, 1]; const soft = (share) => inkOf(legible(blend(ink, panel, share), panel, ink));
+  const bad = RGB(p.dark ? '#ef6a62' : '#c0342b'); const good = RGB(p.dark ? '#5fbf83' : '#2c7a48'); const r = p.corner; const f = p.size;
+  const vars = {
+    pozo: inkOf(blend(ground, p.dark ? deep : ink, p.dark ? 0.18 : 0.07)), campo: inkOf(p.field), base: inkOf(panel), alza: inkOf(blend(panel, ink, 0.05)), tecla: inkOf(key), 'tecla-alta': inkOf(blend(key, ink, 0.09)), 'tecla-baja': inkOf(blend(key, ink, 0.04)),
+    pasar: inkOf(ink, 0.07), elegido: inkOf(ink, 0.12), papel: p.dark ? '#f3f3f4' : '#fff', 'papel-2': p.dark ? '#ececee' : '#fff', 'papel-tinta': '#222224', cristal: inkOf(panel), 'cristal-denso': inkOf(panel), canto: inkOf(panel), velo: 'rgba(0,0,0,.45)',
+    fondo: inkOf(ground), panel: inkOf(panel), tinta: inkOf(ink), 'tinta-2': soft(0.2), 'tinta-3': soft(0.34), 'tinta-off': inkOf(blend(ink, panel, 0.6)), filo: 'transparent', 'filo-vivo': 'transparent', 'filo-alto': 'transparent',
+    linea: inkOf(line), 'linea-suave': inkOf(blend(line, panel, 0.35)), borde: inkOf(line), acento: inkOf(accent), 'acento-alto': inkOf(blend(accent, ink, 0.14)), 'acento-bajo': inkOf(blend(accent, [0, 0, 0, 1], 0.14)), 'acento-tinta': inkOf(legible(accent, panel, ink)),
+    'sobre-acento': inkOf(p.onAccent), 'acento-velo': inkOf(accent, 0.16), luz: '0 0 0 transparent', peligro: inkOf(bad), 'peligro-tinta': inkOf(legible(bad, panel, ink)), 'peligro-velo': inkOf(bad, 0.14), bien: inkOf(legible(good, panel, ink)), quitado: inkOf(legible(bad, panel, ink)),
+    r1: `${Math.min(r, 4)}px`, r2: `${r}px`, r3: `${Math.max(r, Math.min(p.card, 10))}px`, r4: `${p.card}px`, s1: 'none', s2: `0 0 0 1px ${inkOf(line)}`, s3: `0 0 0 1px ${inkOf(line)},0 10px 30px rgba(0,0,0,${p.dark ? 0.45 : 0.18})`,
+    sans: p.sans, serif: p.serif, font: p.sans, f0: `${f - 1.5}px`, f1: `${f - 0.5}px`, f2: `${f}px`, f3: `${f + 2}px`, f4: `${f + 6}px`,
+  };
+  const css = Object.entries(vars).map(([name, value]) => `--hoard-${name}:${value}`).join(';'); if (css === wornAs) return; wornAs = css;
+  worn.replaceSync(`.raiz{color-scheme:${p.dark ? 'dark' : 'light'};${css}}`); lent.replaceSync(`:where(:root){--hoard-alto:30px;--hoard-fila:32px;--hoard-t1:90ms;--hoard-t2:150ms;--hoard-t3:200ms;--hoard-curva:cubic-bezier(.2,.8,.2,1);${css}}@media (pointer:coarse),(max-width:760px){:where(:root){--hoard-alto:40px;--hoard-fila:44px}}`);
+  if (!doc.adoptedStyleSheets.includes(lent)) doc.adoptedStyleSheets = [...doc.adoptedStyleSheets, lent];
+}
+addEventListener('keydown', (e) => { if (e.key === ' ' || e.key === 'F8' || e.ctrlKey || e.metaKey) wear(); }, true);
+addEventListener('pointerdown', () => { if (performance.now() - wornAt > 20000) wear(); }, { capture: true, passive: true });
+
+sheet.replaceSync(`
+.raiz{--hoard-1:4px;--hoard-2:8px;--hoard-3:12px;--hoard-4:16px;--hoard-5:20px;--hoard-6:24px;--hoard-8:32px;--hoard-alto:30px;--hoard-fila:32px;--hoard-t1:90ms;--hoard-t2:150ms;--hoard-t3:200ms;--hoard-curva:cubic-bezier(.2,.8,.2,1);--hoard-lumbre:0}
+@media (pointer:coarse),(max-width:760px){.raiz{--hoard-alto:40px;--hoard-fila:44px}}
+@media (prefers-reduced-motion:reduce){.raiz{--hoard-t1:1ms;--hoard-t2:1ms;--hoard-t3:1ms}}
+.h{font:400 var(--hoard-f2)/20px var(--hoard-sans);color:var(--hoard-tinta);font-variant-numeric:tabular-nums}
+:where(.h,.h *),:where(.h,.h *)::before,:where(.h,.h *)::after{box-sizing:border-box}
+:where(.h,.h *):focus{outline:none}
+:where(.h) :focus-visible{outline:2px solid var(--hoard-acento);outline-offset:1px}
+:where(.h) :where(button,input,select,textarea,kbd){font:inherit;color:inherit;letter-spacing:inherit;font-variant-numeric:inherit}
+.h ::selection{background:var(--hoard-acento);color:var(--hoard-sobre-acento)}
+.h-suelto,.h-barra,.h-panel{background:var(--hoard-base)}
+.h-suelto{border-radius:var(--hoard-r4);box-shadow:var(--hoard-s3)}
+.h-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:var(--hoard-alto);padding:0 11px;border:1px solid var(--hoard-borde);border-radius:var(--hoard-r2);cursor:pointer;white-space:nowrap;font-weight:500;color:var(--hoard-tinta);text-decoration:none;user-select:none;background:var(--hoard-tecla);transition:background-color var(--hoard-t1),color var(--hoard-t1),border-color var(--hoard-t1)}
+.h-btn:hover{background:var(--hoard-tecla-alta)}.h-btn:active,.h-btn[data-hundida]{background:var(--hoard-tecla-baja)}
+.h-btn[aria-pressed=true]{color:var(--hoard-acento-tinta);border-color:var(--hoard-acento)}
+.h-btn[disabled],.h-btn[disabled]:hover{color:var(--hoard-tinta-off);cursor:default;background:none}
+.h-btn svg{flex:none}
+.h-btn-1,.h-btn-1:active{background:var(--hoard-acento);border-color:transparent;color:var(--hoard-sobre-acento);font-weight:600}.h-btn-1:hover{background:var(--hoard-acento-alto)}
+.h-btn-x{color:var(--hoard-peligro-tinta)}.h-btn-x.h-lleno{background:var(--hoard-peligro);border-color:transparent;color:#fff}
+.h-btn-0,.h-btn-0[aria-pressed=true]{background:none;border-color:transparent;padding:0 8px;color:var(--hoard-tinta-2)}
+.h-btn-0:hover{background:var(--hoard-pasar);color:var(--hoard-tinta)}.h-btn-0:active,.h-btn-0[aria-pressed=true]{background:var(--hoard-elegido)}
+.h-btn-i{width:var(--hoard-alto);padding:0}.h-btn-s{height:26px;padding:0 8px;font-size:var(--hoard-f1)}
+.h-btn[aria-busy=true]{cursor:progress;pointer-events:none;opacity:.7}
+.h-seg{display:inline-flex;height:var(--hoard-alto);border:1px solid var(--hoard-borde);border-radius:var(--hoard-r2);overflow:hidden}
+.h-seg>button{border:0;border-left:1px solid var(--hoard-borde);background:none;padding:0 10px;color:var(--hoard-tinta-2);cursor:pointer;font-weight:500}.h-seg>button:first-child{border-left:0}
+.h-seg>button:hover{color:var(--hoard-tinta);background:var(--hoard-pasar)}.h-seg>button:is([aria-pressed=true],[aria-selected=true]){color:var(--hoard-acento-tinta);background:var(--hoard-acento-velo)}
+.h-campo,.h-sel{height:var(--hoard-alto);width:100%;border:1px solid var(--hoard-borde);border-radius:var(--hoard-r2);padding:0 9px;background:var(--hoard-campo)}
+textarea.h-campo{height:auto;padding:6px 9px;resize:vertical;line-height:19px;display:block}
+.h-campo:focus,.h-sel:focus{outline:none;border-color:var(--hoard-acento);box-shadow:0 0 0 1px var(--hoard-acento)}
+.h-campo::placeholder{color:var(--hoard-tinta-3)}.h-campo[aria-invalid=true]{border-color:var(--hoard-peligro)}
+.h-sel{appearance:none;cursor:pointer;padding-right:24px;background:linear-gradient(45deg,transparent 50%,var(--hoard-tinta-2) 50%) calc(100% - 13px) 55%/4px 4px no-repeat,linear-gradient(-45deg,transparent 50%,var(--hoard-tinta-2) 50%) calc(100% - 9px) 55%/4px 4px no-repeat,var(--hoard-campo)}
+.h-sel option{background:var(--hoard-alza);color:var(--hoard-tinta)}
+.h-dato{display:grid;grid-template-columns:104px 1fr;align-items:center;min-height:var(--hoard-fila);gap:var(--hoard-2)}.h-dato>:first-child{color:var(--hoard-tinta-3)}.h-dato+.h-error{padding-left:112px}.h-error{color:var(--hoard-peligro-tinta);font-size:var(--hoard-f1)}
+.h-int{appearance:none;width:30px;height:18px;border-radius:9px;margin:0;flex:none;cursor:pointer;position:relative;background:var(--hoard-tinta-off)}.h-int::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;transition:transform var(--hoard-t2)}.h-int:checked{background:var(--hoard-acento)}.h-int:checked::after{transform:translateX(12px)}
+.h-cas{appearance:auto;accent-color:var(--hoard-acento);width:15px;height:15px;margin:0;flex:none;cursor:pointer}.h-des{height:16px;margin:0;accent-color:var(--hoard-acento);cursor:pointer}
+.h-tabs{display:flex;gap:2px;height:34px;padding:0 var(--hoard-2);border-bottom:1px solid var(--hoard-linea);flex:none}.h-tabs>button{border:0;border-bottom:2px solid transparent;background:none;padding:0 9px;cursor:pointer;color:var(--hoard-tinta-2);font-weight:500}.h-tabs>button:hover{color:var(--hoard-tinta)}.h-tabs>button[aria-selected=true]{color:var(--hoard-tinta);border-bottom-color:var(--hoard-acento)}
+.h-fila{display:flex;align-items:center;gap:var(--hoard-2);width:100%;height:var(--hoard-fila);padding:0 var(--hoard-2);border:0;border-radius:var(--hoard-r2);background:none;text-align:left;cursor:pointer;color:var(--hoard-tinta-2)}
+.h-fila:hover{background:var(--hoard-pasar);color:var(--hoard-tinta)}.h-fila:is([aria-selected=true],[aria-current=true],[aria-pressed=true]){background:var(--hoard-elegido);color:var(--hoard-tinta)}
+.h-fila>.h-crece{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.h-fila>small,.h-sub{font-size:var(--hoard-f0);color:var(--hoard-tinta-3)}
+.h-canal{display:inline-block;width:3px;height:11px;border-radius:1px;background:var(--hoard-tono,var(--hoard-tinta-3));flex:none}
+.h-tabla{font:inherit;color:inherit;width:100%;border-collapse:separate;border-spacing:0}
+.h-tabla th{position:sticky;top:0;z-index:1;height:30px;padding:0 10px;text-align:left;font-weight:500;font-size:var(--hoard-f1);color:var(--hoard-tinta-3);background:var(--hoard-alza);border-bottom:1px solid var(--hoard-linea);white-space:nowrap}
+.h-tabla td{height:var(--hoard-fila);padding:0 10px;border-bottom:1px solid var(--hoard-linea-suave);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.h-tabla tbody tr:hover{background:var(--hoard-pasar)}.h-tabla tbody tr[aria-selected=true]{background:var(--hoard-elegido)}
+.h-ins{display:inline-flex;align-items:center;height:18px;padding:0 6px;border-radius:var(--hoard-r1);font-size:var(--hoard-f0);line-height:1;font-weight:500;color:var(--hoard-tinta-2);background:var(--hoard-pasar)}.h-ins-on{color:var(--hoard-acento-tinta);background:var(--hoard-acento-velo)}.h-ins-x{color:var(--hoard-peligro-tinta);background:var(--hoard-peligro-velo)}.h-ins-ok{color:var(--hoard-bien)}
+.h-tecl{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 5px;border:1px solid var(--hoard-linea);border-radius:var(--hoard-r1);font-size:var(--hoard-f0);line-height:1;color:var(--hoard-tinta-2)}.h-btn-1 .h-tecl{color:inherit;border-color:currentColor}
+.h-prog{--v:0;height:5px;border-radius:3px;background:linear-gradient(var(--hoard-acento-velo),var(--hoard-acento-velo)) 0/calc(var(--hasta,0)*100%) 100% no-repeat var(--hoard-pozo);position:relative;overflow:hidden}.h-prog::before{content:"";position:absolute;inset:0;background:var(--hoard-acento);transform-origin:0 50%;transform:scaleX(var(--v));transition:transform var(--hoard-t3) linear}.h-prog.h-neutro::before{background:var(--hoard-tinta-3)}
+.h-aviso{display:flex;align-items:center;gap:var(--hoard-2);min-height:38px;padding:4px 12px}.h-aviso>.h-crece{flex:1;min-width:0}.h-toast{display:flex;align-items:center;gap:var(--hoard-2);min-height:38px;padding:4px 6px 4px 14px;border-radius:var(--hoard-r3)}
+.h-menu{position:fixed;z-index:80;min-width:196px;max-height:70vh;overflow:auto;padding:4px;border-radius:var(--hoard-r3)}.h-menu .h-fila{height:30px;color:var(--hoard-tinta)}.h-menu hr{border:0;height:1px;margin:4px 0;background:var(--hoard-linea-suave)}@media (pointer:coarse),(max-width:760px){.h-menu .h-fila{height:42px}}
+.h-velo{position:fixed;inset:0;background:var(--hoard-velo)}
+.h-dialogo{position:fixed;z-index:61;left:50%;top:50%;transform:translate(-50%,-50%);width:min(440px,calc(100vw - 24px));padding:var(--hoard-4)}.h-dialogo h2{margin:0 0 var(--hoard-3);font-size:var(--hoard-f3);line-height:22px;font-weight:600}.h-dialogo-ancho{width:min(720px,calc(100vw - 24px))}
+.h-pie{display:flex;justify-content:flex-end;gap:var(--hoard-2);margin-top:var(--hoard-4)}
+.h-vistazo{position:fixed;z-index:61;display:flex;flex-direction:column;overflow:hidden;inset:5vh 0;margin:0 auto;width:min(1240px,calc(100vw - 96px))}
+.h-paleta{position:fixed;z-index:71;left:50%;top:13vh;transform:translateX(-50%);width:min(620px,calc(100vw - 16px));max-height:70vh;display:flex;flex-direction:column;overflow:hidden}.h-paleta input{height:46px;border:0;background:none;padding:0 14px;font-size:var(--hoard-f3);width:100%}
+.h-vacio{display:flex;flex-direction:column;align-items:flex-start;gap:var(--hoard-2);padding:var(--hoard-6);color:var(--hoard-tinta-2)}.h-vacio b{color:var(--hoard-tinta);font-weight:600}
+.h-crece{flex:1;min-width:0}.h-lee{font:400 17px/28px var(--hoard-serif);text-wrap:pretty}
+.h-hoja{background:var(--hoard-papel);color:var(--hoard-papel-tinta);border-radius:2px;box-shadow:0 0 0 1px var(--hoard-linea);--hoard-tinta:var(--hoard-papel-tinta);--hoard-tinta-2:#505054;--hoard-tinta-3:#66666b;--hoard-tinta-off:#a2a2a6;--hoard-linea-suave:rgba(0,0,0,.12);--hoard-pasar:rgba(0,0,0,.06);--hoard-elegido:rgba(0,0,0,.1);--hoard-tecla:#fafafa;--hoard-tecla-alta:#fff;--hoard-tecla-baja:#e6e6e8;--hoard-borde:rgba(0,0,0,.24)}
+[data-hoard-drop].h-suelta,[data-hoard-thing].h-suelta{background-color:var(--hoard-acento-velo);box-shadow:inset 0 0 0 1px var(--hoard-acento)}
+.h-carga{display:inline-flex;align-items:center;gap:8px;color:var(--hoard-tinta-2)}.h-carga::before{content:"";width:12px;height:12px;flex:none;border:2px solid var(--hoard-linea);border-top-color:var(--hoard-acento);border-radius:50%;animation:h-gira .9s linear infinite}@keyframes h-gira{to{rotate:1turn}}
+@media (pointer:coarse),(max-width:760px){.h-btn-s{height:40px}.h-tabs{height:44px}.h-vistazo{inset:0;width:100%;border-radius:0}.h-tecl{display:none}.h-dato{min-height:48px}}
+@media (prefers-reduced-motion:reduce){.h-carga::before{animation:none}}
+`);
+export { sheet as look };                                                                                    // for a page that draws with them outside a window of ours
+/** Resolved once the page can be read: every window of the family waits for it. */
+export const styled = new Promise((ok) => { const go = () => { wear(true); ok(); }; if (doc.body) queueMicrotask(go); else addEventListener('DOMContentLoaded', go, { once: true }); });
+addEventListener('load', () => setTimeout(() => wear(true), 600), { once: true }); setTimeout(() => wear(true), 2500);
+/** The colour of each app, for its mark beside a thing, out of the family's theme. */
+fetch(FAMILY + 'theme.css', { credentials: 'same-origin' }).then((r) => (r.ok ? r.text() : '')).then((css) => { for (const m of css.matchAll(/html\[data-hoard-app="([^"]+)"\]\s*\{[^}]*?--hoard-(?:tono|accent):\s*([^;}]+)/g)) tones[m[1]] ||= m[2].trim(); }).catch(() => {});
 
 own.replaceSync(`
 :host{all:initial}
-.raiz{display:contents;font:400 var(--hoard-f2,13px)/20px var(--hoard-sans,system-ui);color:var(--hoard-tinta,#ecebe8)}
+.raiz{display:contents;font:400 var(--hoard-f2,13px)/20px var(--hoard-sans,system-ui);color:var(--hoard-tinta,#ececee)}
 [hidden]{display:none!important}
 .h-ic{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.35;stroke-linecap:round;stroke-linejoin:round}
 .t3{color:var(--hoard-tinta-3)}.t2{color:var(--hoard-tinta-2)}.crece{flex:1;min-width:0}.corta{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -346,7 +491,7 @@ const lightNow = () => {
 const roots = new Set();
 function shade(host) {
   const shadow = host.shadowRoot || host.attachShadow({ mode: 'open' });
-  shadow.adoptedStyleSheets = [sheet, own, blockSheet];
+  shadow.adoptedStyleSheets = [sheet, worn, own, blockSheet];
   const raiz = el('div.raiz.h');
   raiz.dataset.theme = lightNow() ? 'light' : 'dark';
   shadow.replaceChildren(raiz);
@@ -356,6 +501,7 @@ function shade(host) {
 function reshade() {
   const theme = lightNow() ? 'light' : 'dark';
   for (const ref of roots) { const node = ref.deref(); if (node) node.dataset.theme = theme; else roots.delete(ref); }
+  wear(true); setTimeout(() => wear(true), 350);       // a page that fades from one theme to the other
 }
 new MutationObserver(reshade).observe(root, { attributes: true, attributeFilter: ['data-theme', 'data-hub-theme', 'class'] });
 
@@ -392,7 +538,7 @@ blockSheet.replaceSync(`
 .gr .minis{display:flex;gap:8px;padding:2px 14px 12px;overflow-x:auto;flex:none;scrollbar-width:none}
 .gr .minis button{flex:none;height:66px;padding:0;border:0;border-radius:3px;background:none;cursor:pointer;overflow:hidden}.gr .minis img{height:100%;width:auto}
 .gr .minis button[aria-current=true]{box-shadow:0 0 0 2px var(--hoard-acento)}
-::highlight(hoard-found){background-color:rgba(232,178,58,.42)}.gr .hoja{max-width:660px;margin:24px auto;min-height:calc(100% - 48px);padding:52px 60px 64px;font:400 14.5px/22px var(--hoard-sans);background:var(--hoard-papel);color:var(--hoard-papel-tinta);border-radius:2px;box-shadow:var(--hoard-s2)}
+::highlight(hoard-found){background-color:color-mix(in srgb,var(--hoard-acento) 42%,transparent)}.gr .hoja{max-width:660px;margin:24px auto;min-height:calc(100% - 48px);padding:52px 60px 64px;font:400 14.5px/22px var(--hoard-sans);background:var(--hoard-papel);color:var(--hoard-papel-tinta);border-radius:2px;box-shadow:var(--hoard-s2)}
 .gr .hoja>*{margin:0 0 12px}.gr .hoja h1{font-size:22px;line-height:28px;font-weight:600;margin-bottom:16px}.gr .hoja h2{font-size:17px;line-height:23px;font-weight:600;margin-top:22px}.gr .hoja :is(h3,h4,h5){font-size:14.5px;font-weight:600;margin-top:16px}
 .gr .hoja.letras{max-width:680px;margin:0 auto;padding:44px 32px 80px;font:400 17px/28px var(--hoard-serif);background:none;color:var(--hoard-tinta);box-shadow:none;text-wrap:pretty}
 .hoja a{color:inherit;text-underline-offset:2px}.hoja code{font-family:var(--hoard-mono);font-size:.9em}.hoja pre{overflow:auto;font-family:var(--hoard-mono);font-size:.88em}.hoja blockquote{padding-left:14px;border-left:2px solid currentColor;opacity:.8}
@@ -1874,7 +2020,7 @@ const later_ = (find, ms = 8000) => new Promise((resolve) => {
 });
 const nodeOf = (uri) => { const all = [...doc.querySelectorAll(`[data-hoard-thing="${CSS.escape(uri)}"]`)].filter(shown); return all.find((n) => n.matches('[tabindex],a,button')) || all[0] || null; };
 const inSight = (node) => { const r = node.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && r.height > 0; };
-function glint(node) { if (reduced() || !node.animate) return; node.animate([{ boxShadow: 'inset 0 0 0 100vmax color-mix(in srgb,var(--hoard-acento,#ecb84f) 22%,transparent)' }, { boxShadow: 'inset 0 0 0 100vmax transparent' }], { duration: 900, easing: 'ease-out' }); }
+function glint(node) { if (reduced() || !node.animate) return; node.animate([{ boxShadow: 'inset 0 0 0 100vmax color-mix(in srgb,var(--hoard-acento,#8a8a90) 22%,transparent)' }, { boxShadow: 'inset 0 0 0 100vmax transparent' }], { duration: 900, easing: 'ease-out' }); }
 /** The page as it was left: the scroll of its boxes, then the row in sight with the focus on it. */
 async function putBack({ row, scroll }) {
   for (const [path, top] of scroll || []) if (path) later_(() => { const n = doc.querySelector(path); return n && n.scrollHeight >= top + n.clientHeight - 2 ? n : null; }, 4000).then((n) => { if (n) n.scrollTop = top; }); else later_(() => (root.scrollHeight >= top + innerHeight - 2 ? root : null), 4000).then((n) => { if (n) scrollTo(0, top); });
@@ -1924,7 +2070,7 @@ function hint(text, whole = false) {
   if (whole && !frameEl) { frameEl = el('div.marco'); raiz.append(frameEl); } if (!whole) { frameEl?.remove(); frameEl = null; }
 }
 let litBefore = '';
-function light(node) { if (lit === node) return; if (lit) { lit.style.outline = litBefore; lit.classList.remove('h-suelta'); } lit = node; if (node) { litBefore = node.style.outline; node.style.outline = '2px solid var(--hoard-acento, #ecb84f)'; node.classList.add('h-suelta'); } }
+function light(node) { if (lit === node) return; if (lit) { lit.style.outline = litBefore; lit.classList.remove('h-suelta'); } lit = node; if (node) { litBefore = node.style.outline; node.style.outline = '2px solid var(--hoard-acento, #8a8a90)'; node.classList.add('h-suelta'); } }
 function endDrag() { dragging = null; over = null; outside = 0; hint(null); light(null); drawTray(); }
 /** What a drop here means: a thing that takes it, a place of the app, or the app itself. */
 function targetOf(node) {

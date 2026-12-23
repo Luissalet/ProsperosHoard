@@ -81,15 +81,17 @@ let rows = []; let timer = 0; let after = 0; let none = false; const spots = new
 const waiting = (r) => r.state !== 'running' && (r.es || r.en);
 const text = (r) => (es() ? r.es || r.en : r.en || r.es);
 const longest = () => Math.max(0, ...[...pending.values()].map((t) => Date.now() - t));
+let asking = false;                   // on a slow line every answer is late: one question about it at a time, or they are all of the line
 async function look() {
-  clearTimeout(timer); if (none) return;
+  clearTimeout(timer); if (none || asking) return;
   const due = longest() >= QUIET_MS || Date.now() < after || rows.length || spots.size;
   if (!due) return;
   if (!document.hidden) {
+    asking = true;
     try {
       const r = await plain.call(window, WAITS, { credentials: 'same-origin', headers: { 'X-Hoard-Request': '1', 'X-Hoard-Passive': '1' } });
       if (r.status === 404) { none = true; rows = []; } else if (r.ok) rows = ((await r.json()).waits || []).filter(waiting);
-    } catch { rows = []; }
+    } catch { rows = []; } finally { asking = false; }
     draw();
   }
   clearTimeout(timer); const busy = rows.length || pending.size || Date.now() < after;
@@ -119,9 +121,9 @@ function draw() {
 }
 
 const sheet = new CSSStyleSheet();
-sheet.replaceSync(`:host{display:inline-flex;align-items:center;gap:8px;font:400 var(--hoard-f1,12.5px)/1.5 var(--hoard-font,"Radio Canada","Segoe UI",sans-serif);color:var(--hoard-tinta-2,inherit);font-variant-numeric:tabular-nums}:host([hidden]){display:none}
-button{font:inherit;font-weight:500;height:24px;padding:0 9px;border:0;border-radius:var(--hoard-r2,5px);cursor:pointer;color:var(--hoard-tinta,#e9e6de);background:var(--hoard-tecla,#3a3937);box-shadow:inset 0 1px 0 var(--hoard-filo,rgba(255,255,255,.12)),0 0 0 1px var(--hoard-borde,rgba(0,0,0,.4))}
-button:hover{background:var(--hoard-tecla-alta,#454441)}button:focus-visible{outline:2px solid var(--hoard-acento,#ecb84f);outline-offset:1px}@media(max-width:600px){button{height:40px}}`);
+sheet.replaceSync(`:host{display:inline-flex;align-items:center;gap:8px;font:400 var(--hoard-f1,12.5px)/1.5 var(--hoard-font,system-ui,sans-serif);color:var(--hoard-tinta-2,inherit);font-variant-numeric:tabular-nums}:host([hidden]){display:none}
+button{font:inherit;font-weight:500;height:24px;padding:0 9px;border:0;border-radius:var(--hoard-r2,5px);cursor:pointer;color:var(--hoard-tinta,#ececee);background:var(--hoard-tecla,#3a3a3d);box-shadow:inset 0 1px 0 var(--hoard-filo,rgba(255,255,255,.12)),0 0 0 1px var(--hoard-borde,rgba(0,0,0,.4))}
+button:hover{background:var(--hoard-tecla-alta,#46464a)}button:focus-visible{outline:2px solid var(--hoard-acento,#8a8a90);outline-offset:1px}@media(max-width:600px){button{height:40px}}`);
 class HoardWait extends HTMLElement {
   #said = document.createElement('span'); #stop = document.createElement('button'); #ticket = '';
   constructor() {

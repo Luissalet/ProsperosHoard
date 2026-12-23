@@ -403,7 +403,7 @@ const TEXT = {
     behind: 'detrás de', moves: 'Cambia de sitio', runs: 'Se hará al conservarlo', next: 'Siguiente', previous: 'Anterior', close: 'Cerrar', and: (n) => `y ${n} más`, compare: 'Comparar', proposed: 'Propuesto',
     why: { changed: 'Lo cambiaste después de la propuesta', gone: 'Ya no existe', ambiguous: 'El texto aparece en varios sitios', already: 'Ya está así',
       dependency: 'Depende de un cambio que ya no encaja' },
-    failed: 'No se pudo aplicar', offline: 'La app no responde. No se ha cambiado nada.', yes: 'sí', no: 'no',
+    failed: 'No se pudo aplicar', notKept: 'La app no ha guardado este cambio: esa parte no la guarda.', offline: 'La app no responde. No se ha cambiado nada.', yes: 'sí', no: 'no',
   },
   en: {
     title: 'Proposed changes', by: (a) => `Proposed by ${a}`, left: (n, t) => `${n} of ${t} left`,
@@ -414,7 +414,7 @@ const TEXT = {
     behind: 'after', moves: 'Moves', runs: 'Runs when you keep it', next: 'Next', previous: 'Previous', close: 'Close', and: (n) => `and ${n} more`, compare: 'Compare', proposed: 'Proposed',
     why: { changed: 'You changed it after the proposal', gone: 'It no longer exists', ambiguous: 'The text is in several places', already: 'It is already so',
       dependency: 'It depends on a change that no longer fits' },
-    failed: 'It could not be applied', offline: 'The app is not answering. Nothing was changed.', yes: 'yes', no: 'no',
+    failed: 'It could not be applied', notKept: 'The app did not keep this change: it does not store that part.', offline: 'The app is not answering. Nothing was changed.', yes: 'yes', no: 'no',
   },
 };
 
@@ -668,7 +668,7 @@ class Store {
         done.failed.push(...(out.failed ?? []), ...(out.conflicts ?? []));
         done.stale.push(...(out.stale ?? []));
       }
-      if (done.failed.length) wrong = done.failed[0].error || 'failed';
+      if (done.failed.length) wrong = done.failed[0].code === 'not_kept' ? 'not_kept' : done.failed[0].error || 'failed';
     } catch (error) { wrong = error.code ? error.message : 'offline'; }
     this.waiting -= 1; this.seen = '';
     if (wrong) for (const [c, p, was] of before) { this.just.delete(c.id); if (c.status !== was) { p.counts[c.status] -= 1; p.counts[was] = (p.counts[was] ?? 0) + 1; c.status = was; } }      // it did not go through: it is as it was
@@ -950,7 +950,7 @@ function reason(s, change, t) {
 }
 
 function problem(s, t) {
-  return s.error ? h('p', { class: 'error', role: 'alert' }, s.error === 'offline' ? t.offline : `${t.failed}: ${s.error}`) : null;
+  return s.error ? h('p', { class: 'error', role: 'alert' }, s.error === 'offline' ? t.offline : s.error === 'not_kept' ? t.notKept : `${t.failed}: ${s.error}`) : null;
 }
 
 const Base = globalThis.HTMLElement ?? class {};

@@ -135,7 +135,7 @@ export async function make(uri, { part = '', mode = 'live', host = '', title = '
 
 const LOOK = `
 :host{display:block;position:relative;margin:1em 0;text-indent:0;--hilo:color-mix(in srgb,currentColor 18%,transparent);--flojo:color-mix(in srgb,currentColor 62%,transparent);--roce:color-mix(in srgb,currentColor 6%,transparent);
-  --luz:var(--hoard-acento,#c98a12);--velo:var(--hoard-acento-velo,color-mix(in srgb,var(--luz) 16%,transparent));font-family:var(--hoard-sans,system-ui,sans-serif);font-size:13px;line-height:20px;font-style:normal;font-weight:400;text-align:left;user-select:none;-webkit-user-select:none}
+  --luz:var(--hoard-acento,#8a8a90);--velo:var(--hoard-acento-velo,color-mix(in srgb,var(--luz) 16%,transparent));font-family:var(--hoard-sans,system-ui,sans-serif);font-size:13px;line-height:20px;font-style:normal;font-weight:400;text-align:left;user-select:none;-webkit-user-select:none}
 :host([hidden]){display:none}
 :host(:focus-visible){outline:2px solid var(--luz);outline-offset:4px;border-radius:2px}
 *{box-sizing:border-box}
@@ -172,7 +172,7 @@ button{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 8px;
 button:hover{background:var(--roce)}
 button:focus-visible{outline:2px solid var(--luz);outline-offset:1px}
 button.i{width:26px;padding:0;justify-content:center}
-button.si{background:var(--luz);color:var(--hoard-sobre-acento,#201500);font-weight:600}
+button.si{background:var(--luz);color:var(--hoard-sobre-acento,#fff);font-weight:600}
 button.si:hover{filter:brightness(1.06)}
 button svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.35;stroke-linecap:round;stroke-linejoin:round;flex:none}
 :host([against]){contain:inline-size;margin:0}
@@ -423,7 +423,7 @@ let current = null;               // the editor the person was last in
 export function attach(root, options = {}) {
   targets.set(root, options); const own = root.hasAttribute('data-hoard-own-drop'); root.setAttribute('data-hoard-own-drop', '');
   const enter = () => { current = root; }; const ours = (e) => [...(e.dataTransfer?.types || [])].includes(DRAG_TYPE);
-  const over = (e) => { if (!ours(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; root.style.setProperty('outline', '2px solid var(--hoard-acento,#ecb84f)'); };
+  const over = (e) => { if (!ours(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; root.style.setProperty('outline', '2px solid var(--hoard-acento,#8a8a90)'); };
   const leave = () => root.style.removeProperty('outline');
   const drop = (e) => { leave(); if (!ours(e)) return; const things = dragData(e).filter((x) => x.uri); if (!things.length) return; e.preventDefault(); e.stopPropagation(); current = root; const at = { x: e.clientX, y: e.clientY }; (async () => { for (const thing of things) await place(root, thing, at); })(); };
   const paste = (e) => {

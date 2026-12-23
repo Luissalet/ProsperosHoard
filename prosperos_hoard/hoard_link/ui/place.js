@@ -170,11 +170,11 @@ function tell(visit, found, there = false) {
   g.toast([said.last, said.left || said.since].filter(Boolean).join(' '), { actions, ms: 14000, whole: true });
 }
 
-const STYLE = `:host{display:block;font:400 var(--hoard-f1,12.5px)/1.5 var(--hoard-font,"Radio Canada","Segoe UI",sans-serif);color:var(--hoard-tinta-2,#a9a69e)}:host([hidden]){display:none}
-.c{display:flex;gap:4px 12px;align-items:baseline;flex-wrap:wrap;padding:8px 0}p{margin:0;flex:1 1 260px;min-width:0}b{font-weight:500;color:var(--hoard-tinta,#e9e6de)}q{display:block;quotes:none;font:italic 400 14px/1.5 var(--hoard-serif,Literata,Georgia,serif);color:var(--hoard-tinta,#e9e6de);margin:2px 0}
-.b{display:flex;gap:4px;flex-wrap:wrap}button{font:inherit;font-weight:500;height:24px;padding:0 9px;border:0;border-radius:var(--hoard-r2,5px);cursor:pointer;color:var(--hoard-tinta,#e9e6de);background:var(--hoard-tecla,#3a3937);box-shadow:inset 0 1px 0 var(--hoard-filo,rgba(255,255,255,.12)),0 0 0 1px var(--hoard-borde,rgba(0,0,0,.4))}
-button.x{background:none;box-shadow:none;color:var(--hoard-tinta-3,#85827a)}button:hover{background:var(--hoard-tecla-alta,#454441)}button:focus-visible{outline:2px solid var(--hoard-acento,#ecb84f);outline-offset:1px}ul{margin:0;padding:0;list-style:none;flex-basis:100%;display:flex;gap:2px 12px;flex-wrap:wrap}
-li button{height:auto;padding:1px 0;background:none;box-shadow:none;color:var(--hoard-tinta-2,#a9a69e);text-align:left}li button:hover{background:none;color:var(--hoard-tinta,#e9e6de);text-decoration:underline}@media(max-width:600px){button{height:40px}}`;
+const STYLE = `:host{display:block;font:400 var(--hoard-f1,12.5px)/1.5 var(--hoard-font,system-ui,sans-serif);color:var(--hoard-tinta-2,#a9a9ae)}:host([hidden]){display:none}
+.c{display:flex;gap:4px 12px;align-items:baseline;flex-wrap:wrap;padding:8px 0}p{margin:0;flex:1 1 260px;min-width:0}b{font-weight:500;color:var(--hoard-tinta,#ececee)}q{display:block;quotes:none;font:italic 400 14px/1.5 var(--hoard-serif,Georgia,serif);color:var(--hoard-tinta,#ececee);margin:2px 0}
+.b{display:flex;gap:4px;flex-wrap:wrap}button{font:inherit;font-weight:500;height:24px;padding:0 9px;border:0;border-radius:var(--hoard-r2,5px);cursor:pointer;color:var(--hoard-tinta,#ececee);background:var(--hoard-tecla,#3a3a3d);box-shadow:inset 0 1px 0 var(--hoard-filo,rgba(255,255,255,.12)),0 0 0 1px var(--hoard-borde,rgba(0,0,0,.4))}
+button.x{background:none;box-shadow:none;color:var(--hoard-tinta-3,#88888d)}button:hover{background:var(--hoard-tecla-alta,#46464a)}button:focus-visible{outline:2px solid var(--hoard-acento,#8a8a90);outline-offset:1px}ul{margin:0;padding:0;list-style:none;flex-basis:100%;display:flex;gap:2px 12px;flex-wrap:wrap}
+li button{height:auto;padding:1px 0;background:none;box-shadow:none;color:var(--hoard-tinta-2,#a9a9ae);text-align:left}li button:hover{background:none;color:var(--hoard-tinta,#ececee);text-decoration:underline}@media(max-width:600px){button{height:40px}}`;
 class HoardPlace extends HTMLElement {
   static observedAttributes = ['uri', 'after'];
   connectedCallback() { this.draw(); }

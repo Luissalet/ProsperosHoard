@@ -103,7 +103,7 @@ export function fly(source, a, b, { layer = doc.body, ms = MOVE, plain = false, 
     },
   };
   node.style.transform = at(a);
-  if (plain) { ink.style.transformOrigin = '0 0'; node.style.background = plain === true ? 'var(--hoard-alza,#2a2a29)' : plain; if (back) ink.animate([{ opacity: 0 }, { opacity: 1 }], { duration: ms * 0.6, easing: 'linear', fill: 'both' }); }      // going back it takes over from the real one
+  if (plain) { ink.style.transformOrigin = '0 0'; node.style.background = plain === true ? 'var(--hoard-alza,#2a2a2c)' : plain; if (back) ink.animate([{ opacity: 0 }, { opacity: 1 }], { duration: ms * 0.6, easing: 'linear', fill: 'both' }); }      // going back it takes over from the real one
   return flight;
 }
 
@@ -123,7 +123,7 @@ export function leave(row, how = 'gone', { to = null, below = null, remove = () 
   flip(rest, () => { remove(); for (const n of rest()) for (const a of ours(n, 'hoard-flip')) a.cancel(); place = flight && where(); target = boxOf(place); }, { cross: false });
   let held = null; if (flight) { if (target) land(flight, target, place, (h) => { held = h; }); else flight.end(); }
   const g = ghost.node; const shutting = g.animate(by ? { clipPath: ['inset(0)', by] } : { opacity: [1, 0] }, { duration: by ? MOVE : LIGHT, easing: by ? CURVE : 'linear', fill: 'forwards' });
-  if (how === 'keep') { const lit = getComputedStyle(place || doc.body).getPropertyValue('--hoard-acento').trim() || '#ecb84f'; g.animate({ backgroundColor: [`color-mix(in srgb,${lit} 26%,transparent)`, 'transparent'] }, { duration: MOVE, easing: 'linear' }); }      // the same light as when it lands
+  if (how === 'keep') { const lit = getComputedStyle(place || doc.body).getPropertyValue('--hoard-acento').trim() || '#8a8a90'; g.animate({ backgroundColor: [`color-mix(in srgb,${lit} 26%,transparent)`, 'transparent'] }, { duration: MOVE, easing: 'linear' }); }      // the same light as when it lands
   if (how === 'discard') g.animate({ translate: ['0px 0px', '-24px 0px'], opacity: [1, 0] }, { duration: 130, easing: 'cubic-bezier(.3,0,.8,.5)', fill: 'forwards' });
   shutting.onfinish = shutting.oncancel = ghost.end; setTimeout(ghost.end, MOVE + 160);
   return () => { ghost.end(); flight?.end(); held?.remove(); };      // it could not be: nothing of it is left in sight
@@ -141,7 +141,7 @@ function land(flight, target, place, tell) {
 }
 /** The light of something that has just been done: at once, and out in half a second. */
 export function glow(node, { ms = COOL } = {}) {
-  if (still() || !node) return; const c = getComputedStyle(node).getPropertyValue('--hoard-acento').trim() || '#ecb84f';
+  if (still() || !node) return; const c = getComputedStyle(node).getPropertyValue('--hoard-acento').trim() || '#8a8a90';
   node.animate([{ boxShadow: `0 0 0 1.5px ${c},0 0 6px color-mix(in srgb,${c} 32%,transparent)` }, { boxShadow: `0 0 0 1.5px color-mix(in srgb,${c} 0%,transparent),0 0 6px transparent` }], { duration: ms, easing: 'cubic-bezier(.3,0,.6,1)', id: 'hoard-glow' });
 }
 /** enter(row): a row that comes back opens the gap it left, and what is below makes room. Call it with the row already in the page. */
@@ -170,7 +170,7 @@ function shut(n, { ms = 150, open = false } = {}) {
 }
 /** Words that have just become part of a text, losing their light. `gone`: how long ago it was. */
 export function cool(n, gone = 0) {
-  if (still() || !n) return; const s = getComputedStyle(n); const lit = s.getPropertyValue('--lit').trim() || s.getPropertyValue('--hoard-acento').trim() || '#ecb84f'; const mix = (p) => `color-mix(in srgb,${lit} ${p}%,transparent)`;
+  if (still() || !n) return; const s = getComputedStyle(n); const lit = s.getPropertyValue('--lit').trim() || s.getPropertyValue('--hoard-acento').trim() || '#8a8a90'; const mix = (p) => `color-mix(in srgb,${lit} ${p}%,transparent)`;
   n.animate([{ background: mix(46), boxShadow: `0 1px 0 ${lit}` }, { background: mix(40), boxShadow: `0 1px 0 ${mix(80)}`, offset: 0.16 }, { background: mix(0), boxShadow: `0 1px 0 ${mix(0)}` }], { duration: COOL, delay: -gone, easing: 'cubic-bezier(.3,0,.5,1)', fill: 'both' });
 }
 /** fuse({out: [nodes that go], stay: [nodes that remain], rest: [controls that go]}, 'keep' | 'discard' | 'undo').
