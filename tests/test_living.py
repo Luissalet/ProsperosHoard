@@ -81,6 +81,17 @@ def test_a_presentation_becomes_shots_and_its_changes_arrive_as_changes(studio):
     assert post("/api/studio/video-update", {"production": project})["changes"] == 0
 
 
+def test_keeping_all_takes_the_title_out_with_its_shot(studio):
+    client, post, reader = studio
+    project = post("/api/studio/video-from-thing", {"uri": URI})["production"]
+    reader.slides = [reader.slides[0], reader.slides[2], ("Otra idea", "Nada de lo que había antes sigue aquí ahora.", "#401020")]
+    told = post("/api/studio/video-update", {"production": project})
+    assert told["removed"] == 1
+    kept = client.post(f"/api/family/proposals/{told['proposal']['id']}/decide", json={"keep": "all"}, headers={"x-hoard-request": "1"})
+    assert kept.status_code == 200, kept.text
+    assert cut(client, project)[1] == [n for _, n, _ in reader.slides]
+
+
 def test_what_the_person_does_not_want_does_not_come_back(studio):
     client, post, reader = studio
     project = post("/api/studio/video-from-thing", {"uri": URI, "shape": "9:16"})["production"]

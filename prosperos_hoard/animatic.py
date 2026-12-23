@@ -197,7 +197,7 @@ def render(store: Store, state: dict[str, Any], cut: dict[str, Any], aspect: str
     except Exception:  # noqa: BLE001 - a missing thumbnail never fails the animatic
         thumb = None
     recipe = {"operation": "animatic", "production": state.get("slug"), "aspect": aspect, "quality": "animatic",
-              "input_asset_ids": sorted({c["asset_id"] for c in next(t for t in cut["tracks"] if t["type"] == "visual")["clips"]})[:50],
+              "input_asset_ids": sorted({c["asset_id"] for c in next(t for t in cut["tracks"] if t["type"] == "visual")["clips"] if c.get("asset_id")})[:50],
               "elapsed_s": round(time.monotonic() - started, 2), "created_at": now_iso()}
     asset = store.create_asset(project_id=_project_id(state), kind="video", file_path=out_path.relative_to(store.data_dir).as_posix(),
                                mime="video/mp4", width=result["width"], height=result["height"], duration_s=result["duration_s"],

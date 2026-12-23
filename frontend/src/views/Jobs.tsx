@@ -18,6 +18,15 @@ export function JobsView({ projects }: { projects: Project[] }) {
   const [next, setNext] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
   const request = useRef(0);
+  // the jobs of the editor: exports, transcripts, proxies
+  const [editing, setEditing] = useState<Job[]>([]);
+  useEffect(() => {
+    let live = true;
+    const read = () => fetch("/api/studio/editing-jobs").then((r) => r.json()).then((r) => { if (live) setEditing(r.jobs || []); }).catch(() => undefined);
+    read();
+    const timer = setInterval(read, 4000);
+    return () => { live = false; clearInterval(timer); };
+  }, []);
   const names = Object.fromEntries(projects.map((p) => [p.id, p.name]));
   const matches = (j: Job) => !filter || (filter === "active" ? ACTIVE.includes(j.state) : j.state === filter);
 
@@ -60,14 +69,16 @@ export function JobsView({ projects }: { projects: Project[] }) {
     const byId = new Map<string, Job>();
     for (const j of older) byId.set(j.id, j);
     for (const j of app.jobs) byId.set(j.id, j);  // the fresher copy wins
+    for (const j of editing) byId.set(j.id, j);
     return [...byId.values()].filter(matches)
       .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [older, app.jobs, filter]);
+  }, [older, app.jobs, filter, editing]);
 
   const cancel = async (id: string) => {
     try {
-      await api.cancelJob(id);
+      if (editing.some((j) => j.id === id)) await fetch(`/editing/api/jobs/${encodeURIComponent(id)}/cancel`, { method: "POST" });
+      else await api.cancelJob(id);
       app.refreshJobs();
     } catch (e) {
       app.toast((e as Error).message, "bad");
@@ -110,7 +121,7 @@ export function JobsView({ projects }: { projects: Project[] }) {
                 return (
                   <tr key={j.id}>
                     <td>
-                      <strong>{jobLabel(j.type, lang)}</strong> <span className="pill">{j.lane}</span>
+                      <strong>{(j as { label?: string }).label || jobLabel(j.type, lang)}</strong> <span className="pill">{j.lane}</span>
                       <div className="mono muted small">{j.id}</div>
                       {prompt && <div className="small muted ellipsis" style={{ maxWidth: 320 }}>{prompt}</div>}
                     </td>
@@ -132,13 +143,13 @@ export function JobsView({ projects }: { projects: Project[] }) {
                         </div>
                       )}
                     </td>
-                    <td className="small">{j.project_id ? names[j.project_id] || j.project_id : "-"}</td>
+                    <td className="small">{(j as { url?: string }).url ? <a href={(j as { url?: string }).url}>{(j as { project?: string }).project}</a> : j.project_id ? names[j.project_id] || j.project_id : "-"}</td>
                     <td className="small muted nowrap">{timeAgo(j.created_at, lang)}</td>
                     <td>
                       {ACTIVE.includes(j.state) && (
                         <ConfirmButton onConfirm={() => cancel(j.id)}><X size={13} /> {t("cancelJob")}</ConfirmButton>
                       )}
-                      {(j.state === "failed" || j.state === "cancelled") && !["production", "production_qa"].includes(j.type) && (
+                      {(j.state === "failed" || j.state === "cancelled") && !editing.includes(j) && !["production", "production_qa"].includes(j.type) && (
                         <button className="btn ghost sm" onClick={() => retry(j.id)}><RotateCcw size={13} /> {t("retry")}</button>
                       )}
                     </td>

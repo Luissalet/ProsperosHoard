@@ -24,15 +24,15 @@ Typical uses:
 
 ## What it does
 
-- **One studio.** Every video in one list, made on the timeline or by a production, with its preview, its state and what is waiting for a decision. A presentation, an article, a recording, photos or a table from another app becomes an editable cut that remembers where it came from and shows what changes when the source does.
-- **Projects and cast.** Characters, places, objects and styles with their reference images. `@Name` puts someone in a prompt, and the character kit draws a model sheet, prepares a dataset and trains an adapter.
+- **One studio.** Generation and Editing share the project, the jobs list (including exports and transcripts) and the cast. In Editing, **From another app** turns a presentation, an article, a recording, photos or a table into an editable cut; when the source changes, the card and the editor say so and show what would change.
+- **Projects and cast.** Characters, places, objects and styles with their reference images. `@Name` puts someone in a prompt, **Choose from the world** brings a character, place or object kept in another app, and the character kit draws a model sheet, prepares a dataset and trains an adapter.
 - **Images.** Text to image, edits with references, regional edits, enlarging, background removal, reframing and pose or depth maps, with the models you have in ComfyUI. Your own ComfyUI workflows can be imported and checked.
-- **Video.** Image to video, lip sync, retakes of a stretch, edits from an instruction, graphic shots drawn by code, HTML animation, website walkthroughs and the trailer of a chapter.
+- **Video.** Image to video, enlarging a clip to 1080p, lip sync, retakes of a stretch, edits from an instruction, graphic shots drawn by code, HTML animation, website walkthroughs and the trailer of a chapter.
 - **Audio and voice.** Beat detection, timed lyrics, stem separation, songs, voices from several engines, audiobooks and dubbing.
 - **Design.** Photocards, covers, posters, lyric cards and thumbnails, rendered without a browser.
-- **Productions.** A whole music video, a narrated short or a film from an idea, with checkpoints, shots that can be redone one by one and an automatic review.
+- **Productions.** A whole music video, a narrated short or a film from an idea (also with no narrator, told by pictures and sounds), with checkpoints, shots that can be redone one by one and an automatic review.
 - **Editing.** Multitrack timeline, cuts on the beat, subtitles, multicam, cuts from the transcript, numbered versions of each export and interchange as FCP7 XML and EDL.
-- **Proposals.** What an agent edits waits in its place on the timeline until you keep or discard it.
+- **Proposals.** What an agent proposes waits above the timeline, or on the shots and lines of a short or film, until you keep or discard it, one by one or all at once, with undo.
 
 Every function, with its steps, settings and limits, is in [docs/FEATURES.md](docs/FEATURES.md).
 

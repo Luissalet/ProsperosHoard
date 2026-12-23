@@ -451,6 +451,9 @@ class Living:
         why = self._reasons(known, entries, changes, thing)
         names = {e[part]: e["name"] or e["caption"][:60] for e in entries for part in ("clip", "caption_clip") if e.get(part)}
         items = [self._item(step, why, names) for step in steps if step["parts"][-1] != "label"]
+        # A title hangs on its shot: taken out after the shot, it has already moved and no longer fits. So titles leave first.
+        titles = {t.id for t in p.tracks if t.kind == "text"}
+        items.sort(key=lambda item: not (item.get("op") == "delete" and item["path"].split("/")[1] in titles))
         proposal = None
         if items:
             asked = f"«{thing['title']}» ha cambiado desde que se hizo el vídeo"

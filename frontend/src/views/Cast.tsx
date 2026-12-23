@@ -1,5 +1,6 @@
 import { FamilyText, MissingFamilyItem } from "../components/family";
 import { useState } from "react";
+import { WorldPicker } from "../world";
 import {
   ArrowDown, ArrowUp, Box, Clock, IdCard, ImagePlus, Layers, Loader2, MapPin, Pencil, Sparkles, Trash2, UploadCloud, UserPlus,
   Users, Volume2, Wand2, X,
@@ -48,6 +49,7 @@ export function CastView() {
   const newLabel = tab === "location" ? t("newLocation") : tab === "prop" ? t("newProp") : t("newCharacter");
   const newIcon = tab === "location" ? <MapPin size={16} /> : tab === "prop" ? <Box size={16} /> : <UserPlus size={16} />;
   const startNew = () => setDraft({ ...emptyDraft, element: tab });
+  const [choosing, setChoosing] = useState(false);
   const refPrompt = (c: Character) => elementOf(c) === "location"
     ? `@${c.name}, wide establishing shot, empty, no people, no characters, even light`
     : elementOf(c) === "prop"
@@ -178,6 +180,7 @@ export function CastView() {
 
   return (
     <>
+      {choosing && <WorldPicker project={pid} element={tab} onClose={() => setChoosing(false)} />}
       <div className="page-head">
         <div>
           <h1>{t("castTitle")}</h1>
@@ -191,6 +194,7 @@ export function CastView() {
           </label>
           <button className="btn" onClick={() => setLibrary(true)}><Layers size={16} /> {t("kitLibraryTitle")}</button>
           <button className="btn" onClick={() => setGroupDraft({ name: "", concept: "", members: people.map((c) => c.id) })}><Users size={16} /> {t("newGroup")}</button>
+          <button className="btn" onClick={() => setChoosing(true)}><Users size={16} /> {t("pickWorld")}</button>
           <button className="btn primary" onClick={startNew}>{newIcon} {newLabel}</button>
         </div>
       </div>

@@ -5,6 +5,7 @@ import { go, useApp } from "../App.jsx";
 import { ConfirmButton, Field, Icon, Modal, Spinner } from "../components/ui.jsx";
 import VideoCompress from "../components/VideoCompress.jsx";
 import ImportDialog from "../components/ImportDialog.jsx";
+import FromThing from "../components/FromThing.jsx";
 import TimelineImportDialog from "../components/TimelineImportDialog.jsx";
 import CompositionsSection from "../components/CompositionsSection.jsx";
 import { DropUpload, MediaThumb, useMediaLibrary, useUploadPicker } from "../components/Media.jsx";
@@ -87,7 +88,7 @@ function NewProject({ onClose }) {
   );
 }
 
-function ProjectCard({ p, onChanged, onTemplate }) {
+function ProjectCard({ p, onChanged, onTemplate, source, waiting }) {
   const { t, fail, lang } = useApp();
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(p.name);
@@ -111,6 +112,8 @@ function ProjectCard({ p, onChanged, onTemplate }) {
         )}
         <div className="muted num" style={{ fontSize: 11.5, marginTop: 2 }}>{p.canvas} · {t("n_clips", { n: p.clips })}</div>
         <div className="dim" style={{ fontSize: 11 }}>{fmtDate(p.updated_ts, lang)}</div>
+        {waiting ? <span className="chip chip-warn" style={{ marginTop: 5 }}>{lang === "es" ? `${waiting} por decidir` : `${waiting} to decide`}</span>
+          : source?.changed ? <span className="chip chip-info" style={{ marginTop: 5 }} title={source.title}>{lang === "es" ? "Su origen cambió" : "Source changed"}</span> : null}
         <div style={{ display: "flex", gap: 6, marginTop: 8 }} onClick={(e) => e.stopPropagation()}>
           <button type="button" className="btn btn-sm" onClick={() => setEditing(true)}>{t("rename")}</button>
           <button type="button" className="btn btn-sm" onClick={() => onTemplate(p)} title={t("template_save")} data-testid="project-template">{t("templates_short")}</button>
@@ -161,9 +164,12 @@ function MediaCard({ m, onChanged }) {
 }
 
 export default function Home() {
-  const { t, fail, jobs } = useApp();
+  const { t, lang, fail, jobs } = useApp();
   const [projects, setProjects] = useState(null);
   const [creating, setCreating] = useState(false);
+  const [fromThing, setFromThing] = useState(false);
+  const [sources, setSources] = useState({});
+  const [waiting, setWaiting] = useState({});
   const [importing, setImporting] = useState(false);
   const [compressing, setCompressing] = useState(false);
   const [importingTimeline, setImportingTimeline] = useState(false);
@@ -175,6 +181,12 @@ export default function Home() {
 
   const load = useCallback(async () => {
     try { setProjects((await api.projects()).projects.filter((p) => !p.is_template)); } catch (e) { fail(e); }
+    fetch("/api/studio/sources").then((r) => r.json()).then((r) => setSources(Object.fromEntries((r.videos || []).map((s) => [s.production, s])))).catch(() => {});
+    fetch("/api/family/proposals?status=ready,open&limit=200").then((r) => r.json()).then((r) => {
+      const counts = {};
+      for (const p of r.proposals || []) { const id = decodeURIComponent(p.uri.split("/").pop()); counts[id] = (counts[id] || 0) + (p.counts?.pending || 0); }
+      setWaiting(counts);
+    }).catch(() => {});
   }, [fail]);
   // a finished preparation job draws the poster a project card shows, so the cards are read again then
   useEffect(() => { load(); }, [load, jobs.doneTick]);
@@ -187,6 +199,7 @@ export default function Home() {
           <h2>{t("nav_projects")}</h2>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
             <DeliveryTour media={media} />
+            <button type="button" className="btn" onClick={() => setFromThing(true)} data-testid="from-thing">{lang === "es" ? "Desde otra app" : "From another app"}</button>
             <button type="button" className="btn" onClick={() => setImportingTimeline(true)} data-testid="timeline-import-open">{t("timeline_import")}</button>
             <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}><Icon name="plus" size={14} />{t("new_project")}</button>
           </div>
@@ -199,7 +212,7 @@ export default function Home() {
           </div>
         ) : (
           <div className="grid-cards">
-            {projects.map((p) => <ProjectCard key={p.id} p={p} onChanged={load} onTemplate={setSavingTemplate} />)}
+            {projects.map((p) => <ProjectCard key={p.id} p={p} onChanged={load} onTemplate={setSavingTemplate} source={sources[p.id]} waiting={waiting[p.id]} />)}
           </div>
         )}
 
@@ -230,6 +243,7 @@ export default function Home() {
         </Field>
         <CompositionsSection mediaId={creativeMediaId || null} onReceived={load} />
       </div>
+      {fromThing ? <FromThing onClose={() => setFromThing(false)} /> : null}
       {creating ? <NewProject onClose={() => setCreating(false)} /> : null}
       {importingTimeline ? <TimelineImportDialog onClose={() => { setImportingTimeline(false); load(); }} /> : null}
       {savingTemplate ? <SaveTemplateDialog project={savingTemplate} onClose={() => setSavingTemplate(null)} onSaved={() => { setTplKey((k) => k + 1); load(); }} /> : null}

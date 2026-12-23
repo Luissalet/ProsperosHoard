@@ -24,15 +24,15 @@ Usos típicos:
 
 ## Qué hace
 
-- **Un solo estudio.** Todos los vídeos en una lista, hechos en la línea de tiempo o por una producción, con su vista previa, su estado y lo que espera una decisión. Una presentación, un artículo, una grabación, unas fotos o una tabla de otra app se convierte en un montaje editable que recuerda su origen y enseña qué cambia cuando el origen cambia.
-- **Proyectos y reparto.** Personajes, lugares, objetos y estilos con sus imágenes de referencia. `@Nombre` mete a alguien en un prompt, y el kit de personaje dibuja la hoja de modelo, prepara el dataset y entrena un adaptador.
+- **Un solo estudio.** Generación y Montaje comparten el proyecto, la lista de trabajos (también exportaciones y transcripciones) y el reparto. En Montaje, **Desde otra app** convierte una presentación, un artículo, una grabación, unas fotos o una tabla en un montaje editable; cuando el origen cambia, la tarjeta y el editor lo dicen y enseñan qué cambiaría.
+- **Proyectos y reparto.** Personajes, lugares, objetos y estilos con sus imágenes de referencia. `@Nombre` mete a alguien en un prompt, **Elegir del mundo** trae un personaje, lugar u objeto guardado en otra app, y el kit de personaje dibuja la hoja de modelo, prepara el dataset y entrena un adaptador.
 - **Imágenes.** Texto a imagen, edición con referencias, edición por zonas, ampliación, eliminación de fondo, reencuadre y mapas de pose o profundidad, con los modelos que tengas en ComfyUI. También puedes importar y comprobar tus propios flujos de ComfyUI.
-- **Vídeo.** Imagen a vídeo, sincronía labial, rehacer un tramo, editar desde una instrucción, planos gráficos dibujados por código, animación HTML, recorridos de un sitio web y el tráiler de un capítulo.
+- **Vídeo.** Imagen a vídeo, subir un clip a 1080p, sincronía labial, rehacer un tramo, editar desde una instrucción, planos gráficos dibujados por código, animación HTML, recorridos de un sitio web y el tráiler de un capítulo.
 - **Audio y voz.** Detección del pulso, letras sincronizadas, separación de pistas, canciones, voces de varios motores, audiolibros y doblaje.
 - **Diseño.** Photocards, portadas, pósters, tarjetas de letra y miniaturas, sin navegador.
-- **Producciones.** Un videoclip entero, un corto narrado o una película a partir de una idea, con puntos de control, planos que se rehacen uno a uno y una revisión automática.
+- **Producciones.** Un videoclip entero, un corto narrado o una película a partir de una idea (también sin narrador, contada con imágenes y sonidos), con puntos de control, planos que se rehacen uno a uno y una revisión automática.
 - **Montaje.** Línea de tiempo multipista, cortes al compás, subtítulos, multicámara, cortes desde la transcripción, versiones numeradas de cada exportación e intercambio en FCP7 XML y EDL.
-- **Propuestas.** Lo que edita un agente espera en su sitio de la línea de tiempo hasta que lo conservas o lo descartas.
+- **Propuestas.** Lo que propone un agente espera encima de la línea de tiempo, o en los planos y frases de un corto o una película, hasta que lo conservas o lo descartas, uno a uno o todo a la vez, con deshacer.
 
 Cada función, con sus pasos, sus ajustes y sus límites, está en [docs/FEATURES.es.md](docs/FEATURES.es.md).
 

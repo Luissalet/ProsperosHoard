@@ -14,6 +14,7 @@ import Player from "../editor/Player.jsx";
 import TextView from "../editor/TextView.jsx";
 import MontageText from "../editor/MontageText.jsx";
 import Timeline from "../editor/Timeline.jsx";
+import { ReviewBar, SourceBar, reviewed, reviewText, useReview } from "../editor/review.jsx";
 import { clipEnd, projectDuration, trackRows } from "../editor/time.js";
 import { useMediaInfo, useProject } from "../editor/useProject.js";
 import { CONTEXT_REQUEST } from "../copilot-core.js";
@@ -94,9 +95,11 @@ function AnalysisBanner({ analysis }) {
   );
 }
 
-function EditorInner({ proj }) {
+function EditorInner({ proj: saved }) {
   const app = useApp();
-  const { t, notify, fail, jobs } = app;
+  const { t, lang, notify, fail, jobs } = app;
+  const review = useReview(saved.view.id, saved.view.rev, saved.reload);
+  const proj = useMemo(() => reviewed(saved, review, () => notify(reviewText(lang).locked, "info")), [saved, review.on, review.data, lang]); // eslint-disable-line react-hooks/exhaustive-deps
   const { view, doc } = proj;
   const projectId = view.id;
   const pb = useMemo(() => new Playback(), []);
@@ -149,7 +152,7 @@ function EditorInner({ proj }) {
   }), [jobs, proj.reload, reloadTranscript]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const ed = {
-    projectId, ...proj, pb, selection, setSelection, marks, setMarks, duration, mediaInfo, transcript, reloadTranscript, tlApi, textApi,
+    projectId, ...proj, review, pb, selection, setSelection, marks, setMarks, duration, mediaInfo, transcript, reloadTranscript, tlApi, textApi,
     leftTab, setLeftTab, bottomTab, setBottomTab,
   };
   ed.actions = useActions(ed, { notify, fail, t, jobs });
@@ -277,6 +280,8 @@ function EditorInner({ proj }) {
         </div>
         <div className="ed-bottom" style={{ height: bottomH }}>
           <div className={`splitter${resizing ? " on" : ""}`} onPointerDown={startResize} role="separator" aria-orientation="horizontal" />
+          <SourceBar />
+          <ReviewBar />
           <div className="tabs" role="tablist" style={{ padding: "0 8px", borderBottom: "1px solid var(--line)", flex: "none" }}>
             <button type="button" role="tab" className="tab" aria-selected={bottomTab === "timeline"} onClick={() => setBottomTab("timeline")} data-tab="timeline"><Icon name="clip" size={13} /> {t("tab_timeline")}</button>
             <button type="button" role="tab" className="tab" aria-selected={bottomTab === "text"} onClick={() => setBottomTab("text")} data-tab="textview"><Icon name="type" size={13} /> {t("tab_transcript")}</button>

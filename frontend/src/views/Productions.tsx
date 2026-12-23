@@ -13,6 +13,7 @@ import { errorText, jobMessage, lineageEvent, stageName, translateText } from ".
 import { LookPanel } from "../components/LookPanel";
 import { ErrorNote, Modal, timeAgo, useApp, useAsync } from "../components/ui";
 import { ShortDetail, ShortModal } from "./Shorts";
+import { ProposalStrip, productionUri, useProposals, type Change } from "../components/proposals";
 import { DirectorModal } from "./Director";
 import { VideoModal } from "./VideoModal";
 import { StoryboardCard, liveRun } from "./Storyboard";
@@ -358,12 +359,17 @@ function NextStep({ state, active, onChanged, setTab }: {
   return null;
 }
 
+// The changes a script or a film shows on its own lines; the strip on top lists the others.
+const filmPlace = (c: Change) => c.path.startsWith("lines/") && (c.op !== "insert" || !!c.position?.after);
+const linePlace = (c: Change) => /^lines\/[^/]+(\/(text|visual))?$/.test(c.path);
+
 function ProductionDetail({ slug, reloadList, onStarted, onBack }: {
   slug: string; reloadList: () => void; onStarted: (slug: string) => void; onBack: () => void;
 }) {
   const { t, lang } = useT();
   const app = useApp();
   const { data, error, status: httpStatus, reload } = useAsync(() => api.production(slug), [slug, app.dataVersion]);
+  const proposals = useProposals(productionUri(slug), () => { reload(); reloadList(); });
   const [recast, setRecast] = useState(false);
   const [tab, setTab] = useState<Tab | null>(null);
   const [shotOpen, setShotOpen] = useState(false);
@@ -456,7 +462,8 @@ function ProductionDetail({ slug, reloadList, onStarted, onBack }: {
         {view.stages && <details className="production-process"><summary>{lang === "es" ? "Proceso de producción" : "Production process"}{active ? ` · ${t("stateRunning")}` : ""}</summary><PipelineStepper state={data} active={active} onPick={(s) => setTab(STAGE_TAB[s] || "storyboard")} /></details>}
         <NextStep state={data} active={active} onChanged={changed} setTab={setTab} />
       </div>}
-      {isShort ? <ShortDetail state={data} onChanged={changed} /> : (
+      <ProposalStrip p={proposals} inPlace={(c) => isShort && (data.spec.director ? filmPlace : linePlace)(c)} />
+      {isShort ? <ShortDetail state={data} onChanged={changed} proposals={proposals} /> : (
         <>
           {!shotOpen && <div className="tabs-bar">
             {tabs.filter(([k]) => k !== "qa" && k !== "history").map(([k, label]) => (

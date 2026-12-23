@@ -1,0 +1,21 @@
+.pp { margin: 0 0 16px; }
+.pp > header { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; }
+.pp-ask { flex: 1 1 220px; min-width: 0; color: var(--text-2); }
+.pp-ask b { color: var(--text); margin-right: 6px; }
+.pp-left { color: var(--muted); white-space: nowrap; }
+.pp-err { margin: 8px 0 0; color: var(--bad); }
+.pp ul { list-style: none; margin: 10px 0 0; padding: 0; }
+.pp li { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; padding: 8px 0 0; border-top: 1px solid var(--border); margin-top: 8px; }
+.pp li[aria-current="true"] { background: var(--accent-soft); }
+.pp li > .pp-acts { margin-left: auto; }
+.pp-acts { display: inline-flex; gap: 6px; white-space: nowrap; }
+.pp-diff { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+.pp-diff del, .pp-gone > td:not(.pp-keepcell), .pp-gone > b { color: var(--bad); text-decoration: line-through; text-decoration-thickness: 1px; }
+.pp-diff ins, .pp-new { color: var(--ok); text-decoration: none; }
+.pp-take { width: 72px; height: 48px; object-fit: cover; border-radius: var(--radius-sm); vertical-align: middle; }
+.pp-diff del .pp-take { opacity: .45; }
+.pp-new, .pp-gone { border-left: 2px solid currentColor; }
+.pp-gone { border-left-color: var(--bad); }
+.pp-keepcell { text-align: right; }
+.pp-diffrow { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; margin-top: 6px; padding: 4px 0 4px 10px; }
+.pp-diffrow > b { font-weight: 500; color: var(--text); }
