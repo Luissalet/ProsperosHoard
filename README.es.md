@@ -32,7 +32,7 @@ Usos típicos:
 - **Diseño.** Photocards, portadas, pósters, tarjetas de letra y miniaturas, sin navegador.
 - **Producciones.** Un videoclip entero, un corto narrado o una película a partir de una idea (también sin narrador, contada con imágenes y sonidos), con puntos de control, planos que se rehacen uno a uno y una revisión automática.
 - **Montaje.** Línea de tiempo multipista, cortes al compás, subtítulos, multicámara, cortes desde la transcripción, versiones numeradas de cada exportación e intercambio en FCP7 XML y EDL.
-- **Propuestas.** Lo que propone un agente espera encima de la línea de tiempo, o en los planos y frases de un corto o una película, hasta que lo conservas o lo descartas, uno a uno o todo a la vez, con deshacer.
+- **Propuestas.** Lo que propone un agente espera encima de la línea de tiempo, o en los planos y frases de un corto o una película, hasta que lo conservas o lo descartas, uno a uno o todo a la vez, con deshacer. En un montaje, con un cambio enfocado en esa lista, A lo conserva, X lo descarta, J y K pasan al siguiente y al anterior y Z deshace.
 
 Cada función, con sus pasos, sus ajustes y sus límites, está en [docs/FEATURES.es.md](docs/FEATURES.es.md).
 

@@ -32,7 +32,7 @@ Typical uses:
 - **Design.** Photocards, covers, posters, lyric cards and thumbnails, rendered without a browser.
 - **Productions.** A whole music video, a narrated short or a film from an idea (also with no narrator, told by pictures and sounds), with checkpoints, shots that can be redone one by one and an automatic review.
 - **Editing.** Multitrack timeline, cuts on the beat, subtitles, multicam, cuts from the transcript, numbered versions of each export and interchange as FCP7 XML and EDL.
-- **Proposals.** What an agent proposes waits above the timeline, or on the shots and lines of a short or film, until you keep or discard it, one by one or all at once, with undo.
+- **Proposals.** What an agent proposes waits above the timeline, or on the shots and lines of a short or film, until you keep or discard it, one by one or all at once, with undo. On a montage, with a change focused in that list, A keeps it, X discards it, J and K move to the next and previous one and Z undoes.
 
 Every function, with its steps, settings and limits, is in [docs/FEATURES.md](docs/FEATURES.md).
 

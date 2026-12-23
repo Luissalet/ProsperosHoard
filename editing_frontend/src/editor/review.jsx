@@ -148,6 +148,21 @@ export function ReviewBar() {
   const p = store.proposals.find((x) => x.changes.some((c) => WAITING.has(c.status))) || store.proposals.at(-1);
   const pending = waiting.filter((c) => c.status === "pending").map((c) => c.id);
   const secs = (ms) => `${(ms / 1000).toLocaleString(lang, { maximumFractionDigits: 1 })} s`;
+  // With the focus on a change: A keeps it, X discards it, J and K go to the next and the one before, Z undoes. The
+  // montage's own keys never see these.
+  const onKey = (e, i, ids, keepable) => {
+    const k = e.key.toLowerCase();
+    if (!["a", "x", "j", "k", "z"].includes(k) || e.ctrlKey || e.metaKey || e.altKey) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const list = e.currentTarget.closest("ul");
+    const focus = (n) => requestAnimationFrame(() => { const rows = list?.querySelectorAll("li[data-change]"); rows?.[Math.max(0, Math.min(rows.length - 1, n))]?.focus(); });
+    if (k === "j" || k === "k") focus(i + (k === "j" ? 1 : -1));
+    else if (store.busy) return;
+    else if (k === "z") { if (p.counts.kept + p.counts.discarded) store.undo(); }
+    else if (k === "x") store.decide({ discard: ids }).then(() => focus(i));
+    else if (keepable) store.decide({ keep: ids }).then(() => focus(i));
+  };
   return (
     <section aria-label={t.what} data-testid="review" style={{ flex: "none" }}>
       <div style={BAR}>
@@ -166,12 +181,12 @@ export function ReviewBar() {
         {p.counts.kept + p.counts.discarded ? <button type="button" className="btn btn-sm" disabled={store.busy} onClick={() => store.undo()}>{t.undo}</button> : null}
       </div>
       {waiting.length ? <ul style={{ listStyle: "none", margin: 0, padding: 0, maxHeight: 120, overflow: "auto", borderBottom: "1px solid var(--line)" }}>
-        {groups.map((group) => {
+        {groups.map((group, i) => {
           const c = group[0], ids = group.map((x) => x.id);
           const mark = byId.get(c.id);
           const at = mark && (mark.spans?.[0]?.[0] ?? mark.start);
           return (
-            <li key={c.id} data-change={c.id} style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8, padding: "4px 14px", fontSize: 12.5 }}>
+            <li key={c.id} data-change={c.id} tabIndex={0} aria-keyshortcuts="A X J K Z" onKeyDown={(e) => onKey(e, i, ids, c.status === "pending")} style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8, padding: "4px 14px", fontSize: 12.5 }}>
               <span className="chip">{mark?.does ? t.does[mark.does] : c.op === "call" ? t.runs : t.does[c.op] || t.does.set}</span>
               <button type="button" className="btn btn-sm btn-ghost ellipsis" style={{ maxWidth: 320 }} title={c.reason || c.label} onClick={() => at != null && pb.seek(Math.max(0, at))}>{(c.label || c.path).replace(/^«(.*)»$/, "$1")}</button>
               <Value mark={mark} lang={lang} />
