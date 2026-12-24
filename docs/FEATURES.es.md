@@ -5,8 +5,7 @@ Cada función con sus límites y sus ajustes. El [README](../README.es.md) tiene
 ## Qué hace
 
 **Un solo estudio**
-- **Vídeos** reúne todos los vídeos, hechos en la línea de tiempo o por una producción, con su vista previa, su estado y lo que espera una decisión. La misma lista de sitios, la misma búsqueda (Ctrl K) y la misma línea de estado están en todas las páginas. Generación y Montaje arrancan solos al abrir una de sus páginas.
-- **Nuevo vídeo > Desde algo de otra app** convierte una presentación, un artículo, una grabación, unas fotos o una tabla en un montaje editable: un plano por diapositiva, frase o imagen, con su rótulo, y el sonido de la grabación bajo sus palabras. Tarda segundos y no usa ningún modelo.
+- **Desde otra app**, en la primera página de Montaje, convierte una presentación, un artículo, una grabación, unas fotos o una tabla en un montaje editable: un plano por diapositiva, frase o imagen, con su rótulo, y el sonido de la grabación bajo sus palabras. Tarda segundos y no usa ningún modelo.
 - Ese vídeo recuerda su origen. Cuando el origen cambia, el montaje lo dice y **Ver qué cambia** pone la diferencia en la línea de tiempo. Los cortes y textos hechos a mano se quedan, y lo que descartas no vuelve.
 - Cuando un agente edita un montaje o un guion como propuesta, sus cambios se ven en su sitio: lo que sale va rayado sobre el clip, lo que entra se apoya en su punto y los textos enseñan el antes y el después. **Con los cambios** reproduce el vídeo como quedaría. Conserva o descarta cada cambio con el ratón o con J, K, A, X y Z.
 
