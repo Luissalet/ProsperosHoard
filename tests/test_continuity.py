@@ -504,3 +504,11 @@ def test_a_repair_inside_an_earlier_repair_still_succeeds_and_keeps_length(store
     u = again["untouched"]
     assert u["frames_result"] == 200, u
     assert u["identical"] or any("re-encoded" in n for n in again.get("notes", [])), again
+
+
+def test_a_repair_of_the_whole_video_does_not_say_it_compared_anything(store, project):
+    _video(store, project, "scene", "testsrc", 2)
+    _video(store, project, "other", "smptebars", 2)
+    for region in (None, [0.25, 0.25, 0.5, 0.5]):
+        u = segment_repair.repair_segment(store, "scene", "other", 0.0, 2.0, region=region, review=False)["untouched"]
+        assert u["frames_result"] == 50 and u["frames_compared"] == 0 and u["identical"] is None, (region, u)

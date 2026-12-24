@@ -3273,7 +3273,8 @@ def continuity_repair_segment(asset_id: str, replacement_asset_id: str, start_s:
 
     The range (start_s-end_s, or the shot's range) snaps to frames; the replacement (any video asset: make it with the
     usual generators first) is conformed to the video's resolution, fps, pixel format and audio format. Frames outside the
-    GOPs that touch the range are stream-copied, so they stay identical (`untouched` compares frame hashes;
+    GOPs that touch the range are stream-copied, so they stay identical (`untouched` compares frame hashes, with
+    `identical` null when there was none to compare;
     `reencoded_range_s` says what was re-encoded; `exact_outside=false` means everything was re-encoded). transition
     cut (declick_ms on the audio) or crossfade (crossfade_s, inside the range). Duration and frame count do not change.
     Creates a new video asset; the source stays. With bible_id the repair is recorded as provenance (entries and

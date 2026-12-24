@@ -1550,7 +1550,7 @@ export interface RepairVoice { entry_id: string; revision: number; name: string;
   at_s: number; range_s: number; cut: boolean }
 export interface RepairResult { asset_id: string; range_s: number[]; exact_outside: boolean; notes: string[]; join_review?: JoinReview;
   region?: { px: number[]; fraction: number[]; feather_px: number }; region_review?: RegionReview; voice?: RepairVoice;
-  untouched?: { identical: boolean; frames_compared: number; frames_identical: number; reencoded_range_s: number[] } | null }
+  untouched?: { identical: boolean | null; frames_compared: number; frames_identical: number; reencoded_range_s: number[] } | null }
 export interface ConsistencyReport { warnings: { shot_id: string; entry_id: string; check: string; message: string }[]; note: string }
 export interface EditPlan {
   plan_id: string; name: string; project_id: string; status: string; platform: string | null; width: number; height: number;

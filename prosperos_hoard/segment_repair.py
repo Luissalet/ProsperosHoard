@@ -190,8 +190,10 @@ def _mid_filter(src: dict[str, Any], fps: float, ka: int, kb: int, sf: int, ef: 
             soft = (f",format=yuva444p,geq=lum='lum(X,Y)':cb='cb(X,Y)':cr='cr(X,Y)':"
                     f"a='255*clip(min(min(X,W-1-X),min(Y,H-1-Y))/{fe},0,1)'")
         g.append(f"{new},crop={rw}:{rh}:{rx}:{ry}{soft}[Nc]")
-        # fps: the overlay keeps the time base of the source branch, and xfade needs both inputs on the same one
-        g.append(f"[O][Nc]overlay={rx}:{ry}:eof_action=pass,fps={f},format={pix}[N]")
+        # fps: the overlay keeps the time base of the source branch, and xfade needs both inputs on the same one. Some ffmpeg
+        # versions end the overlay at the start of its last frame and fps then drops it: a spare one goes after it
+        g.append(f"[O][Nc]overlay={rx}:{ry}:eof_action=pass,tpad=stop=1:stop_mode=clone,fps={f},"
+                 f"trim=end_frame={lf},format={pix}[N]")
     else:
         g.append(f"{new}[N]")
     names.append("N")
@@ -526,7 +528,9 @@ def repair_segment(store: Store, asset_id: str, replacement_asset_id: str, start
         outside = [i for i in range(n) if i < ka or i >= kb]
         mism = [i for i in outside if i >= result_ana["frames"] or result_ana["hashes"][i] != ana["hashes"][i]]
         untouched = {"frames_total": n, "frames_result": result_ana["frames"], "frames_compared": len(outside),
-                     "frames_identical": len(outside) - len(mism), "identical": not mism and result_ana["frames"] == n,
+                     "frames_identical": len(outside) - len(mism),
+                     # with everything re-encoded there is nothing to compare: neither identical nor different
+                     "identical": (not mism if outside else None) if result_ana["frames"] == n else False,
                      "first_mismatch": mism[0] if mism else None,
                      "reencoded_frames": [ka, kb], "reencoded_range_s": [round(ka / fps, 4), round(kb / fps, 4)]}
     region_review = None

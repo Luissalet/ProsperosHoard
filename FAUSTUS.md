@@ -543,7 +543,7 @@ Reparar un tramo (`continuity_repair_segment`, trabajo en el carril de CPU, `wai
    `crossfade_s` dentro del rango reparado: la duración y el número de fotogramas no cambian. El audio se reconstruye
    desde muestras decodificadas y se codifica una vez (AAC 192k); un sustituto sin audio deja silencio y lo avisa.
 4. `untouched` compara los hashes de fotograma del original y del resultado fuera del rango recodificado
-   (`frames_identical` = `frames_compared`). El origen nunca se modifica.
+   (`frames_identical` = `frames_compared`); si no hay ninguno que comparar, `identical` es `null`. El origen nunca se modifica.
 
 Revisión de uniones (`continuity_review_join`, también automática tras reparar): por cada unión, fotogramas negros
 (luma media < 12 con el contexto por encima de 30), fotogramas congelados (4 o más idénticos tocando el corte, salvo
