@@ -1,3 +1,10 @@
+import { initialLang, makeT } from "./i18n.js";
+
+// What the server says in English and a person reads as it comes, in the language of the screen.
+const KNOWN = { "The timeline is empty.": "timeline_empty", "Canceled.": "job_canceled", "Interrupted: the app stopped while it ran.": "job_interrupted" };
+export const say = (message) => (Object.hasOwn(KNOWN, message) ? makeT(initialLang())(KNOWN[message]) : message);
+const sayJob = (job) => (job?.error ? { ...job, error: say(job.error) } : job);
+
 // Thin fetch wrapper: JSON in/out, `{ error }` bodies become exceptions (with `status` and `code`).
 async function request(method, path, { params, body, form, blob = false } = {}) {
   const url = new URL(path, window.location.origin);
@@ -29,7 +36,7 @@ async function request(method, path, { params, body, form, blob = false } = {}) 
   }
   if (!response.ok) {
     const detail = data && (data.error || (typeof data.detail === "string" ? data.detail : null));
-    const error = new Error(detail || `Error ${response.status}`);
+    const error = new Error(say(detail) || `Error ${response.status}`);
     error.status = response.status;
     error.code = data && data.code;
     throw error;
@@ -130,8 +137,8 @@ export const api = {
   planDiscard: (planId) => request("POST", `/editing/api/plans/${e(planId)}/discard`),
 
   // jobs / renders
-  jobs: (params) => request("GET", "/editing/api/jobs", { params }),
-  job: (id) => request("GET", `/editing/api/jobs/${e(id)}`),
+  jobs: (params) => request("GET", "/editing/api/jobs", { params }).then((res) => ({ ...res, jobs: res.jobs.map(sayJob) })),
+  job: (id) => request("GET", `/editing/api/jobs/${e(id)}`).then(sayJob),
   jobCancel: (id) => request("POST", `/editing/api/jobs/${e(id)}/cancel`),
   renders: (project) => request("GET", "/editing/api/renders", { params: { project } }),
   renderUrl: (id, download) => `/editing/api/renders/${e(id)}/file${download ? "?download=true" : ""}`,

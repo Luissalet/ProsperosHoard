@@ -34,7 +34,7 @@ const es = {
   hide: "Ocultar", show: "Mostrar", lock: "Bloquear", unlock: "Desbloquear", preview: "Vista previa", count: "Cantidad", margin: "Margen",
   select_all: "Seleccionar todo", select_none: "Quitar selección", tools: "Herramientas", inspector: "Inspector",
   jobs_n: "{n} tareas", jobs_n_1: "1 tarea", jobs_title: "Tareas", jobs_empty: "No hay tareas todavía.",
-  job_queued: "En cola", job_running: "En curso", job_done: "Hecha", job_failed: "Fallida", job_canceled: "Cancelada",
+  job_queued: "En cola", job_running: "En curso", job_done: "Hecha", job_failed: "Fallida", job_canceled: "Cancelada", job_interrupted: "Interrumpida: la aplicación se cerró mientras se hacía.",
   issues_n_1: "1 aviso", issues_n: "{n} avisos",
   // home
   new_project: "Nuevo proyecto", project_default_name: "Proyecto sin título", canvas: "Formato del lienzo", new_project_media: "Medios para empezar (opcional, en orden)",
@@ -278,7 +278,7 @@ const en = {
   hide: "Hide", show: "Show", lock: "Lock", unlock: "Unlock", preview: "Preview", count: "Count", margin: "Margin",
   select_all: "Select all", select_none: "Clear selection", tools: "Tools", inspector: "Inspector",
   jobs_n: "{n} tasks", jobs_n_1: "1 task", jobs_title: "Tasks", jobs_empty: "No tasks yet.",
-  job_queued: "Queued", job_running: "Running", job_done: "Done", job_failed: "Failed", job_canceled: "Canceled",
+  job_queued: "Queued", job_running: "Running", job_done: "Done", job_failed: "Failed", job_canceled: "Canceled", job_interrupted: "Interrupted: the app stopped while it ran.",
   issues_n_1: "1 warning", issues_n: "{n} warnings",
   new_project: "New project", project_default_name: "Untitled project", canvas: "Canvas format", new_project_media: "Media to start with (optional, in order)",
   projects_empty: "There are no projects yet.", n_clips: "{n} clips", n_clips_1: "1 clip", no_inline_play: "This browser cannot play the file here: open it from the folder.", media_library: "Media library", import_media: "Import media…",
