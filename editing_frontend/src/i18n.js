@@ -40,7 +40,7 @@ const es = {
   new_project: "Nuevo proyecto", project_default_name: "Proyecto sin título", canvas: "Formato del lienzo", new_project_media: "Medios para empezar (opcional, en orden)",
   projects_empty: "Todavía no hay proyectos.", n_clips: "{n} clips", n_clips_1: "1 clip", no_inline_play: "Este navegador no puede reproducir el archivo aquí: ábrelo desde la carpeta.", media_library: "Biblioteca de medios", import_media: "Importar medios…",
   upload_files: "Subir archivos", upload: "Subir", media_empty: "No hay medios. Importa archivos por su ruta o arrástralos aquí.", media_empty_short: "No hay medios en la biblioteca.",
-  media_preparing: "Preparando", media_failed: "Error", media_missing: "No está el archivo", media_force_delete: "¿Quitarlo de la biblioteca de todos modos?",
+  media_preparing: "Preparando", media_failed: "Error", media_unreadable: "el archivo está vacío o dañado y no se puede leer.", media_missing: "No está el archivo", media_force_delete: "¿Quitarlo de la biblioteca de todos modos?",
   kind_audio: "Audio", kind_video: "Vídeo", kind_image: "Imagen", drop_files: "Suelta los archivos para subirlos",
   take_framing: "Encuadre", take_full: "Pantalla completa", take_diameter: "Diámetro",
   take_top_left: "Círculo arriba a la izquierda", take_top_right: "Círculo arriba a la derecha",
@@ -283,7 +283,7 @@ const en = {
   new_project: "New project", project_default_name: "Untitled project", canvas: "Canvas format", new_project_media: "Media to start with (optional, in order)",
   projects_empty: "There are no projects yet.", n_clips: "{n} clips", n_clips_1: "1 clip", no_inline_play: "This browser cannot play the file here: open it from the folder.", media_library: "Media library", import_media: "Import media…",
   upload_files: "Upload files", upload: "Upload", media_empty: "No media. Import files by path or drop them here.", media_empty_short: "The library is empty.",
-  media_preparing: "Preparing", media_failed: "Error", media_missing: "File missing", media_force_delete: "Remove it from the library anyway?",
+  media_preparing: "Preparing", media_failed: "Error", media_unreadable: "the file is empty or damaged and cannot be read.", media_missing: "File missing", media_force_delete: "Remove it from the library anyway?",
   kind_audio: "Audio", kind_video: "Video", kind_image: "Image", drop_files: "Drop the files to upload them",
   take_framing: "Framing", take_full: "Full frame", take_diameter: "Diameter",
   take_top_left: "Circle at top left", take_top_right: "Circle at top right",
@@ -495,10 +495,13 @@ export function initialLang() {
   try {
     const saved = localStorage.getItem(KEY);
     if (saved === "es" || saved === "en") return saved;
+    // Without a choice made here, follow the one made in Generation, then the browser.
+    const studio = localStorage.getItem("prospero.lang");
+    if (studio === "es" || studio === "en") return studio;
   } catch {
-    // storage may be blocked; English is the default
+    // storage may be blocked
   }
-  return "en";
+  return navigator.language?.toLowerCase().startsWith("es") ? "es" : "en";
 }
 
 export function saveLang(lang) {

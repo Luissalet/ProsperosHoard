@@ -37,7 +37,8 @@ export function uploadAll(files, { notify, fail, jobs, t, onDone }) {
         await api.mediaUpload(f);
         ok += 1;
       } catch (e) {
-        fail(new Error(`${f.name}: ${e.message}`));
+        const unreadable = e.code === "ffmpeg_failed" || e.code === "invalid_media";
+        fail(new Error(`${f.name}: ${unreadable ? t("media_unreadable") : e.message}`));
       }
     }
     if (ok) {
@@ -72,8 +73,8 @@ export function MediaThumb({ m, onAdd, onClick, draggable = true, selected, chil
         </div>
       )}
       {m.kind !== "image" ? <span className="mdur num">{fmtMs(m.duration_ms).replace(/\.\d+$/, "")}</span> : null}
-      {preparing ? <span className="chip chip-info" style={{ position: "absolute", left: 4, top: 4, height: 18 }}><Spinner />{t("media_preparing")}</span> : null}
-      {m.proxy === "failed" ? <span className="chip chip-err" style={{ position: "absolute", left: 4, top: 4, height: 18 }}>{t("media_failed")}</span> : null}
+      {preparing && !m.missing ? <span className="chip chip-info" style={{ position: "absolute", left: 4, top: 4, height: 18 }}><Spinner />{t("media_preparing")}</span> : null}
+      {m.proxy === "failed" && !m.missing ? <span className="chip chip-err" style={{ position: "absolute", left: 4, top: 4, height: 18 }}>{t("media_failed")}</span> : null}
       {m.missing ? <span className="chip chip-err" style={{ position: "absolute", left: 4, top: 4, height: 18 }}>{t("media_missing")}</span> : null}
       {onAdd ? (
         <button type="button" className="btn btn-primary btn-sm btn-icon madd" title={t("add_to_timeline")} aria-label={t("add_to_timeline")} onClick={(e) => { e.stopPropagation(); onAdd(m); }}>
