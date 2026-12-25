@@ -25,7 +25,7 @@ Usos típicos:
 ## Qué hace
 
 - **Un solo estudio.** Generación y Montaje comparten el proyecto, la lista de trabajos (también exportaciones y transcripciones) y el reparto. En Montaje, **Desde otra app** convierte una presentación, un artículo, una grabación, unas fotos o una tabla en un montaje editable; cuando el origen cambia, la tarjeta y el editor lo dicen y enseñan qué cambiaría.
-- **Proyectos y reparto.** Personajes, lugares, objetos y estilos con sus imágenes de referencia. `@Nombre` mete a alguien en un prompt, **Elegir del mundo** trae un personaje, lugar u objeto guardado en otra app, y el kit de personaje dibuja la hoja de modelo, prepara el dataset y entrena un adaptador.
+- **Proyectos y reparto.** Personajes, lugares, objetos y estilos con sus imágenes de referencia. `@Nombre` mete a alguien en un prompt, **Elegir del mundo** trae un personaje, lugar u objeto guardado en otra app y su ficha avisa si allí ha cambiado, y el kit de personaje dibuja la hoja de modelo, prepara el dataset y entrena un adaptador.
 - **Imágenes.** Texto a imagen, edición con referencias, edición por zonas, ampliación, eliminación de fondo, reencuadre y mapas de pose o profundidad, con los modelos que tengas en ComfyUI. También puedes importar y comprobar tus propios flujos de ComfyUI.
 - **Vídeo.** Imagen a vídeo, subir un clip a 1080p, sincronía labial, rehacer un tramo, editar desde una instrucción, planos gráficos dibujados por código, animación HTML, recorridos de un sitio web y el tráiler de un capítulo.
 - **Audio y voz.** Detección del pulso, letras sincronizadas, separación de pistas, canciones, voces de varios motores, audiolibros y doblaje.

@@ -29,6 +29,19 @@ async function card(found: Found): Promise<Record<string, unknown>> {
   return { name: found.title, uri: found.uri, project: found.project?.title, traits: Object.fromEntries(Object.entries(found.values).map(([part, values]) => [part, { values }])) };
 }
 
+const READS: Record<CastElement, string[]> = { character: ["look", "clothes", "age"], prop: ["look", "clothes", "age"], location: ["look", "mood", "layout"] };
+interface Shared { made(result: { uri: string; type: string; title: string }, from: string, more: { reads: string[] }): Promise<unknown> }
+
+/** The family's module that knows who a member of the cast is and says when they have changed since. */
+export function loadWorld() {
+  const src = "/api/family/world.js";
+  if (document.querySelector(`script[src="${src}"]`)) return;
+  const script = document.createElement("script");
+  script.type = "module";
+  script.src = src;
+  document.head.append(script);
+}
+
 export function WorldPicker({ project, element, onClose }: { project: string; element: CastElement; onClose: () => void }) {
   const { lang } = useT();
   const app = useApp();
@@ -58,6 +71,7 @@ export function WorldPicker({ project, element, onClose }: { project: string; el
           await api.updateCharacter(made.character_id, { canonical_asset_id: asset.id });
         }
       }
+      if (!made.existing) await (window as unknown as { hoardWorld?: Shared }).hoardWorld?.made({ uri: `hoard://prospero/character/${made.character_id}`, type: "character", title: made.name }, chosen.uri, { reads: READS[element] }).catch(() => undefined);
       app.toast(made.existing ? say(`${made.name} ya estaba en el reparto`, `${made.name} was already in the cast`) : say(`${made.name} está en el reparto`, `${made.name} is in the cast`), "ok");
       app.bump();
       onClose();

@@ -502,3 +502,6 @@ input, select, textarea { min-width: 0; max-width: 100%; }
 .manim-timeline { margin: 8px 0; }
 .manim-clips { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
 .manim-clip video { width: 100%; border-radius: 8px; background: #000; }
+
+/* Who a member of the cast is in another app, and what has changed since. */
+.cast-origin { display: block; --hoard-sans: var(--hoard-font-sans); }

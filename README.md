@@ -25,7 +25,7 @@ Typical uses:
 ## What it does
 
 - **One studio.** Generation and Editing share the project, the jobs list (including exports and transcripts) and the cast. In Editing, **From another app** turns a presentation, an article, a recording, photos or a table into an editable cut; when the source changes, the card and the editor say so and show what would change.
-- **Projects and cast.** Characters, places, objects and styles with their reference images. `@Name` puts someone in a prompt, **Choose from the world** brings a character, place or object kept in another app, and the character kit draws a model sheet, prepares a dataset and trains an adapter.
+- **Projects and cast.** Characters, places, objects and styles with their reference images. `@Name` puts someone in a prompt, **Choose from the world** brings a character, place or object kept in another app and its card says when it has changed there, and the character kit draws a model sheet, prepares a dataset and trains an adapter.
 - **Images.** Text to image, edits with references, regional edits, enlarging, background removal, reframing and pose or depth maps, with the models you have in ComfyUI. Your own ComfyUI workflows can be imported and checked.
 - **Video.** Image to video, enlarging a clip to 1080p, lip sync, retakes of a stretch, edits from an instruction, graphic shots drawn by code, HTML animation, website walkthroughs and the trailer of a chapter.
 - **Audio and voice.** Beat detection, timed lyrics, stem separation, songs, voices from several engines, audiobooks and dubbing.

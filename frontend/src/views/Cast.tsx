@@ -1,6 +1,6 @@
 import { FamilyText, MissingFamilyItem } from "../components/family";
-import { useState } from "react";
-import { WorldPicker } from "../world";
+import { createElement, useEffect, useState } from "react";
+import { WorldPicker, loadWorld } from "../world";
 import {
   ArrowDown, ArrowUp, Box, Clock, IdCard, ImagePlus, Layers, Loader2, MapPin, Pencil, Sparkles, Trash2, UploadCloud, UserPlus,
   Users, Volume2, Wand2, X,
@@ -50,6 +50,7 @@ export function CastView() {
   const newIcon = tab === "location" ? <MapPin size={16} /> : tab === "prop" ? <Box size={16} /> : <UserPlus size={16} />;
   const startNew = () => setDraft({ ...emptyDraft, element: tab });
   const [choosing, setChoosing] = useState(false);
+  useEffect(loadWorld, []);
   const refPrompt = (c: Character) => elementOf(c) === "location"
     ? `@${c.name}, wide establishing shot, empty, no people, no characters, even light`
     : elementOf(c) === "prop"
@@ -244,6 +245,7 @@ export function CastView() {
                 </div>
                 {c.prompt && <div className="fragment">{c.prompt}</div>}
                 {c.bio && <div className="muted small"><FamilyText text={c.bio} /></div>}
+                {createElement("hoard-made-from", { uri: `hoard://prospero/character/${c.id}`, class: "cast-origin" })}
                 {(c.kit?.adapters?.length ?? 0) > 0 && (
                   <div className="row wrap" style={{ gap: 5 }}>
                     {c.kit!.adapters!.filter((a) => a.enabled).map((a) => (
