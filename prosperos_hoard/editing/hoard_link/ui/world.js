@@ -43,7 +43,7 @@ look.replaceSync(`
 .lista .gente{overflow:auto;border-right:1px solid var(--hoard-linea);padding:4px}.lista .gente .h-fila{width:100%;height:44px}.lista .gente hoard-preview{width:34px;height:34px;flex:none;border-radius:2px;overflow:hidden}
 .lista .perfil{overflow:auto;padding:14px 16px;display:grid;gap:12px;align-content:start}.lista dl{margin:0;display:grid;grid-template-columns:110px minmax(0,1fr);gap:4px 12px}.lista dt{color:var(--hoard-tinta-3)}.lista dd{margin:0}
 .lista dd.otro{color:var(--hoard-acento-tinta)}
-.elegir{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(760px,calc(100vw - 24px));height:min(560px,calc(100vh - 48px));display:flex;flex-direction:column;overflow:hidden;background:var(--hoard-grano),var(--hoard-canto)}
+.elegir{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(760px,calc(100vw - 24px));height:min(560px,calc(100vh - 48px));display:flex;flex-direction:column;overflow:hidden;background:var(--hoard-canto)}
 .elegir .arriba{display:flex;flex-wrap:wrap;gap:8px;padding:10px;border-bottom:1px solid var(--hoard-linea)}.elegir .arriba input{flex:1 1 180px;min-width:0}.elegir .abajo{display:flex;justify-content:flex-end;gap:8px;padding:10px;border-top:1px solid var(--hoard-linea)}
 .obra{display:grid;grid-template-columns:72px minmax(0,1fr) auto;gap:12px;align-items:start;padding:10px 0;border-top:1px solid var(--hoard-linea-suave)}.obra:first-child{border-top:0}
 .obra hoard-preview{width:72px;border-radius:2px;overflow:hidden}.obra .actos{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
